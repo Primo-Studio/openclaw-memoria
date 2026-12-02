@@ -9,7 +9,16 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js'
 import { existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
-import { GENRES, SOUS_TYPES, compactRecall, formatRecallBlocks, type RecallResult, type Sensitivity } from '@memoria/core'
+import {
+  GENRES,
+  SOUS_TYPES,
+  compactRecall,
+  engineNotice,
+  formatRecallBlocks,
+  type EngineDegraded,
+  type RecallResult,
+  type Sensitivity,
+} from '@memoria/core'
 import { daemonLooksAlive, ensureDaemon, type DaemonState } from '@memoria/daemon'
 import { loadCredentials } from './credentials.js'
 import { ActiveContextTracker, type SetContextInput } from './context.js'
@@ -76,6 +85,18 @@ export function compactStoredFact(payload: unknown, requested: StoreScope = 'pri
  * casser les imports existants.
  */
 export { compactRecall }
+
+/**
+ * Réponse de capture (capture_turn, capture_status) : si le daemon signale le
+ * moteur d'extraction en panne (`degraded`), on ajoute la consigne à l'agent,
+ * en français : prévenir l'utilisateur en une ligne. Le reste passe tel quel.
+ */
+export function withEngineNotice(payload: unknown): unknown {
+  if (!payload || typeof payload !== 'object') return payload
+  const degraded = (payload as { degraded?: EngineDegraded }).degraded
+  if (!degraded || typeof degraded !== 'object' || typeof degraded.since !== 'string') return payload
+  return { ...payload, notice: engineNotice(degraded) }
+}
 
 /**
  * Arrêt sur décrochage demandé par défaut : on coupe les souvenirs dont le
@@ -457,6 +478,7 @@ export const SERVER_INSTRUCTIONS = [
   '- memoria_identify_interlocutor when the person speaking may not be the owner (a phone number, handle or unfamiliar name appears).',
   '',
   'If a Memoria tool returns an error, continue the task without memory and tell the user in one line; never invent a memory.',
+  'If a result carries `degraded` and a `notice` (an AI engine of Memoria is down: provider credit exhausted, key refused, provider unreachable), the memory still answers but only partly: tell the user in one line, as the notice says.',
 ].join('\n')
 
 /**
@@ -650,7 +672,7 @@ export function buildServer(opts: BuildServerOptions): BuiltServer {
           messages: args.messages,
           active_context: opts.tracker.current(),
         }
-        return ok(await withDaemon(g => g.captureTurn(input)))
+        return ok(withEngineNotice(await withDaemon(g => g.captureTurn(input))))
       } catch (err) {
         return fail(err)
       }
@@ -682,7 +704,7 @@ export function buildServer(opts: BuildServerOptions): BuiltServer {
 
     async captureStatus(args) {
       try {
-        return ok(await withDaemon(g => g.captureStatus({ wal_ids: args.wal_ids })))
+        return ok(withEngineNotice(await withDaemon(g => g.captureStatus({ wal_ids: args.wal_ids }))))
       } catch (err) {
         return fail(err)
       }
