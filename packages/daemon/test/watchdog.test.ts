@@ -1,7 +1,9 @@
 /**
  * scripts/watchdog.sh (lancé chaque minute par launchd, ticket #27) : sonde
- * /v1/health et alerte après 3 contrôles ratés de suite. Tout est simulé :
- * daemon = petit serveur node:http, alerte = script qui journalise son message.
+ * /v1/health et alerte après 3 contrôles ratés de suite. Il notifie aussi les
+ * pannes de moteur que /v1/health signale (`alert_key` / `alert_text`), au plus
+ * une fois par panne et par 12 h. Tout est simulé : daemon = petit serveur
+ * node:http, alerte = script qui journalise son message, horloge injectée.
  */
 import { spawn } from 'node:child_process'
 import { createServer, type Server } from 'node:http'
@@ -19,6 +21,8 @@ let home: string
 let data: string
 let alerts: string
 let server: Server | null = null
+/** Réponse du faux /v1/health, relue à chaque requête (modifiable entre deux passages). */
+let healthBody = '{"ok":true}'
 
 beforeEach(() => {
   home = mkdtempSync(join(tmpdir(), 'memoria-watchdog-'))
@@ -33,13 +37,14 @@ beforeEach(() => {
 afterEach(async () => {
   if (server) await new Promise<void>(r => server!.close(() => r()))
   server = null
+  healthBody = '{"ok":true}'
   rmSync(home, { recursive: true, force: true })
 })
 
 /** Faux daemon : répond 200 au health, ou ne répond jamais (`hang`). */
 async function fakeDaemon(mode: 'ok' | 'hang'): Promise<void> {
   server = createServer((_req, res) => {
-    if (mode === 'ok') res.writeHead(200, { 'content-type': 'application/json' }).end('{"ok":true}')
+    if (mode === 'ok') res.writeHead(200, { 'content-type': 'application/json' }).end(healthBody)
     // hang : on garde la connexion ouverte sans répondre (daemon bloqué)
   })
   await new Promise<void>(r => server!.listen(0, '127.0.0.1', () => r()))
@@ -48,7 +53,7 @@ async function fakeDaemon(mode: 'ok' | 'hang'): Promise<void> {
 }
 
 /** Asynchrone : un spawnSync figerait ce process, donc le faux daemon qu'il héberge. */
-function runWatchdog(): Promise<void> {
+function runWatchdog(extraEnv: Record<string, string> = {}): Promise<void> {
   return new Promise((resolve, reject) => {
     const child = spawn('/bin/bash', [SCRIPT], {
       env: {
@@ -59,6 +64,8 @@ function runWatchdog(): Promise<void> {
         MEMORIA_WATCHDOG_LOG: join(home, 'watchdog.log'),
         MEMORIA_WATCHDOG_TIMEOUT_S: '1',
         MEMORIA_WATCHDOG_NOTIFY: join(home, 'notify.sh'),
+        MEMORIA_WATCHDOG_ENGINES_STATE: join(home, 'watchdog-engines.state'),
+        ...extraEnv,
       },
       stdio: 'ignore',
     })
@@ -108,5 +115,90 @@ describe('watchdog.sh', () => {
     expect(alertLines()).toHaveLength(2)
     expect(alertLines()[1]).toContain('répond de nouveau')
     expect(readFileSync(join(home, 'watchdog.state'), 'utf8').trim()).toBe('0')
+  })
+})
+
+/** Corps de /v1/health tel que le daemon le sérialise (champs dans cet ordre). */
+function healthWith(engines: Record<string, Record<string, unknown>>): string {
+  return JSON.stringify({ ok: true, version: 'x', responsiveness: { max_ms: 1 }, engines })
+}
+const ok = { provider: 'ollama', model: 'm', state: 'ok', since: null, failures: 0 }
+const creditDown = {
+  provider: 'openai',
+  model: 'm',
+  state: 'down',
+  since: '2026-11-24T13:12:00.000Z',
+  cause: 'credit_exhausted',
+  failures: 4,
+  alert_key: 'extraction:credit_exhausted',
+  alert_text: 'Memoria : extraction des souvenirs coupée, crédit du fournisseur épuisé depuis le 24/11 à 10 h 12.',
+}
+const HOUR = 3600
+
+describe('watchdog.sh : pannes de moteur', () => {
+  it('aucune panne signalée : aucune notification', async () => {
+    healthBody = healthWith({ embeddings: ok, extraction: ok })
+    await fakeDaemon('ok')
+    await runWatchdog()
+    expect(alertLines()).toHaveLength(0)
+  })
+
+  it('une panne : notifiée une fois, puis silence pendant 12 h, rappel ensuite', async () => {
+    healthBody = healthWith({ embeddings: ok, extraction: creditDown })
+    await fakeDaemon('ok')
+    const t0 = 1_800_000_000
+    await runWatchdog({ MEMORIA_WATCHDOG_NOW: String(t0) })
+    expect(alertLines()).toEqual([creditDown.alert_text])
+    // Chaque minute pendant la panne : rien de plus (échantillon jusqu'à 12 h moins 1 s).
+    for (const dt of [60, 120, HOUR, 6 * HOUR, 12 * HOUR - 1]) await runWatchdog({ MEMORIA_WATCHDOG_NOW: String(t0 + dt) })
+    expect(alertLines()).toHaveLength(1)
+    // 12 h plus tard, la panne dure toujours : un rappel, un seul.
+    await runWatchdog({ MEMORIA_WATCHDOG_NOW: String(t0 + 12 * HOUR) })
+    await runWatchdog({ MEMORIA_WATCHDOG_NOW: String(t0 + 12 * HOUR + 60) })
+    expect(alertLines()).toHaveLength(2)
+    expect(readFileSync(join(home, 'watchdog.log'), 'utf8')).toContain('panne de moteur notifiée (extraction:credit_exhausted)')
+  })
+
+  it('deux pannes (vecteurs et extraction) : une notification chacune, indépendantes', async () => {
+    const embDown = {
+      ...creditDown,
+      alert_key: 'embeddings:credit_exhausted',
+      alert_text: 'Memoria : recherche par le sens coupée, crédit du fournisseur épuisé depuis le 24/11 à 10 h 12.',
+    }
+    healthBody = healthWith({ embeddings: embDown, extraction: creditDown })
+    await fakeDaemon('ok')
+    await runWatchdog({ MEMORIA_WATCHDOG_NOW: '1800000000' })
+    await runWatchdog({ MEMORIA_WATCHDOG_NOW: '1800000060' })
+    expect(alertLines().sort()).toEqual([creditDown.alert_text, embDown.alert_text].sort())
+  })
+
+  it('redémarrage du daemon (nouvelle date de début, même panne) : pas de nouvelle notification', async () => {
+    healthBody = healthWith({ embeddings: ok, extraction: creditDown })
+    await fakeDaemon('ok')
+    await runWatchdog({ MEMORIA_WATCHDOG_NOW: '1800000000' })
+    healthBody = healthWith({
+      embeddings: ok,
+      extraction: { ...creditDown, since: '2026-11-25T08:00:00.000Z', alert_text: creditDown.alert_text.replace('le 24/11 à 10 h 12', 'le 25/11 à 5 h 00') },
+    })
+    await runWatchdog({ MEMORIA_WATCHDOG_NOW: '1800000600' })
+    expect(alertLines()).toHaveLength(1)
+  })
+
+  it('autre cause pour le même moteur : c’est une autre panne, notifiée', async () => {
+    healthBody = healthWith({ embeddings: ok, extraction: creditDown })
+    await fakeDaemon('ok')
+    await runWatchdog({ MEMORIA_WATCHDOG_NOW: '1800000000' })
+    healthBody = healthWith({
+      embeddings: ok,
+      extraction: {
+        ...creditDown,
+        cause: 'key_refused',
+        alert_key: 'extraction:key_refused',
+        alert_text: 'Memoria : extraction des souvenirs coupée, clé du fournisseur refusée ou absente depuis le 24/11 à 10 h 12.',
+      },
+    })
+    await runWatchdog({ MEMORIA_WATCHDOG_NOW: '1800000060' })
+    expect(alertLines()).toHaveLength(2)
+    expect(alertLines()[1]).toContain('clé du fournisseur refusée')
   })
 })
