@@ -1663,10 +1663,11 @@ export class Memoria {
     try {
       queryVector = (await provider.embed([input.query]))[0]
     } catch (err) {
-      if (!isSensitiveContentError(err)) {
-        failed = true
-        console.warn('[memoria] embedding de requête en échec — recall FTS seul :', (err as Error).message)
-      }
+      // Refus de la garde elle-même : plein texte SANS avertissement, même si
+      // une panne est par ailleurs en cours (ce repli-ci n'en vient pas).
+      if (isSensitiveContentError(err)) return this.recall(input)
+      failed = true
+      console.warn('[memoria] embedding de requête en échec — recall FTS seul :', (err as Error).message)
     }
     // Échec de l'appel : le rappel le DIT (`degraded`), l'agent prévient
     // l'utilisateur. Avant, seul le journal du service le savait.

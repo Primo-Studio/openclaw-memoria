@@ -55,7 +55,7 @@ export const ENGINE_TEXTS = {
     `Recherche par le sens en panne depuis ${since} (${reason}) : ce rappel vient des mots seuls et peut manquer des souvenirs. Préviens l'utilisateur en une ligne.`,
   /** Consigne à l'agent, dans la réponse de memoria_capture_turn et memoria_capture_status. */
   captureNotice: (reason: string, since: string): string =>
-    `Extraction des souvenirs en panne depuis ${since} (${reason}) : les messages sont journalisés mais aucun souvenir n'en sort pour l'instant. Préviens l'utilisateur en une ligne.`,
+    `Extraction des souvenirs en panne depuis ${since} (${reason}) : aucun souvenir n'est tiré des messages capturés, et un message qui échoue trois fois est abandonné. Préviens l'utilisateur en une ligne.`,
 } as const
 
 /** Date lisible, heure locale de la machine : « le 24/11 à 10 h 05 ». */
