@@ -320,6 +320,11 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<RunningDaem
         // Plus long blocage récent de la boucle d'événements (ms) : un daemon
         // qui « tourne » mais ne répond plus se voit ici (ticket #27).
         responsiveness: loopMonitor.snapshot(),
+        // Santé des moteurs (vecteurs, extraction) : lecture en mémoire, sans
+        // réseau ni secret. Une panne à signaler porte `alert_key` et
+        // `alert_text`, que le veilleur (scripts/watchdog.sh) transforme en
+        // notification.
+        engines: memoria.engineHealth(),
       })
       return
     }

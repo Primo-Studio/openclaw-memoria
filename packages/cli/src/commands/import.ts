@@ -95,6 +95,9 @@ export class ImportCommand extends Command {
         return fail(this.context.stderr, 'import : le daemon a perdu la trace de l’import (redémarrage ?) — relance « memoria import » pour continuer.')
       }
       write(`✓ ${status.progress.facts_imported} souvenir(s) importé(s) (${status.progress.files_done}/${status.progress.files_total} fichier(s)).\n`)
+      // Crédit épuisé ou clé refusée : l'import s'est arrêté au premier appel.
+      // Dit en tête, avant les erreurs : c'est LA chose à réparer.
+      if (status.stopped) write(`⚠ ${status.stopped}\n`)
       if (kind === 'transcripts') {
         write('  Ils sont DORMANTS : valide-les dans l’écran Revue (« memoria » → Revue) pour les activer.\n')
       } else {
@@ -179,6 +182,7 @@ export class ImportChatGptCommand extends Command {
         return fail(this.context.stderr, 'import chatgpt : le daemon a perdu la trace de l’import (redémarrage ?) — relance la commande.')
       }
       write(renderChatGptSummary(status.summary, path))
+      if (status.stopped) write(`⚠ ${status.stopped}\n`)
       if (status.errors.length > 0) {
         write(`⚠ ${status.errors.length} erreur(s) non bloquante(s) :\n`)
         for (const e of status.errors.slice(0, 10)) write(`  - ${e}\n`)

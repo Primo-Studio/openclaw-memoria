@@ -70,6 +70,13 @@ export interface ImportJobStatus {
   error: string | null
   /** Erreurs non bloquantes consignées pendant le run (fichier/fenêtre en échec). */
   errors: string[]
+  /**
+   * Extraction arrêtée dès la première erreur durable (crédit du fournisseur
+   * épuisé, clé refusée) : la phrase qui le dit. Absent ou null sinon. Le job
+   * finit quand même en `done` : le travail déjà fait est gardé, le reste
+   * repart au prochain import.
+   */
+  stopped?: string | null
   started_at: string | null
   finished_at: string | null
   /** Import ChatGPT : bilan (rempli à la fin du job). */
@@ -138,6 +145,7 @@ export class ImportJobRunner {
       .then(report => {
         if (!this.running) return
         this.status.errors = [...report.errors]
+        this.status.stopped = report.stopped?.message ?? null
         this.finish({
           files_done: input.files.length,
           files_total: input.files.length,
@@ -200,6 +208,7 @@ export class ImportJobRunner {
       notes: report.notes.filter(n => !n.startsWith('dry-run ') && !n.startsWith('déjà importé')).slice(0, 50),
     }
     this.status.errors = [...read.errors, ...report.errors]
+    this.status.stopped = report.stopped?.message ?? null
     this.finish({ files_done: units.length, files_total: units.length, facts_imported: report.facts_quarantined })
   }
 
@@ -274,6 +283,7 @@ export class ImportJobRunner {
       progress: { files_done: 0, files_total: filesTotal, facts_imported: 0 },
       error: null,
       errors: [],
+      stopped: null,
       started_at: nowISO(),
       finished_at: null,
       summary: null,
@@ -288,7 +298,8 @@ export class ImportJobRunner {
     this.persist()
     console.log(
       `[memoria-daemon] import ${this.status.kind ?? '?'} terminé : ${progress.facts_imported} souvenir(s) ` +
-        `(${progress.files_done}/${progress.files_total} fichier(s)${this.status.errors.length > 0 ? `, ${this.status.errors.length} erreur(s) non bloquante(s)` : ''})`,
+        `(${progress.files_done}/${progress.files_total} fichier(s)${this.status.errors.length > 0 ? `, ${this.status.errors.length} erreur(s) non bloquante(s)` : ''})` +
+        (this.status.stopped ? ` ; ${this.status.stopped}` : ''),
     )
   }
 
