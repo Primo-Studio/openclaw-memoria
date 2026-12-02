@@ -7,6 +7,7 @@
  * que des données déjà chargées.
  */
 import type { RecallBlock, RecallDropped, RecallItem, RecallResult } from '../types.js'
+import { engineNotice } from '../llm/engine-health.js'
 
 /** Plancher de l'arrêt sur décrochage : en dessous, on ne coupe jamais. */
 export const RECALL_CUTOFF_FLOOR = 3
@@ -234,6 +235,10 @@ export function compactRecall(payload: RecallResult & { disabled?: boolean }): R
     tokens: payload.tokens ?? 0,
     ...(payload.dropped && payload.dropped.length > 0 ? { dropped: payload.dropped } : {}),
     ...(payload.disabled ? { disabled: true } : {}),
+    // Panne du moteur de vecteurs : l'état ET la consigne à l'agent (prévenir
+    // l'utilisateur en une ligne). Sans elle, un rappel en mots seuls avait
+    // l'air normal et personne n'était prévenu.
+    ...(payload.degraded ? { degraded: payload.degraded, notice: engineNotice(payload.degraded) } : {}),
   }
 }
 
@@ -338,8 +343,24 @@ function droppedText(dropped: RecallDropped[] | undefined): string {
  * ce qui suit non plus (une ligne « +N more » le dit si elle tient). L'en-tête
  * est écrit EN DERNIER, avec les nombres de blocs et de souvenirs réellement
  * rendus : il ne doit pas annoncer ce que le lecteur ne trouvera pas dessous.
+ *
+ * Rappel retombé sur les mots seuls (`degraded`) : une ligne `! <consigne>`,
+ * en français, passe avant l'en-tête et compte dans `maxChars`.
  */
 export function formatRecallBlocks(result: RecallResult, opts: FormatRecallBlocksOptions = {}): string {
+  if (!result.degraded) return formatRecallBlocksBody(result, opts)
+  // Rappel en mots seuls à cause d'une panne : la consigne passe EN TÊTE, et
+  // compte dans le plafond. Sans souvenir, rendu vide comme d'habitude : le
+  // JSON compact de repli porte alors la même consigne.
+  if ((result.items ?? []).length === 0) return ''
+  const warning = `! ${engineNotice(result.degraded)}`
+  const max = typeof opts.maxChars === 'number' && opts.maxChars > 0 ? Math.floor(opts.maxChars) : Infinity
+  if (warning.length >= max) return warning.slice(0, max)
+  const body = formatRecallBlocksBody(result, { ...opts, maxChars: max === Infinity ? undefined : max - warning.length - 1 })
+  return body ? `${warning}\n${body}` : warning
+}
+
+function formatRecallBlocksBody(result: RecallResult, opts: FormatRecallBlocksOptions): string {
   const items = result.items ?? []
   if (items.length === 0) return ''
   const blocks = result.blocks ?? buildRecallBlocks(items)

@@ -100,6 +100,14 @@ import {
   type SensitiveGateState,
   type UsageSink,
 } from '../llm/index.js'
+import {
+  ENGINE_TEXTS,
+  EngineHealth,
+  trackEmbeddings,
+  trackExtraction,
+  unavailableEngineFailure,
+  type EngineHealthSnapshot,
+} from '../llm/engine-health.js'
 import type { CloudAuditSink } from '../llm/index.js'
 import type { LlmOptions } from '../llm/detect.js'
 import type { EmbeddingProvider, LlmProvider } from '../llm/provider.js'
@@ -170,6 +178,7 @@ import type {
   DoctorMemory,
   DoctorCloud,
   CaptureStatusResult,
+  EngineDegraded,
   RecallResult,
   RevisionProposalDetailed,
   StoreFactInput,
@@ -541,6 +550,12 @@ export class Memoria {
    * Public pour les tests (0 = relance immédiate).
    */
   profileRetryMs = 60_000
+  /**
+   * Santé des moteurs (vecteurs, extraction) : observée sur chaque appel réel,
+   * gardée en mémoire. Un champ et non une fermeture de `ensureProfile` : elle
+   * survit aux re-résolutions du profil et à `invalidateProfile()`.
+   */
+  private readonly engines = new EngineHealth()
   /** Instances dont l'indexation d'embeddings est planifiée (storeFact, debounce). */
   private readonly indexQueue = new Set<string>()
   private indexTimer: NodeJS.Timeout | null = null
@@ -1635,22 +1650,51 @@ export class Memoria {
   async recallSemantic(input: RecallInput): Promise<RecallResult> {
     this.assertOpen()
     const provider = await this.ensureEmbeddings()
-    if (!provider) return this.recall(input)
+    // Sans moteur : panne seulement si un moteur est épinglé dans la config et
+    // indisponible (Ollama arrêté…), notée à la résolution du profil. Aucun
+    // moteur configuré n'est pas une panne : pas d'avertissement.
+    if (!provider) return this.withDegradedRecall(this.recall(input), false)
     // Garde sensible : une requête sensible n'est pas envoyée au moteur de
     // vecteurs, le rappel répond par le plein texte seul (même repli qu'une
     // panne, sans l'avertissement : ce n'en est pas une).
     if (isSensitiveGated(provider) && (await containsSensitive(input.query))) return this.recall(input)
     let queryVector: Float32Array | undefined
+    let failed = false
     try {
       queryVector = (await provider.embed([input.query]))[0]
     } catch (err) {
-      if (!isSensitiveContentError(err)) console.warn('[memoria] embedding de requête en échec — recall FTS seul :', (err as Error).message)
+      if (!isSensitiveContentError(err)) {
+        failed = true
+        console.warn('[memoria] embedding de requête en échec — recall FTS seul :', (err as Error).message)
+      }
     }
-    if (!queryVector) return this.recall(input)
+    // Échec de l'appel : le rappel le DIT (`degraded`), l'agent prévient
+    // l'utilisateur. Avant, seul le journal du service le savait.
+    if (!queryVector) return this.withDegradedRecall(this.recall(input), failed)
     const vec = queryVector
     return this.performRecall(input, (store, query, searchOpts) =>
       hybridSearchFacts(store, query, { ...searchOpts, queryVector: vec, model: provider.model, dimensions: provider.dimensions }),
     )
+  }
+
+  /**
+   * Ajoute `degraded` à un rappel retombé sur les mots seuls. `failed` : l'appel
+   * au moteur vient d'échouer, le rappel est dégradé même si l'échec n'a pas
+   * été classé comme panne (réponse mal formée).
+   */
+  private withDegradedRecall(result: RecallResult, failed: boolean): RecallResult {
+    const degraded =
+      this.engines.degraded('embeddings', 'text-only') ??
+      (failed ? { mode: 'text-only' as const, cause: 'other' as const, reason: ENGINE_TEXTS.cause.other, since: nowISO() } : null)
+    return degraded ? { ...result, degraded } : result
+  }
+
+  /**
+   * Santé des moteurs (vecteurs, extraction) : lecture en mémoire, aucun appel
+   * réseau, aucun secret. Lue par `GET /v1/health` (veilleur, interface).
+   */
+  engineHealth(): EngineHealthSnapshot {
+    return this.engines.snapshot()
   }
 
   private performRecall(
@@ -1936,7 +1980,7 @@ export class Memoria {
    * Capture WAL-first (spec §6.2) : redaction → WAL → extraction → dédup →
    * store. Respecte le capture_mode global : `incognito` = AUCUNE écriture.
    */
-  async captureTurn(input: CaptureTurnInput): Promise<CaptureTurnResult & { mode: CaptureMode }> {
+  async captureTurn(input: CaptureTurnInput): Promise<CaptureTurnResult & { mode: CaptureMode; degraded?: EngineDegraded }> {
     this.assertOpen()
     this.mustInstance(input.instance)
     const mode = this.getCaptureMode()
@@ -1967,7 +2011,10 @@ export class Memoria {
         console.warn('[memoria] traitement cognitif en échec :', (err as Error).message),
       )
     }
-    return { ...result, mode }
+    // Moteur d'extraction en panne : les messages sont au journal, mais rien
+    // n'en sort. La réponse le dit, pour que l'agent prévienne l'utilisateur.
+    const degraded = this.engines.degraded('extraction', 'journal-only')
+    return { ...result, mode, ...(degraded ? { degraded } : {}) }
   }
 
   /**
@@ -3083,6 +3130,12 @@ export class Memoria {
         out.done++
       }
     }
+    // Des messages attendent encore et l'extraction est en panne : c'est
+    // pour ça qu'ils attendent, la réponse le dit.
+    if (out.pending + out.retrying > 0) {
+      const degraded = this.engines.degraded('extraction', 'journal-only')
+      if (degraded) out.degraded = degraded
+    }
     return out
   }
 
@@ -3637,11 +3690,17 @@ export class Memoria {
       // refusé n'est ni compté ni journalisé, rien n'est parti. Réglage absent :
       // mêmes objets qu'avant.
       const gate = sensitiveGateEnabled(this.resolved.config)
+      // Suivi de santé : JUSTE SOUS la garde sensible (un refus de la garde
+      // n'est pas une panne et ne l'atteint jamais), sur les deux branches.
+      const health = this.engines
       if (this.llmOverride !== undefined) {
+        const { extraction, embeddings } = this.llmOverride
+        if (extraction) health.adopt('extraction', extraction.name, extraction.model)
+        if (embeddings) health.adopt('embeddings', embeddings.name, embeddings.model)
         return applySensitiveGate(
           {
-            extraction: this.llmOverride.extraction ? meterExtraction(this.llmOverride.extraction, usageSink) : null,
-            embeddings: this.llmOverride.embeddings ? meterEmbeddings(this.llmOverride.embeddings, usageSink) : null,
+            extraction: extraction ? trackExtraction(meterExtraction(extraction, usageSink), health) : null,
+            embeddings: embeddings ? trackEmbeddings(meterEmbeddings(embeddings, usageSink), health) : null,
           },
           gate,
         )
@@ -3664,17 +3723,35 @@ export class Memoria {
         })
       }
       this.adoptProfileSnapshot(profile)
-      // Ordre : garde sensible, puis compteur, puis audit cloud à l'intérieur —
-      // l'audit expose aussi la variante détaillée, le compteur voit donc les tokens.
+      this.noteResolvedEngines(profile)
+      // Ordre : garde sensible, puis santé, puis compteur, puis audit cloud à
+      // l'intérieur ; l'audit expose aussi la variante détaillée, le compteur
+      // voit donc les tokens.
       return applySensitiveGate(
         {
-          extraction: profile.extraction ? meterExtraction(auditExtraction(profile.extraction, sink), usageSink) : null,
-          embeddings: profile.embeddings ? meterEmbeddings(auditEmbeddings(profile.embeddings, sink), usageSink) : null,
+          extraction: profile.extraction ? trackExtraction(meterExtraction(auditExtraction(profile.extraction, sink), usageSink), health) : null,
+          embeddings: profile.embeddings ? trackEmbeddings(meterEmbeddings(auditEmbeddings(profile.embeddings, sink), usageSink), health) : null,
         },
         gate,
       )
     })()
     return this.profilePromise
+  }
+
+  /**
+   * Santé : moteur retenu pour chaque rôle, ou PANNE si un moteur épinglé dans
+   * la config n'a pas pu être résolu (Ollama arrêté, modèle absent, clé
+   * manquante). Sans ça, un Ollama éteint donnait un rappel en plein texte
+   * sans un mot, puisque aucun appel n'échouait.
+   */
+  private noteResolvedEngines(profile: { extraction: LlmProvider | null; embeddings: EmbeddingProvider | null }): void {
+    const llm = this.resolved.config.llm
+    for (const role of ['extraction', 'embeddings'] as const) {
+      const resolved = profile[role]
+      const pinned = llm?.[role]
+      if (resolved) this.engines.adopt(role, resolved.name, resolved.model)
+      else if (pinned?.provider) this.engines.recordFailure(role, pinned.provider, pinned.model ?? null, unavailableEngineFailure(pinned.provider))
+    }
   }
 
   /**

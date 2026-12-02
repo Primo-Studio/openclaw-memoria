@@ -106,6 +106,19 @@ export { auditExtraction, auditEmbeddings, classifyLlmError, isCloudProvider, fo
 export * from './usage-meter.js'
 export * from './pricing.js'
 export type { CloudSend, CloudAuditSink } from './cloud-audit.js'
+export {
+  ENGINE_ALERT_MIN_FAILURES,
+  ENGINE_TEXTS,
+  EngineHealth,
+  classifyEngineFailure,
+  engineNotice,
+  formatEngineDate,
+  isPersistentEngineFailure,
+  trackEmbeddings,
+  trackExtraction,
+  unavailableEngineFailure,
+} from './engine-health.js'
+export type { EngineFailure, EngineHealthSnapshot, EngineRoleHealth } from './engine-health.js'
 
 export type LlmProfileName = '100-local' | 'local-plus-cloud' | 'cloud'
 

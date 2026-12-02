@@ -88,8 +88,9 @@ import {
 import { addWindowToEstimate, emptyEstimate, type ExtractionEstimate } from './extraction-estimate.js'
 import { isSensitiveContentError, type LlmProvider } from '../llm/provider.js'
 import { containsSensitive, isSensitiveGated } from '../llm/sensitive-gate.js'
+import { ENGINE_TEXTS, classifyEngineFailure, isPersistentEngineFailure } from '../llm/engine-health.js'
 import type { DetectedSecret, Redactor } from '../secrets/types.js'
-import type { Fact, StoreFactInput } from '../types.js'
+import type { EngineFailureCause, Fact, StoreFactInput } from '../types.js'
 
 /**
  * Surface minimale du moteur dont l'importeur a besoin (Memoria la satisfait).
@@ -231,6 +232,12 @@ export interface ImportTranscriptsReport {
   errors: string[]
   notes: string[]
   dry_run: boolean
+  /**
+   * Extraction arrêtée dès la première erreur qui ne passera pas pendant
+   * l'import (crédit du fournisseur épuisé, clé refusée) : la cause et la
+   * phrase à montrer. Absent sinon.
+   */
+  stopped?: { cause: EngineFailureCause; message: string }
 }
 
 /**
@@ -592,7 +599,14 @@ async function runFiles(
     }
     await afterOne()
   }
-  if (breaker.open) {
+  if (breaker.open && breaker.stop) {
+    // Crédit épuisé ou clé refusée : chaque appel suivant échouerait pareil.
+    // On s'arrête au premier et on le dit, au lieu de boucler pour rien.
+    const message = `extraction arrêtée dès la première erreur : ${ENGINE_TEXTS.cause[breaker.stop]} ; ${breaker.filesLeft} fichier(s) laissé(s) intact(s), tout repart au prochain import`
+    report.stopped = { cause: breaker.stop, message }
+    report.notes.push(message)
+    console.warn(`[memoria] import transcripts : ${message}`)
+  } else if (breaker.open) {
     const note = `coupe-circuit : ${LLM_CIRCUIT_BREAKER_FAILURES} échecs d'affilée (LLM en panne, quota, réponses illisibles ou écriture refusée), extraction arrêtée ; ${breaker.filesLeft} fichier(s) laissé(s) intact(s), tout repart au prochain import`
     report.notes.push(note)
     console.warn(`[memoria] import transcripts : ${note}`)
@@ -676,6 +690,8 @@ interface LlmBreaker {
   open: boolean
   /** Fichiers non traités parce que le coupe-circuit était ouvert. */
   filesLeft: number
+  /** Coupe-circuit ouvert dès la première erreur durable (crédit épuisé, clé refusée) : sa cause. */
+  stop?: EngineFailureCause
 }
 
 /** Nombre maximal d'essais d'une fenêtre que le LLM, par ailleurs en état de marche, n'arrive pas à extraire. */
@@ -1294,7 +1310,7 @@ async function importLoaded(ctx: FileContext, u: LoadedUnit): Promise<void> {
       report.windows_with_secrets++
       vaultSecrets(ctx, prompt.secrets, label)
     }
-    const failure: { message?: string } = {}
+    const failure: { message?: string; error?: unknown } = {}
     const facts = await extractWindow(input.extraction!, ctx.systemPrompt, prompt.text, report, label, failure)
     if (facts === 'sensitive') {
       // Refus du provider gardé alors que ce run ne se savait pas gardé : même
@@ -1305,7 +1321,16 @@ async function importLoaded(ctx: FileContext, u: LoadedUnit): Promise<void> {
       continue
     }
     let kind: FailureKind
-    if (facts === null) {
+    const engineFailure = failure.error === undefined ? null : classifyEngineFailure(failure.error)
+    if (facts === null && isPersistentEngineFailure(engineFailure)) {
+      // Crédit épuisé ou clé refusée : panne générale certaine, qui ne passera
+      // pas pendant cet import. Coupe-circuit ouvert TOUT DE SUITE, sans
+      // appel témoin ; la fenêtre n'y est pour rien (aucun compteur), elle
+      // repart au prochain import avec les autres.
+      breaker.open = true
+      breaker.stop = engineFailure!.cause
+      kind = 'outage'
+    } else if (facts === null) {
       // Appel en échec ou réponse illisible : la fenêtre, ou le LLM en général ?
       kind = await classifyFailure(breaker, () => probeLlm(input.extraction!, ctx.systemPrompt), {
         knownOutage: /\b429\b/.test(failure.message ?? ''),
@@ -1402,7 +1427,7 @@ async function extractWindow(
   prompt: string,
   report: ImportTranscriptsReport,
   label: string,
-  failure?: { message?: string },
+  failure?: { message?: string; error?: unknown },
 ): Promise<ExtractedFact[] | null | 'sensitive'> {
   try {
     const raw = await extraction.complete({
@@ -1418,7 +1443,10 @@ async function extractWindow(
     const msg = `extraction de fenêtre en échec (${label}) : ${errorDetail(err)}`
     console.warn(`[memoria] import transcripts : ${msg}`)
     report.errors.push(msg)
-    if (failure) failure.message = errorDetail(err)
+    if (failure) {
+      failure.message = errorDetail(err)
+      failure.error = err
+    }
     return null
   }
 }

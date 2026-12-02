@@ -437,6 +437,30 @@ export interface RecallBlock {
   loose?: true
 }
 
+/** Rôle d'un moteur d'IA : vecteurs (recherche par le sens) ou extraction des souvenirs. */
+export type EngineRole = 'embeddings' | 'extraction'
+
+/**
+ * Cause d'une panne de moteur, en code stable. Le libellé lisible vit dans une
+ * seule table (`ENGINE_TEXTS`, llm/engine-health.ts).
+ */
+export type EngineFailureCause = 'credit_exhausted' | 'key_refused' | 'unreachable' | 'other'
+
+/**
+ * Service rendu en mode dégradé à cause d'une panne de moteur (jamais à cause
+ * de la garde sensible, qui n'est pas une panne).
+ *  - `text-only` : rappel par les mots seuls, la recherche par le sens est coupée ;
+ *  - `journal-only` : messages journalisés, aucun souvenir n'en est extrait.
+ */
+export interface EngineDegraded {
+  mode: 'text-only' | 'journal-only'
+  cause: EngineFailureCause
+  /** Libellé lisible de la cause (« crédit du fournisseur épuisé »…). */
+  reason: string
+  /** Début de la panne en cours (ISO). */
+  since: string
+}
+
 export interface RecallResult {
   items: RecallItem[]
   totalFound: number
@@ -447,6 +471,8 @@ export interface RecallResult {
   dropped?: RecallDropped[]
   /** Émis seulement en format 'blocks'. */
   blocks?: RecallBlock[]
+  /** Émis seulement si le rappel est retombé sur les mots seuls à cause d'une panne du moteur de vecteurs. */
+  degraded?: EngineDegraded
 }
 
 export interface ForgetFilter {
@@ -585,6 +611,8 @@ export interface CaptureStatusResult {
   retrying: number
   done: number
   failed: number
+  /** Émis seulement si des messages attendent encore et que le moteur d'extraction est en panne. */
+  degraded?: EngineDegraded
 }
 
 /**
