@@ -4,7 +4,13 @@
 # Interroge /v1/health ; après 3 contrôles ratés de suite, affiche une
 # notification. Deux pannes sont restées invisibles pendant des jours : le
 # daemon arrêté derrière un verrou périmé, et le daemon « vivant » mais bloqué.
-# Ce script ne redémarre rien : il prévient, c'est tout.
+# Ce script ne redémarre pas le daemon : il prévient, c'est tout.
+#
+# UNE exception, bornée : OLLAMA. Quand la recherche par le sens passe par
+# Ollama (moteur `ollama` dans /v1/health) et qu'Ollama ne répond plus, le
+# veilleur relance l'app Ollama en arrière-plan, sans fenêtre (`open -g -j`),
+# au plus une fois par heure, et le dit (journal + notification). Le 07/12/2026,
+# l'app fermée à 8 h 21 a coupé la recherche par le sens jusqu'à 22 h.
 #
 # Il prévient aussi des PANNES DE MOTEUR (crédit du fournisseur épuisé, clé
 # refusée, fournisseur injoignable) : huit jours de recherche par le sens
@@ -25,6 +31,10 @@ set -u
 #   MEMORIA_WATCHDOG_ENGINES_STATE   dernière notification par panne de moteur
 #   MEMORIA_WATCHDOG_ENGINE_REPEAT_S délai avant de renotifier la même panne (défaut 43200 = 12 h)
 #   MEMORIA_WATCHDOG_NOW         heure courante en secondes (tests)
+#   MEMORIA_WATCHDOG_OLLAMA_URL      adresse d'Ollama (défaut http://127.0.0.1:11434)
+#   MEMORIA_WATCHDOG_OLLAMA_START    commande de relance (défaut : open -g -j -a Ollama, macOS)
+#   MEMORIA_WATCHDOG_OLLAMA_STATE    heure de la dernière relance
+#   MEMORIA_WATCHDOG_OLLAMA_REPEAT_S délai minimal entre deux relances (défaut 3600 = 1 h)
 DATA="${MEMORIA_HOME:-$HOME/.memoria/data}"
 STATE="${MEMORIA_WATCHDOG_STATE:-$HOME/.memoria/watchdog.state}"
 LOG="${MEMORIA_WATCHDOG_LOG:-$HOME/.memoria/watchdog.log}"
@@ -34,6 +44,9 @@ REPEAT="${MEMORIA_WATCHDOG_REPEAT:-60}"
 ENGINES_STATE="${MEMORIA_WATCHDOG_ENGINES_STATE:-$HOME/.memoria/watchdog-engines.state}"
 ENGINE_REPEAT_S="${MEMORIA_WATCHDOG_ENGINE_REPEAT_S:-43200}"
 DAEMON_JSON="$DATA/daemon.json"
+OLLAMA_URL="${MEMORIA_WATCHDOG_OLLAMA_URL:-http://127.0.0.1:11434}"
+OLLAMA_STATE="${MEMORIA_WATCHDOG_OLLAMA_STATE:-$HOME/.memoria/watchdog-ollama.state}"
+OLLAMA_REPEAT_S="${MEMORIA_WATCHDOG_OLLAMA_REPEAT_S:-3600}"
 
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG"; }
 
@@ -93,6 +106,39 @@ check_engines() {
   return 0
 }
 
+# Relance d'Ollama (voir l'en-tête) : seulement si les vecteurs passent par
+# lui, qu'il ne répond pas, et pas plus d'une fois par OLLAMA_REPEAT_S.
+start_ollama() {
+  if [ -n "${MEMORIA_WATCHDOG_OLLAMA_START:-}" ]; then
+    "$MEMORIA_WATCHDOG_OLLAMA_START"
+  elif command -v open >/dev/null 2>&1 && [ -d /Applications/Ollama.app ]; then
+    open -g -j -a Ollama
+  else
+    return 1
+  fi
+}
+
+check_ollama() {
+  local embeddings now last
+  embeddings=$(printf '%s\n' "$health" | grep -o '"embeddings":{[^}]*}' | head -1)
+  printf '%s\n' "$embeddings" | grep -q '"provider":"ollama"' || return 0
+  curl -s -f -m 3 "$OLLAMA_URL/api/version" >/dev/null 2>&1 && return 0
+  now="${MEMORIA_WATCHDOG_NOW:-$(date +%s)}"
+  last=""
+  [ -f "$OLLAMA_STATE" ] && last=$(tr -cd '0-9' < "$OLLAMA_STATE")
+  if [ -n "$last" ] && [ $((now - last)) -lt "$OLLAMA_REPEAT_S" ]; then
+    return 0
+  fi
+  echo "$now" > "$OLLAMA_STATE"
+  if start_ollama >/dev/null 2>&1; then
+    log "Ollama ne répondait plus : relancé en arrière-plan (recherche par le sens)"
+    notify "Ollama était fermé : relancé pour la recherche par le sens de la mémoire."
+  else
+    log "Ollama ne répond plus et n'a pas pu être relancé"
+  fi
+  return 0
+}
+
 fails=0
 [ -f "$STATE" ] && fails=$(tr -cd '0-9' < "$STATE")
 fails=${fails:-0}
@@ -103,6 +149,7 @@ if probe; then
     notify "La mémoire répond de nouveau."
   fi
   echo 0 > "$STATE"
+  check_ollama
   check_engines
   exit 0
 fi

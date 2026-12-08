@@ -21,6 +21,9 @@ let home: string
 let data: string
 let alerts: string
 let server: Server | null = null
+/** Port du faux daemon : il répond 200 à tout, il sert aussi de faux Ollama « vivant » par défaut. */
+let daemonPort: number | null = null
+let ollamaStarts: string
 /** Réponse du faux /v1/health, relue à chaque requête (modifiable entre deux passages). */
 let healthBody = '{"ok":true}'
 
@@ -32,11 +35,17 @@ beforeEach(() => {
   const notify = join(home, 'notify.sh')
   writeFileSync(notify, `#!/bin/bash\necho "$1" >> ${JSON.stringify(alerts)}\n`)
   chmodSync(notify, 0o755)
+  // Fausse relance d'Ollama : jamais la vraie app pendant les tests.
+  ollamaStarts = join(home, 'ollama-starts.log')
+  const start = join(home, 'ollama-start.sh')
+  writeFileSync(start, `#!/bin/bash\necho start >> ${JSON.stringify(ollamaStarts)}\n`)
+  chmodSync(start, 0o755)
 })
 
 afterEach(async () => {
   if (server) await new Promise<void>(r => server!.close(() => r()))
   server = null
+  daemonPort = null
   healthBody = '{"ok":true}'
   rmSync(home, { recursive: true, force: true })
 })
@@ -49,6 +58,7 @@ async function fakeDaemon(mode: 'ok' | 'hang'): Promise<void> {
   })
   await new Promise<void>(r => server!.listen(0, '127.0.0.1', () => r()))
   const port = (server.address() as AddressInfo).port
+  daemonPort = port
   writeFileSync(join(data, 'daemon.json'), JSON.stringify({ daemon_id: 'x', port, admin_token: 't', pid: 1, started_at: '' }, null, 2))
 }
 
@@ -65,6 +75,10 @@ function runWatchdog(extraEnv: Record<string, string> = {}): Promise<void> {
         MEMORIA_WATCHDOG_TIMEOUT_S: '1',
         MEMORIA_WATCHDOG_NOTIFY: join(home, 'notify.sh'),
         MEMORIA_WATCHDOG_ENGINES_STATE: join(home, 'watchdog-engines.state'),
+        // Ollama « vivant » par défaut (le faux daemon répond à /api/version) ; relance factice.
+        MEMORIA_WATCHDOG_OLLAMA_URL: daemonPort ? `http://127.0.0.1:${daemonPort}` : 'http://127.0.0.1:9',
+        MEMORIA_WATCHDOG_OLLAMA_START: join(home, 'ollama-start.sh'),
+        MEMORIA_WATCHDOG_OLLAMA_STATE: join(home, 'watchdog-ollama.state'),
         ...extraEnv,
       },
       stdio: 'ignore',
@@ -200,5 +214,46 @@ describe('watchdog.sh : pannes de moteur', () => {
     await runWatchdog({ MEMORIA_WATCHDOG_NOW: '1800000060' })
     expect(alertLines()).toHaveLength(2)
     expect(alertLines()[1]).toContain('clé du fournisseur refusée')
+  })
+})
+
+describe('watchdog.sh : relance d’Ollama', () => {
+  const startCount = (): number => (existsSync(ollamaStarts) ? readFileSync(ollamaStarts, 'utf8').trim().split('\n').length : 0)
+  /** Port fermé : Ollama ne répond pas. */
+  const DEAD = { MEMORIA_WATCHDOG_OLLAMA_URL: 'http://127.0.0.1:9' }
+
+  it('vecteurs par Ollama, Ollama muet : relancé une fois, dit, puis pas avant une heure', async () => {
+    healthBody = healthWith({ embeddings: ok, extraction: ok })
+    await fakeDaemon('ok')
+    const t0 = 1_800_000_000
+    await runWatchdog({ ...DEAD, MEMORIA_WATCHDOG_NOW: String(t0) })
+    expect(startCount()).toBe(1)
+    expect(alertLines()).toEqual(['Ollama était fermé : relancé pour la recherche par le sens de la mémoire.'])
+    for (const dt of [60, 600, HOUR - 1]) await runWatchdog({ ...DEAD, MEMORIA_WATCHDOG_NOW: String(t0 + dt) })
+    expect(startCount()).toBe(1)
+    await runWatchdog({ ...DEAD, MEMORIA_WATCHDOG_NOW: String(t0 + HOUR) })
+    expect(startCount()).toBe(2)
+  })
+
+  it('Ollama qui répond : rien n’est relancé', async () => {
+    healthBody = healthWith({ embeddings: ok, extraction: ok })
+    await fakeDaemon('ok')
+    await runWatchdog({ MEMORIA_WATCHDOG_NOW: '1800000000' })
+    expect(startCount()).toBe(0)
+    expect(alertLines()).toEqual([])
+  })
+
+  it('vecteurs par un autre moteur (openai) : Ollama n’est jamais relancé', async () => {
+    healthBody = healthWith({ embeddings: { ...ok, provider: 'openai' }, extraction: ok })
+    await fakeDaemon('ok')
+    await runWatchdog({ ...DEAD, MEMORIA_WATCHDOG_NOW: '1800000000' })
+    expect(startCount()).toBe(0)
+  })
+
+  it('daemon qui ne répond pas : le veilleur ne touche pas à Ollama', async () => {
+    healthBody = healthWith({ embeddings: ok, extraction: ok })
+    await fakeDaemon('hang')
+    await runWatchdog({ ...DEAD, MEMORIA_WATCHDOG_NOW: '1800000000' })
+    expect(startCount()).toBe(0)
   })
 })
