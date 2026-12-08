@@ -19,8 +19,10 @@ Détail complet : [`MOTEUR-CODEX-ET-SECOURS.md`](MOTEUR-CODEX-ET-SECOURS.md).
   ChatGPT, sans clé ni crédit. Appel allégé (~6 000 jetons au lieu de ~18 600), aucune trace laissée
   (`--ephemeral`), un appel à la fois, petit modèle `gpt-6-luna`. **Garde de réserve** : Memoria lit la
   réserve du compte et n'envoie plus rien au-delà de 50 % de la fenêtre de 5 h ou de 70 % de la
-  semaine ; réserve illisible = rien n'est envoyé. Nouvelle cause de panne `reserve_reached`,
-  persistante (l'import s'arrête net, repart au passage suivant).
+  semaine ; réserve illisible (relue une fois) = rien n'est envoyé. Nouvelle cause de panne
+  `reserve_reached`, persistante (l'import s'arrête net, repart au passage suivant).
+- **Captures** : pendant une panne durable (plafond, crédit, clé), le message attend sans essai
+  compté au lieu d'être abandonné au troisième refus (correctif attendu depuis le 2/12).
 - **Étalonnage** : 36 vraies fenêtres extraites, toutes valides, ~8 s chacune ; réserve inchangée au
   pour cent près.
 - **Liste de secours** (`llm/fallback.ts`, `[llm.extraction] fallback = [...]`) : extraction seulement,

@@ -35,7 +35,7 @@ la CLI Codex installée et connectée au compte ChatGPT (`codex login`).
 
 | Précaution | Pourquoi |
 |---|---|
-| Consignes remplacées (`model_instructions_file`), outils, skills, sous-agents et extras coupés (`-c features.*=false`) | Un appel brut embarque ~18 600 jetons de consignes d'agent ; allégé : ~5 000 à 6 000, dont une bonne part en cache |
+| Consignes remplacées (`model_instructions_file`), outils, skills, sous-agents et extras coupés (`-c features.*=false`) | Un appel brut embarque ~18 600 jetons de consignes d'agent ; allégé : ~5 000 à 6 000, dont une bonne part en cache. `shell_snapshot` coupé aussi : sinon chaque appel lance plusieurs `zsh -lc` pour rien |
 | `--ephemeral`, `--ignore-user-config`, dossier de travail vide, `--sandbox read-only` | Aucun fichier de session : l'import automatique lit les conversations Codex et réimporterait ses propres extractions en boucle. Vérifié : historique et sessions inchangés après un appel |
 | Prompt sur l'entrée standard, entrée **fermée** ensuite | Un stdin laissé ouvert bloque `codex exec` pour toujours |
 | Un appel à la fois (file d'attente) | Un tri de masse ne lance pas dix Codex en parallèle |
@@ -52,12 +52,22 @@ compte (`codex app-server`, méthode `account/rateLimits/read`, en cache 5 minut
 - fenêtre de 5 h utilisée à `reserve_window_percent` ou plus, ou semaine à `reserve_weekly_percent` ou
   plus : l'appel **n'est pas envoyé** ;
 - limite de l'abonnement déjà atteinte : idem ;
-- réserve illisible : idem, dans le doute on ne puise pas.
+- réserve illisible : relue une fois aussitôt ; illisible encore, rien n'est envoyé (dans le doute on
+  ne puise pas).
 
-Le refus est une `SubscriptionReserveError`, rangée dans la cause `reserve_reached` (« plafond de
-l'abonnement atteint, le reste est gardé pour ton travail »). Cause **persistante** : l'import s'arrête
-au premier refus, sans appel témoin, et repart au prochain passage. Le veilleur la notifie comme les
-autres pannes, une fois par 12 h au plus.
+Le refus est une `SubscriptionReserveError` :
+
+- plafond ou limite : cause `reserve_reached` (« plafond de l'abonnement atteint »), **persistante** :
+  l'import s'arrête au premier refus, sans appel témoin, et repart au prochain passage ; le veilleur la
+  notifie comme les autres pannes, une fois par 12 h au plus ;
+- réserve illisible : cause `unreachable` (`reserve_unknown`), passagère : pas d'arrêt net, alerte
+  seulement après deux échecs.
+
+Un refus n'est ni compté comme appel au modèle ni journalisé comme envoi cloud : rien n'est parti.
+
+**Captures** (`memoria_capture_turn`) : pendant une panne durable (plafond atteint, crédit épuisé, clé
+refusée), le message reste en attente **sans essai compté** et repart quand le moteur revient. Avant,
+il était abandonné au troisième refus.
 
 ## Étalonnage du 7/12
 
