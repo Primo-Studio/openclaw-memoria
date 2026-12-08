@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ContentStore } from '../src/storage/content.js'
 import { CapturePipeline, parseFactArray, type CapturePipelineDeps } from '../src/engine/capture.js'
 import { findDuplicate, normalizeFact } from '../src/engine/selective.js'
-import type { CompleteOptions, LlmProvider } from '../src/llm/provider.js'
+import { SubscriptionReserveError, type CompleteOptions, type LlmProvider } from '../src/llm/provider.js'
 import type { DetectedSecret, RedactionResult, Redactor } from '../src/secrets/types.js'
 import type { AuditEntry } from '../src/types.js'
 
@@ -212,6 +212,33 @@ describe('redaction — gate dur secrets', () => {
     // l'index FTS non plus (alimenté par triggers depuis facts)
     const fts = store.db.prepare("SELECT COUNT(*) AS c FROM facts_fts WHERE facts_fts MATCH '\"abc123XYZ\"'").get() as { c: number }
     expect(fts.c).toBe(0)
+  })
+})
+
+describe('panne durable du moteur — le message attend, aucun essai brûlé', () => {
+  it('plafond de l’abonnement atteint : entrée en attente, 0 essai compté, jamais abandonnée, repart ensuite', async () => {
+    const llm = new FakeLlm()
+    let dry = true
+    const normal = llm.completeImpl
+    llm.completeImpl = opts => {
+      if (dry) throw new SubscriptionReserveError({ provider: 'codex', model: 'm', reason: 'window', detail: 'fenêtre de 5 h à 60 %' })
+      return normal(opts)
+    }
+    const pipeline = makePipeline(llm, { maxAttempts: 1 })
+    const result = await pipeline.captureTurn({ instance: INSTANCE, messages: [{ role: 'user', content: 'Un fait à garder' }] })
+    expect(result.deferred).toBe(1)
+    expect(result.abandoned).toBe(0)
+    expect(store.walPending(10)[0]!.attempts).toBe(0)
+    // Panne toujours là : une nouvelle capture ne retente pas chaque entrée en file (un seul appel).
+    const callsBefore = llm.calls
+    const second = await pipeline.captureTurn({ instance: INSTANCE, messages: [{ role: 'user', content: 'Un autre fait' }] })
+    expect(llm.calls - callsBefore).toBe(1)
+    expect(second.abandoned).toBe(0)
+    expect(store.walPendingCount()).toBe(2)
+    dry = false
+    const again = await pipeline.captureTurn({ instance: INSTANCE, messages: [{ role: 'user', content: 'Un second fait' }] })
+    expect(again.facts_created).toBeGreaterThanOrEqual(1)
+    expect(store.walPendingCount()).toBe(0)
   })
 })
 

@@ -21,6 +21,7 @@ import { WalProcessor, type ProcessOutcome, type WalReplaySummary } from './wal.
 import type { ContentStore } from '../storage/content.js'
 import type { DetectedSecret, Redactor } from '../secrets/types.js'
 import { isSensitiveContentError, type LlmProvider } from '../llm/provider.js'
+import { classifyEngineFailure, isPersistentEngineFailure } from '../llm/engine-health.js'
 import type { ActiveContext, AuditEntry, Fact, StoreFactInput, WalEntry } from '../types.js'
 
 export interface CaptureMessage {
@@ -279,6 +280,12 @@ export class CapturePipeline {
         temperature: 0.1,
       })
     } catch (err) {
+      // Panne DURABLE du moteur (plafond de l'abonnement, crédit épuisé, clé
+      // refusée) : retenter ne servirait à rien avant qu'elle passe, et compter
+      // l'essai ferait abandonner le message au 3e refus. Il RESTE en attente,
+      // sans essai compté, comme sans LLM ; il repart quand le moteur revient.
+      const failure = classifyEngineFailure(err)
+      if (isPersistentEngineFailure(failure)) return { status: 'defer', reason: `engine:${failure!.cause}` }
       if (!isSensitiveContentError(err)) throw err
       // GARDE SENSIBLE (`[llm] sensitive_gate`) : le tour parle de paie, de
       // santé, d'identité… Rien n'est parti au modèle. L'entrée est TRAITÉE

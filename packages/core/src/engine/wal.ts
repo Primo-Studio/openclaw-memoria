@@ -102,6 +102,11 @@ export class WalProcessor {
         } else {
           // Reste pending, AUCUNE tentative comptée — visible via walPendingCount/doctor.
           summary.deferred++
+          // Panne DURABLE du moteur (`engine:<cause>`, voir capture.ts) : les
+          // entrées suivantes échoueraient pareil, inutile de les tenter
+          // maintenant (un appel refusé par entrée en attente). Elles restent
+          // en file, au prochain passage.
+          if (outcome.reason.startsWith('engine:')) return summary
         }
       }
     }
