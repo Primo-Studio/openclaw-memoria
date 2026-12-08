@@ -84,6 +84,7 @@ import {
   resolveLlmProfile,
   applySensitiveGate,
   auditExtraction,
+  isFallbackProvider,
   auditEmbeddings,
   containsSensitive,
   formatCloudSend,
@@ -3728,9 +3729,17 @@ export class Memoria {
       // Ordre : garde sensible, puis santé, puis compteur, puis audit cloud à
       // l'intérieur ; l'audit expose aussi la variante détaillée, le compteur
       // voit donc les tokens.
+      // Liste de secours : compteur et audit sur CHAQUE moteur (un appel servi
+      // par le secours est compté et journalisé chez lui), santé sur la liste.
+      const wrapExtraction = (p: LlmProvider): LlmProvider => meterExtraction(auditExtraction(p, sink), usageSink)
+      const extraction = profile.extraction
+        ? isFallbackProvider(profile.extraction)
+          ? profile.extraction.mapMembers(wrapExtraction)
+          : wrapExtraction(profile.extraction)
+        : null
       return applySensitiveGate(
         {
-          extraction: profile.extraction ? trackExtraction(meterExtraction(auditExtraction(profile.extraction, sink), usageSink), health) : null,
+          extraction: extraction ? trackExtraction(extraction, health) : null,
           embeddings: profile.embeddings ? trackEmbeddings(meterEmbeddings(auditEmbeddings(profile.embeddings, sink), usageSink), health) : null,
         },
         gate,
@@ -4625,9 +4634,10 @@ export class Memoria {
     anthropic: { available: boolean }
     openai: { available: boolean }
     openrouter: { available: boolean }
+    codex: { available: boolean }
   }> {
     this.assertOpen()
-    const { resolveAnthropicApiKey, resolveOpenAiApiKey, DEFAULT_OLLAMA_BASE_URL, DEFAULT_LMSTUDIO_BASE_URL, lmstudioListModels } =
+    const { resolveAnthropicApiKey, resolveOpenAiApiKey, DEFAULT_OLLAMA_BASE_URL, DEFAULT_LMSTUDIO_BASE_URL, lmstudioListModels, CodexProvider } =
       await import('../llm/index.js')
     const ollamaBase = DEFAULT_OLLAMA_BASE_URL
     let ollamaModels: string[] = []
@@ -4649,6 +4659,8 @@ export class Memoria {
       anthropic: { available: resolveAnthropicApiKey({}) !== null },
       openai: { available: resolveOpenAiApiKey({ flavor: 'openai' }) !== null },
       openrouter: { available: resolveOpenAiApiKey({ flavor: 'openrouter' }) !== null },
+      // Binaire trouvé et session ChatGPT ouverte (`codex login status`).
+      codex: { available: await new CodexProvider().isAvailable() },
     }
   }
 
@@ -4876,10 +4888,28 @@ export class Memoria {
    */
   setExtractionProvider(provider: string, model?: string, baseUrl?: string): void {
     this.assertOpen()
+    // Changer de moteur dans Réglages garde la liste de secours, et les
+    // réglages propres au moteur (plafonds de réserve Codex…) s'il ne change pas.
+    const previous = this.resolved.config.llm?.extraction
+    const kept =
+      previous?.provider === provider
+        ? {
+            ...(previous.reasoning_effort ? { reasoning_effort: previous.reasoning_effort } : {}),
+            ...(previous.command ? { command: previous.command } : {}),
+            ...(typeof previous.reserve_window_percent === 'number' ? { reserve_window_percent: previous.reserve_window_percent } : {}),
+            ...(typeof previous.reserve_weekly_percent === 'number' ? { reserve_weekly_percent: previous.reserve_weekly_percent } : {}),
+          }
+        : {}
     this.resolved.config.llm = {
       ...this.resolved.config.llm,
       profile: 'custom',
-      extraction: { provider, ...(model ? { model } : {}), ...(baseUrl ? { base_url: baseUrl } : {}) },
+      extraction: {
+        provider,
+        ...(model ? { model } : {}),
+        ...(baseUrl ? { base_url: baseUrl } : {}),
+        ...kept,
+        ...(Array.isArray(previous?.fallback) && previous.fallback.length > 0 ? { fallback: previous.fallback } : {}),
+      },
     }
     this.persistLlmConfig(`set_extraction:${provider}${model ? `:${model}` : ''}`)
   }

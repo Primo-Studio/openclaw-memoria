@@ -58,11 +58,23 @@ export interface MemoriaConfig {
     profile?: string
     /**
      * Choix EXPLICITE du provider/modèle d'extraction (prioritaire sur le
-     * profil si présent). provider ∈ ollama|lmstudio|anthropic|openai|openrouter.
+     * profil si présent). provider ∈ ollama|lmstudio|anthropic|openai|openrouter|codex.
      * base_url : serveurs locaux OpenAI-compatibles (LM Studio — défaut
      * http://127.0.0.1:1234/v1) ou Ollama hors port standard.
+     *
+     * codex : la CLI Codex connectée au compte ChatGPT (abonnement, pas de clé
+     * API). `reasoning_effort` (défaut low), `command` (chemin du binaire si la
+     * détection échoue), `reserve_window_percent` / `reserve_weekly_percent` :
+     * plafonds d'usage de l'abonnement au-delà desquels Memoria n'envoie plus
+     * rien (défauts 50 % sur 5 h, 70 % sur la semaine), le reste est pour
+     * l'utilisateur.
+     *
+     * fallback : moteurs de SECOURS, dans l'ordre, essayés quand le précédent
+     * est à sec (réserve atteinte, crédit épuisé, clé refusée, injoignable).
+     * Mêmes champs qu'un moteur. Ex. :
+     *   fallback = [{ provider = "openai", model = "gpt-4o-mini" }]
      */
-    extraction?: { provider?: string; model?: string; base_url?: string }
+    extraction?: ExtractionEngineConfig & { fallback?: ExtractionEngineConfig[] }
     /**
      * Choix EXPLICITE du provider d'embeddings (prioritaire sur la détection
      * automatique, qui préfère Ollama dès qu'il répond). provider ∈ ollama|openai.
@@ -110,6 +122,21 @@ export interface ResolvedConfig {
   configPath: string
   storageRoot: string
   config: MemoriaConfig
+}
+
+/** Un moteur d'extraction (principal ou de secours). */
+export interface ExtractionEngineConfig {
+  provider?: string
+  model?: string
+  base_url?: string
+  /** codex : effort de raisonnement (low par défaut). */
+  reasoning_effort?: string
+  /** codex : chemin du binaire, si la détection automatique échoue. */
+  command?: string
+  /** codex : plafond d'usage de la fenêtre de 5 h, en % (défaut 50). */
+  reserve_window_percent?: number
+  /** codex : plafond d'usage de la semaine, en % (défaut 70). */
+  reserve_weekly_percent?: number
 }
 
 export const DEFAULT_CONFIG_PATH: string = join(homedir(), '.memoria', 'config.toml')

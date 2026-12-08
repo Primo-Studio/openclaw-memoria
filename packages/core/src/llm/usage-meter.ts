@@ -15,6 +15,7 @@
 import {
   completeDetailed,
   embedDetailed,
+  isSubscriptionReserveError,
   type CompleteOptions,
   type CompletionResult,
   type EmbeddingProvider,
@@ -72,6 +73,8 @@ export function meterExtraction(provider: LlmProvider, sink: UsageSink): LlmProv
       safeSink(sink, { ...base, ms: Date.now() - started, ok: true, ...tokensOf(result.usage) })
       return result
     } catch (err) {
+      // Refus de réserve d'abonnement : aucun appel au modèle, rien à compter.
+      if (isSubscriptionReserveError(err)) throw err
       safeSink(sink, { ...base, ms: Date.now() - started, ok: false, ...tokensOf(undefined) })
       throw err
     }

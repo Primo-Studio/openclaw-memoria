@@ -444,7 +444,7 @@ export type EngineRole = 'embeddings' | 'extraction'
  * Cause d'une panne de moteur, en code stable. Le libellé lisible vit dans une
  * seule table (`ENGINE_TEXTS`, llm/engine-health.ts).
  */
-export type EngineFailureCause = 'credit_exhausted' | 'key_refused' | 'unreachable' | 'other'
+export type EngineFailureCause = 'credit_exhausted' | 'key_refused' | 'reserve_reached' | 'unreachable' | 'other'
 
 /**
  * Service rendu en mode dégradé à cause d'une panne de moteur (jamais à cause

@@ -24,6 +24,7 @@
 import {
   completeDetailed,
   embedDetailed,
+  isSubscriptionReserveError,
   type CompleteOptions,
   type CompletionResult,
   type EmbeddingProvider,
@@ -32,7 +33,9 @@ import {
 } from './provider.js'
 
 /** Fournisseurs qui font sortir des données de la machine. */
-const CLOUD_PROVIDERS = new Set(['openai', 'openrouter', 'anthropic'])
+// `codex` : la CLI Codex envoie le texte à OpenAI (compte ChatGPT) ; gratuit
+// à l'appel (abonnement), mais les données quittent bien la machine.
+const CLOUD_PROVIDERS = new Set(['openai', 'openrouter', 'anthropic', 'codex'])
 
 export function isCloudProvider(name: string): boolean {
   return CLOUD_PROVIDERS.has(name)
@@ -65,6 +68,7 @@ export function classifyLlmError(err: unknown): string {
   const msg = err.message
   if (err.name === 'TimeoutError' || err.name === 'LlmTimeoutError' || /délai dépassé/.test(msg)) return 'timeout'
   if (err.name === 'LlmTruncatedError' || /tronquée|budget de tokens/.test(msg)) return 'truncated'
+  if (err.name === 'SubscriptionReserveError') return 'reserve'
   const http = /HTTP (\d{3})/.exec(msg)
   if (http) return `http_${http[1]}`
   if (err.name === 'TypeError' || /fetch failed|ECONNREFUSED|ENOTFOUND|injoignable/i.test(msg)) return 'network'
@@ -98,6 +102,9 @@ export function auditExtraction(provider: LlmProvider, sink: CloudAuditSink): Ll
       })
       return out
     } catch (err) {
+      // Refus de la garde de réserve (abonnement) : levé AVANT l'envoi, rien
+      // n'est parti, ce n'est pas un envoi à journaliser.
+      if (isSubscriptionReserveError(err)) throw err
       // Un envoi RATÉ reste un envoi : les données ont quitté la machine même
       // si la réponse n'est jamais revenue. Le taire fausserait le journal.
       sink({ provider: provider.name, model: provider.model, purpose: 'extraction', items: 1, chars, ms: Date.now() - started, ok: false, error: classifyLlmError(err) })

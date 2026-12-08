@@ -139,6 +139,43 @@ export class SensitiveContentError extends Error {
   }
 }
 
+/**
+ * Moteur par ABONNEMENT (Codex connecté au compte ChatGPT) : l'appel est
+ * refusé AVANT de partir parce que la réserve de l'utilisateur est entamée
+ * au-delà du plafond réglé (fenêtre de 5 h ou semaine), parce que
+ * l'abonnement lui-même a atteint sa limite, ou parce que la réserve est
+ * illisible (dans le doute, on ne puise pas). Ce n'est pas une panne de
+ * réseau : le moteur repassera seul quand la réserve redescendra. L'import
+ * s'arrête au premier refus, la liste de secours passe au moteur suivant.
+ */
+export class SubscriptionReserveError extends Error {
+  readonly provider: string
+  readonly model: string
+  /** `window` (5 h), `weekly` (semaine), `limit` (limite de l'abonnement atteinte), `unknown` (réserve illisible). */
+  readonly reason: 'window' | 'weekly' | 'limit' | 'unknown'
+  /** Date de remise à zéro annoncée par le fournisseur, si connue. */
+  readonly resetsAt: Date | null
+  constructor(opts: {
+    provider: string
+    model: string
+    reason: 'window' | 'weekly' | 'limit' | 'unknown'
+    detail: string
+    resetsAt?: Date | null
+  }) {
+    super(`${opts.provider} (modèle ${opts.model}) : réserve de l'abonnement gardée pour l'utilisateur, appel non envoyé : ${opts.detail}`)
+    this.name = 'SubscriptionReserveError'
+    this.provider = opts.provider
+    this.model = opts.model
+    this.reason = opts.reason
+    this.resetsAt = opts.resetsAt ?? null
+  }
+}
+
+/** Vrai pour un refus de réserve d'abonnement (y compris d'une autre copie du module). */
+export function isSubscriptionReserveError(err: unknown): err is SubscriptionReserveError {
+  return err instanceof SubscriptionReserveError || (err instanceof Error && err.name === 'SubscriptionReserveError')
+}
+
 /** Vrai pour un refus de la garde sensible (y compris d'une autre copie du module). */
 export function isSensitiveContentError(err: unknown): err is SensitiveContentError {
   return err instanceof SensitiveContentError || (err instanceof Error && err.name === 'SensitiveContentError')

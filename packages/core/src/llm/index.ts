@@ -5,9 +5,11 @@
  * Ce qui n'est pas disponible vaut null — les couches LLM se désactivent
  * PROPREMENT, l'appelant teste isAvailable().
  */
-import type { MemoriaConfig } from '../config.js'
+import type { ExtractionEngineConfig, MemoriaConfig } from '../config.js'
 import type { EmbeddingProvider, LlmProfile, LlmProvider } from './provider.js'
 import { AnthropicProvider } from './anthropic.js'
+import { CodexProvider } from './codex.js'
+import { FallbackLlmProvider } from './fallback.js'
 import { DEFAULT_LOCAL_EXTRACTION_MODEL, OllamaEmbeddingProvider, OllamaProvider } from './ollama.js'
 import { LmStudioProvider } from './lmstudio.js'
 import {
@@ -24,7 +26,31 @@ export type {
   LlmProfile,
   LlmProvider,
 } from './provider.js'
-export { LlmTimeoutError, LlmTruncatedError, NullLlmProvider } from './provider.js'
+export {
+  isSubscriptionReserveError,
+  LlmTimeoutError,
+  LlmTruncatedError,
+  NullLlmProvider,
+  SubscriptionReserveError,
+} from './provider.js'
+export {
+  CODEX_DISABLED_FEATURES,
+  CODEX_ENABLED_FEATURES,
+  CodexProvider,
+  codexExecArgs,
+  DEFAULT_CODEX_MODEL,
+  DEFAULT_CODEX_REASONING_EFFORT,
+  DEFAULT_CODEX_RESERVE_WEEKLY_PERCENT,
+  DEFAULT_CODEX_RESERVE_WINDOW_PERCENT,
+  parseCodexEvents,
+  readCodexRateLimits,
+  reserveVerdict,
+  resolveCodexCommand,
+  toRateLimits,
+} from './codex.js'
+export type { CodexEvents, CodexProviderOptions, CodexRateLimits, CodexRateWindow } from './codex.js'
+export { DEFAULT_FALLBACK_BENCH_MS, FallbackLlmProvider, isFallbackProvider } from './fallback.js'
+export type { FallbackOptions } from './fallback.js'
 export {
   applySensitiveGate,
   containsSensitive,
@@ -161,9 +187,20 @@ async function buildExplicitProvider(
   model: string | undefined,
   opts: ResolveLlmProfileOptions,
   baseUrl?: string,
+  entry: ExtractionEngineConfig = {},
 ): Promise<LlmProvider | null> {
   let p: LlmProvider | null = null
   switch (provider) {
+    case 'codex':
+      p = new CodexProvider({
+        ...(model ? { model } : {}),
+        ...(entry.reasoning_effort ? { reasoningEffort: entry.reasoning_effort } : {}),
+        ...(entry.command ? { command: entry.command } : {}),
+        ...(typeof entry.reserve_window_percent === 'number' ? { reserveWindowPercent: entry.reserve_window_percent } : {}),
+        ...(typeof entry.reserve_weekly_percent === 'number' ? { reserveWeeklyPercent: entry.reserve_weekly_percent } : {}),
+        ...(opts.env ? { env: opts.env } : {}),
+      })
+      break
     case 'ollama':
       p = new OllamaProvider({ model: model ?? DEFAULT_LOCAL_EXTRACTION_MODEL, baseUrl: baseUrl ?? opts.ollamaBaseUrl })
       break
@@ -314,13 +351,29 @@ export async function resolveLlmProfile(
   //    dans llm_health ; la capture attend en WAL (visible au doctor).
   const explicit = config.llm?.extraction
   if (explicit?.provider) {
-    extraction = await buildExplicitProvider(explicit.provider, explicit.model, opts, explicit.base_url)
+    extraction = await buildExplicitProvider(explicit.provider, explicit.model, opts, explicit.base_url, explicit)
+    // Liste de SECOURS (`fallback`) : le SEUL repli admis, parce qu'il est
+    // écrit par l'utilisateur. Un moteur de secours indisponible au démarrage
+    // est sauté (et dit) ; le principal indisponible laisse la place au premier
+    // secours disponible.
+    const backups: LlmProvider[] = []
+    for (const entry of Array.isArray(explicit.fallback) ? explicit.fallback : []) {
+      if (!entry || typeof entry.provider !== 'string' || entry.provider === '') continue
+      const backup = await buildExplicitProvider(entry.provider, entry.model, opts, entry.base_url, entry)
+      if (backup) backups.push(backup)
+      else console.warn(`[memoria:llm] moteur de secours « ${entry.provider} » indisponible (clé/modèle ?) : sauté`)
+    }
     if (extraction === null) {
       console.warn(
         `[memoria:llm] provider d'extraction « ${explicit.provider} » indisponible (clé/modèle ?) — ` +
-          `aucun repli : corrige le choix dans Réglages, ou la clé/le modèle`,
+          (backups.length > 0
+            ? `liste de secours : ${backups.map(b => `${b.name}/${b.model}`).join(', ')}`
+            : `aucun repli : corrige le choix dans Réglages, ou la clé/le modèle`),
       )
     }
+    const members = [...(extraction ? [extraction] : []), ...backups]
+    if (members.length > 1) extraction = new FallbackLlmProvider(members)
+    else extraction = members[0] ?? null
   }
 
   // 2) Sinon (aucun choix explicite), profil raccourci.

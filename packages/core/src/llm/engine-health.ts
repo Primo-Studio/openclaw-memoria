@@ -24,6 +24,7 @@ import {
   completeDetailed,
   embedDetailed,
   isSensitiveContentError,
+  isSubscriptionReserveError,
   type CompleteOptions,
   type CompletionResult,
   type EmbeddingProvider,
@@ -40,6 +41,7 @@ export const ENGINE_TEXTS = {
   cause: {
     credit_exhausted: 'crédit du fournisseur épuisé',
     key_refused: 'clé du fournisseur refusée ou absente',
+    reserve_reached: 'plafond de l’abonnement atteint, le reste est gardé pour ton travail',
     unreachable: 'fournisseur injoignable',
     other: 'erreur du fournisseur',
   },
@@ -100,6 +102,9 @@ const KEY_REFUSED = /aucune clé|no api key|invalid[_ ]api[_ ]key|incorrect api 
  */
 export function classifyEngineFailure(err: unknown): EngineFailure | null {
   if (isSensitiveContentError(err)) return null
+  // Réserve d'abonnement : refusé AVANT l'envoi, par choix. Testé en premier :
+  // le détail peut citer « limit » ou « 429 », ce n'est ni un crédit ni une clé.
+  if (isSubscriptionReserveError(err)) return { cause: 'reserve_reached', error_class: 'reserve' }
   const errorClass = classifyLlmError(err)
   if (errorClass === 'truncated' || errorClass === 'invalid_response') return null
   const msg = err instanceof Error ? err.message : String(err)
@@ -116,7 +121,10 @@ export function classifyEngineFailure(err: unknown): EngineFailure | null {
  * inutile de retenter, chaque nouvel appel échouerait pareil.
  */
 export function isPersistentEngineFailure(failure: EngineFailure | null): boolean {
-  return failure !== null && (failure.cause === 'credit_exhausted' || failure.cause === 'key_refused')
+  return (
+    failure !== null &&
+    (failure.cause === 'credit_exhausted' || failure.cause === 'key_refused' || failure.cause === 'reserve_reached')
+  )
 }
 
 // ---------------------------------------------------------------------------
@@ -316,6 +324,7 @@ export function trackEmbeddings(provider: EmbeddingProvider, health: EngineHealt
  * retombe sur les mots seuls sans un seul appel.
  */
 export function unavailableEngineFailure(provider: string): EngineFailure {
-  const cloud = provider === 'openai' || provider === 'openrouter' || provider === 'anthropic'
+  // codex : binaire absent ou session ChatGPT à refaire (« codex login »), l'équivalent d'une clé absente.
+  const cloud = provider === 'openai' || provider === 'openrouter' || provider === 'anthropic' || provider === 'codex'
   return { cause: cloud ? 'key_refused' : 'unreachable', error_class: 'unavailable' }
 }

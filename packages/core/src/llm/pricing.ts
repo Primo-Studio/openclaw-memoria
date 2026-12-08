@@ -25,6 +25,13 @@ export interface ModelPrice {
 const LOCAL_PROVIDERS = new Set(['ollama', 'lmstudio', 'null'])
 
 /**
+ * Fournisseurs payés par ABONNEMENT (Codex sur le compte ChatGPT) : aucun coût
+ * à l'appel. Ce n'est pas du local (les données sortent, voir cloud-audit) :
+ * seul le prix est nul.
+ */
+const SUBSCRIPTION_PROVIDERS = new Set(['codex'])
+
+/**
  * Clé = nom de modèle NORMALISÉ (minuscules, sans préfixe fournisseur, sans
  * suffixe de date). Le `resolve` ci-dessous tente l'exact, puis le plus long
  * préfixe (« gpt-4o-mini-2024-07-18 » → « gpt-4o-mini »).
@@ -76,7 +83,7 @@ export function normalizeModelName(model: string): string {
 
 /** Tarif d'un modèle, ou `null` si inconnu. Local → 0/0. */
 export function priceFor(provider: string, model: string): ModelPrice | null {
-  if (LOCAL_PROVIDERS.has(provider)) return { input: 0, output: 0 }
+  if (LOCAL_PROVIDERS.has(provider) || SUBSCRIPTION_PROVIDERS.has(provider)) return { input: 0, output: 0 }
   const key = normalizeModelName(model)
   const exact = PRICES[key]
   if (exact) return exact
@@ -104,7 +111,7 @@ export function estimateCostUsd(
   if (!price) return null
   if (inputTokens === null && outputTokens === null) {
     // Local : coût nul même sans mesure — l'info « ça ne coûte rien » est vraie.
-    return LOCAL_PROVIDERS.has(provider) ? 0 : null
+    return LOCAL_PROVIDERS.has(provider) || SUBSCRIPTION_PROVIDERS.has(provider) ? 0 : null
   }
   const cost = ((inputTokens ?? 0) * price.input + (outputTokens ?? 0) * price.output) / 1_000_000
   return Math.round(cost * 1_000_000) / 1_000_000
