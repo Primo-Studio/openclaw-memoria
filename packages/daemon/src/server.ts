@@ -884,7 +884,7 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<RunningDaem
       case 'POST /v1/admin/llm_extraction': {
         const body = await readJson(req)
         const provider = String(body['provider'] ?? '')
-        if (!['ollama', 'lmstudio', 'anthropic', 'openai', 'openrouter'].includes(provider)) {
+        if (!['ollama', 'lmstudio', 'anthropic', 'openai', 'openrouter', 'codex'].includes(provider)) {
           throw new HttpError(400, `provider inconnu : ${provider}`)
         }
         memoria.setExtractionProvider(provider, body['model'] as string | undefined, body['base_url'] as string | undefined)

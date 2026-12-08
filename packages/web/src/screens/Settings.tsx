@@ -103,6 +103,8 @@ const PROVIDERS: ProviderChoice[] = [
   // models vide = liste dynamique (modèles réellement chargés dans LM Studio)
   { id: 'lmstudio', models: [], recommended: '', local: true },
   { id: 'openai', models: ['gpt-4o-mini', 'gpt-5-mini', 'gpt-4.1-mini'], recommended: 'gpt-4o-mini', local: false },
+  // Abonnement ChatGPT par la CLI Codex : pas de clé. Luna suffit pour trier des conversations (essai du 07/12/2026).
+  { id: 'codex', models: ['gpt-6-luna', 'gpt-6.2-sol'], recommended: 'gpt-6-luna', local: false },
   { id: 'anthropic', models: ['claude-haiku-4-5-20251001'], recommended: 'claude-haiku-4-5-20251001', local: false },
   { id: 'openrouter', models: ['openai/gpt-4o-mini', 'anthropic/claude-3.5-haiku', 'google/gemini-flash-1.5'], recommended: 'openai/gpt-4o-mini', local: false },
 ]
@@ -346,6 +348,7 @@ const PROVIDER_ICONS: Record<LlmProviderName, typeof Cloud> = {
   openai: Cloud,
   anthropic: Cloud,
   openrouter: Cloud,
+  codex: Cloud,
 }
 
 function ProviderCard({
@@ -414,7 +417,13 @@ function ProviderCard({
             moteur ne marche pas, en ambre sur fond clair — le plus dur à lire. */}
         {available === false && (
           <p className="text-sm text-warning">
-            {p.id === 'ollama' ? t('settings.engine.missing.ollama') : p.id === 'lmstudio' ? t('settings.engine.missing.lmstudio') : t('settings.engine.missing.key')}
+            {p.id === 'ollama'
+              ? t('settings.engine.missing.ollama')
+              : p.id === 'lmstudio'
+                ? t('settings.engine.missing.lmstudio')
+                : p.id === 'codex'
+                  ? t('settings.engine.missing.codex')
+                  : t('settings.engine.missing.key')}
           </p>
         )}
         {/* Champ pleine largeur sur son propre fond, bouton EN DESSOUS et en

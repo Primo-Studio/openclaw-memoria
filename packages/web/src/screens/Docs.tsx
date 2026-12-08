@@ -324,6 +324,7 @@ function Moteur() {
     { provider: 'Ollama', recommended: false, type: 'local', model: <Code>qwen2.5:3b</Code>, note: t('docs.engine.row.ollama.note') },
     { provider: 'LM Studio', recommended: false, type: 'local', model: t('docs.engine.row.lmstudio.model'), note: t('docs.engine.row.lmstudio.note') },
     { provider: 'Anthropic', recommended: false, type: 'cloud', model: <Code>claude-haiku-4-5</Code>, note: t('docs.engine.row.anthropic.note') },
+    { provider: 'Codex (ChatGPT)', recommended: false, type: 'cloud', model: <Code>gpt-6-luna</Code>, note: t('docs.engine.row.codex.note') },
     { provider: 'OpenRouter', recommended: false, type: 'cloud', model: t('docs.engine.row.openrouter.model'), note: t('docs.engine.row.openrouter.note') },
   ]
   const columns: DataColumn<ProviderRow>[] = [

@@ -405,6 +405,8 @@ export interface ProvidersStatus {
   lmstudio: { available: boolean; models?: string[]; base_url?: string }
   openai: { available: boolean }
   openrouter: { available: boolean }
+  /** CLI Codex connectée au compte ChatGPT (absent sur un démon plus ancien). */
+  codex?: { available: boolean }
 }
 
 /** Détection des moteurs. Route « contrat » : 404 → géré par l'appelant. */
@@ -412,7 +414,7 @@ export async function getProviders(): Promise<ProvidersStatus> {
   return request<ProvidersStatus>('GET', '/v1/admin/providers')
 }
 
-export type LlmProviderName = 'ollama' | 'lmstudio' | 'anthropic' | 'openai' | 'openrouter'
+export type LlmProviderName = 'ollama' | 'lmstudio' | 'anthropic' | 'openai' | 'openrouter' | 'codex'
 
 export interface LlmConfig {
   profile: string
