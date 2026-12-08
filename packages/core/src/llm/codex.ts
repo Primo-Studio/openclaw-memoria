@@ -67,6 +67,8 @@ export const CODEX_DISABLED_FEATURES = [
   'multi_agent_v2',
   'code_mode_host',
   'shell_tool',
+  // Sans elle, chaque appel lançait plusieurs `zsh -lc` (photo de l'environnement) pour rien.
+  'shell_snapshot',
   'unified_exec',
   'image_generation',
   'view_image',
@@ -494,16 +496,28 @@ export class CodexProvider implements LlmProvider {
     let limits: CodexRateLimits
     try {
       limits = await cache.limits
-    } catch (err) {
-      throw new SubscriptionReserveError({
-        provider: this.name,
-        model: this.model,
-        reason: 'unknown',
-        detail: `réserve illisible, dans le doute rien n’est envoyé (${(err as Error).message})`,
-      })
+    } catch {
+      // Un raté de lecture passager ne doit pas couper l'extraction : une
+      // seconde lecture, et seulement ensuite le refus.
+      try {
+        const retry = this.readRateLimits()
+        limits = await retry
+        this.reserveCache = { at: this.now(), limits: retry }
+      } catch (err) {
+        throw this.unreadableReserve(err)
+      }
     }
     const refusal = reserveVerdict(limits, this.caps, { provider: this.name, model: this.model })
     if (refusal) throw refusal
+  }
+
+  private unreadableReserve(err: unknown): SubscriptionReserveError {
+    return new SubscriptionReserveError({
+      provider: this.name,
+      model: this.model,
+      reason: 'unknown',
+      detail: `réserve illisible, dans le doute rien n’est envoyé (${(err as Error).message})`,
+    })
   }
 
   private async exec(command: string, opts: CompleteOptions): Promise<CompletionResult> {

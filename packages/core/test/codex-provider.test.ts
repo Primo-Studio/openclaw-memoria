@@ -114,6 +114,7 @@ describe('CodexProvider', () => {
     expect(args).toContain('model_reasoning_effort="low"')
     expect(args).toContain('features.shell_tool=false')
     expect(args).toContain('features.multi_agent=false')
+    expect(args).toContain('features.shell_snapshot=false')
     expect(args.at(-1)).toBe('-')
     expect(call!['input']).toBe('TEXTE')
     expect(call!['instructions']).toContain('SYSTEME')
@@ -144,7 +145,7 @@ describe('CodexProvider', () => {
     expect(reserveVerdict({ primary: null, secondary: null, limitReached: true }, { window: 50, weekly: 70 }, who)?.reason).toBe('limit')
   })
 
-  it('réserve illisible : dans le doute rien n’est envoyé, et la lecture est retentée au prochain appel', async () => {
+  it('réserve illisible une fois : relue aussitôt, l’appel part', async () => {
     let reads = 0
     const p = new CodexProvider({
       command: bin,
@@ -155,11 +156,29 @@ describe('CodexProvider', () => {
         return FREE
       },
     })
+    await expect(p.complete({ prompt: 'x' })).resolves.toBe('{"facts":[]}')
+    expect(reads).toBe(2)
+  })
+
+  it('réserve illisible deux fois : rien n’est envoyé, rangé « injoignable » (passager), relue au prochain appel', async () => {
+    let reads = 0
+    const p = new CodexProvider({
+      command: bin,
+      env: env(),
+      readRateLimits: async () => {
+        reads++
+        if (reads <= 2) throw new Error('app-server muet')
+        return FREE
+      },
+    })
     const err = await p.complete({ prompt: 'x' }).catch((e: unknown) => e)
     expect((err as SubscriptionReserveError).reason).toBe('unknown')
     expect(execCalls()).toHaveLength(0)
+    const failure = classifyEngineFailure(err)
+    expect(failure).toEqual({ cause: 'unreachable', error_class: 'reserve_unknown' })
+    expect(isPersistentEngineFailure(failure)).toBe(false)
     await expect(p.complete({ prompt: 'x' })).resolves.toBe('{"facts":[]}')
-    expect(reads).toBe(2)
+    expect(reads).toBe(3)
   })
 
   it('réserve lue une fois pour plusieurs appels (cache)', async () => {

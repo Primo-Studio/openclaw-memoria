@@ -41,7 +41,7 @@ export const ENGINE_TEXTS = {
   cause: {
     credit_exhausted: 'crédit du fournisseur épuisé',
     key_refused: 'clé du fournisseur refusée ou absente',
-    reserve_reached: 'plafond de l’abonnement atteint, le reste est gardé pour ton travail',
+    reserve_reached: 'plafond de l’abonnement atteint',
     unreachable: 'fournisseur injoignable',
     other: 'erreur du fournisseur',
   },
@@ -58,6 +58,9 @@ export const ENGINE_TEXTS = {
   /** Consigne à l'agent, dans la réponse de memoria_capture_turn et memoria_capture_status. */
   captureNotice: (reason: string, since: string): string =>
     `Extraction des souvenirs en panne depuis ${since} (${reason}) : aucun souvenir n'est tiré des messages capturés, et un message qui échoue trois fois est abandonné. Préviens l'utilisateur en une ligne.`,
+  /** Idem pour une panne DURABLE (crédit, clé, plafond) : les messages attendent, sans essai compté (capture.ts). */
+  captureWaitNotice: (reason: string, since: string): string =>
+    `Extraction des souvenirs en panne depuis ${since} (${reason}) : aucun souvenir n'est tiré des messages capturés pour l'instant, ils attendent et repartiront quand le moteur reviendra. Préviens l'utilisateur en une ligne.`,
 } as const
 
 /** Date lisible, heure locale de la machine : « le 24/11 à 10 h 05 ». */
@@ -71,7 +74,10 @@ export function formatEngineDate(iso: string): string {
 /** Phrase à l'agent pour un service rendu en mode dégradé. */
 export function engineNotice(degraded: EngineDegraded): string {
   const since = formatEngineDate(degraded.since)
-  return degraded.mode === 'text-only' ? ENGINE_TEXTS.recallNotice(degraded.reason, since) : ENGINE_TEXTS.captureNotice(degraded.reason, since)
+  if (degraded.mode === 'text-only') return ENGINE_TEXTS.recallNotice(degraded.reason, since)
+  return isPersistentEngineFailure({ cause: degraded.cause, error_class: '' })
+    ? ENGINE_TEXTS.captureWaitNotice(degraded.reason, since)
+    : ENGINE_TEXTS.captureNotice(degraded.reason, since)
 }
 
 // ---------------------------------------------------------------------------
@@ -104,7 +110,11 @@ export function classifyEngineFailure(err: unknown): EngineFailure | null {
   if (isSensitiveContentError(err)) return null
   // Réserve d'abonnement : refusé AVANT l'envoi, par choix. Testé en premier :
   // le détail peut citer « limit » ou « 429 », ce n'est ni un crédit ni une clé.
-  if (isSubscriptionReserveError(err)) return { cause: 'reserve_reached', error_class: 'reserve' }
+  // Réserve ILLISIBLE (lecture ratée) : rien n'est parti non plus, mais c'est
+  // un raté passager, pas un plafond : « injoignable », alerte après 2 échecs.
+  if (isSubscriptionReserveError(err)) {
+    return err.reason === 'unknown' ? { cause: 'unreachable', error_class: 'reserve_unknown' } : { cause: 'reserve_reached', error_class: 'reserve' }
+  }
   const errorClass = classifyLlmError(err)
   if (errorClass === 'truncated' || errorClass === 'invalid_response') return null
   const msg = err instanceof Error ? err.message : String(err)
