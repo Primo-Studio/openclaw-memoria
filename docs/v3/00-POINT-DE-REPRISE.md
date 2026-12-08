@@ -1,10 +1,38 @@
 # Point de reprise : Memoria
 
 > **À lire en premier** après une pause. Mis à jour le **16 novembre 2026**, complété le **19 novembre**
-> (fin de session le 20 au matin : §3 premier import, §4 décisions 6 et 7, §5 point 0).
+> (fin de session le 20 au matin : §3 premier import, §4 décisions 6 et 7, §5 point 0)
+> et le **7 décembre** (§0 : extraction par l'abonnement ChatGPT, liste de secours, relance d'Ollama).
 > Ce qui reste à faire, classé : [`TODO.md`](TODO.md) (T15, T29, T30, T31, T32).
 > Partage entre Mac, pas à pas : [`INSTALLATION-RESEAU.md`](INSTALLATION-RESEAU.md).
 > Installer ou mettre à jour un poste : [`INSTALLER-ET-METTRE-A-JOUR.md`](INSTALLER-ET-METTRE-A-JOUR.md).
+
+## 0. Le 7 décembre 2026 : extraction par l'abonnement, liste de secours, relance d'Ollama
+
+Détail complet : [`MOTEUR-CODEX-ET-SECOURS.md`](MOTEUR-CODEX-ET-SECOURS.md).
+
+- **Ce qui ne marchait plus sur le poste du propriétaire** :
+  - extraction coupée depuis le 24/11 (crédit OpenAI épuisé) ;
+  - le 7/12, l'app Ollama fermée le matin : recherche par le sens coupée jusqu'au soir (les vecteurs
+    passent par Ollama `bge-m3` depuis le 2/12).
+- **Moteur `codex`** (`llm/codex.ts`) : l'extraction passe par la CLI Codex connectée au compte
+  ChatGPT, sans clé ni crédit. Appel allégé (~6 000 jetons au lieu de ~18 600), aucune trace laissée
+  (`--ephemeral`), un appel à la fois, petit modèle `gpt-6-luna`. **Garde de réserve** : Memoria lit la
+  réserve du compte et n'envoie plus rien au-delà de 50 % de la fenêtre de 5 h ou de 70 % de la
+  semaine ; réserve illisible = rien n'est envoyé. Nouvelle cause de panne `reserve_reached`,
+  persistante (l'import s'arrête net, repart au passage suivant).
+- **Étalonnage** : 36 vraies fenêtres extraites, toutes valides, ~8 s chacune ; réserve inchangée au
+  pour cent près.
+- **Liste de secours** (`llm/fallback.ts`, `[llm.extraction] fallback = [...]`) : extraction seulement,
+  moteur à sec mis de côté 30 min, bascule dite dans le journal. Jamais pour les vecteurs.
+- **Veilleur** : relance l'app Ollama (sans fenêtre, au plus une fois par heure, notifié) quand les
+  vecteurs passent par Ollama et qu'il ne répond plus. Seule exception à « le veilleur ne relance rien ».
+- **Interface** : « Abonnement ChatGPT (Codex) » dans Réglages et la page d'aide, 5 langues.
+- **Poste du propriétaire** : `provider = "codex"`, `model = "gpt-6-luna"`, secours
+  `openai/gpt-4o-mini` (sauté tant que le crédit n'est pas rechargé). Sauvegarde :
+  `~/.memoria/config.toml.avant-codex-2026-12-07`.
+- **Postes d'équipe** : inchangés (moteur OpenAI). Pour les passer à `codex`, il faut la CLI Codex
+  connectée sur chaque poste, avec le compte ChatGPT de la personne.
 
 ## 1. Où on en est
 

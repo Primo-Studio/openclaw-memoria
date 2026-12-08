@@ -1,0 +1,103 @@
+# Moteur « codex » (abonnement ChatGPT) et liste de secours
+
+> Mis en place le **7 décembre 2026**. Code : `packages/core/src/llm/codex.ts`,
+> `packages/core/src/llm/fallback.ts`. Tests : `packages/core/test/codex-provider.test.ts`.
+
+## Pourquoi
+
+L'extraction des souvenirs (import des conversations, capture, tri) passait par une clé API OpenAI.
+Le jour où le crédit s'épuise, plus rien n'est extrait. Le propriétaire paie déjà un abonnement
+ChatGPT, et la CLI Codex sait l'utiliser : le moteur `codex` fait passer l'extraction par cet
+abonnement, sans clé ni crédit.
+
+Le pont HTTP de septembre (`scripts/subscription-bridge/bridge.mjs`, qui déléguait à `claude -p`)
+reste utilisable ; `codex` est le moteur natif qu'il annonçait.
+
+## Réglage
+
+```toml
+[llm.extraction]
+provider = "codex"
+model = "gpt-6-luna"            # petit modèle rapide, suffisant pour trier des conversations
+# reasoning_effort = "low"       # défaut
+# reserve_window_percent = 50    # plafond sur la fenêtre de 5 h (défaut 50)
+# reserve_weekly_percent = 70    # plafond sur la semaine (défaut 70)
+# command = "/chemin/vers/codex" # seulement si la détection échoue
+fallback = [{ provider = "openai", model = "gpt-4o-mini" }]
+```
+
+Ou dans l'interface : Réglages, moteur d'extraction, « Abonnement ChatGPT (Codex) ». Prérequis :
+la CLI Codex installée et connectée au compte ChatGPT (`codex login`).
+
+## Comment l'appel est fait
+
+`codex exec` en mode non interactif, avec quatre précautions mesurées le 7/12 (codex-cli 0.166.0) :
+
+| Précaution | Pourquoi |
+|---|---|
+| Consignes remplacées (`model_instructions_file`), outils, skills, sous-agents et extras coupés (`-c features.*=false`) | Un appel brut embarque ~18 600 jetons de consignes d'agent ; allégé : ~5 000 à 6 000, dont une bonne part en cache |
+| `--ephemeral`, `--ignore-user-config`, dossier de travail vide, `--sandbox read-only` | Aucun fichier de session : l'import automatique lit les conversations Codex et réimporterait ses propres extractions en boucle. Vérifié : historique et sessions inchangés après un appel |
+| Prompt sur l'entrée standard, entrée **fermée** ensuite | Un stdin laissé ouvert bloque `codex exec` pour toujours |
+| Un appel à la fois (file d'attente) | Un tri de masse ne lance pas dix Codex en parallèle |
+
+Le binaire est cherché dans `$MEMORIA_CODEX_BIN`, le PATH, nvm, Homebrew ; le node qui fait tourner
+Memoria est mis devant le PATH du processus fils (la CLI npm commence par `#!/usr/bin/env node`, et
+un démon sous launchd a un PATH réduit).
+
+## Garde de réserve
+
+L'abonnement est partagé avec le travail du propriétaire. Avant chaque appel, Memoria lit la réserve du
+compte (`codex app-server`, méthode `account/rateLimits/read`, en cache 5 minutes) :
+
+- fenêtre de 5 h utilisée à `reserve_window_percent` ou plus, ou semaine à `reserve_weekly_percent` ou
+  plus : l'appel **n'est pas envoyé** ;
+- limite de l'abonnement déjà atteinte : idem ;
+- réserve illisible : idem, dans le doute on ne puise pas.
+
+Le refus est une `SubscriptionReserveError`, rangée dans la cause `reserve_reached` (« plafond de
+l'abonnement atteint, le reste est gardé pour ton travail »). Cause **persistante** : l'import s'arrête
+au premier refus, sans appel témoin, et repart au prochain passage. Le veilleur la notifie comme les
+autres pannes, une fois par 12 h au plus.
+
+## Étalonnage du 7/12
+
+Vrai prompt d'extraction de l'import (`TRANSCRIPT_EXTRACTION_SYSTEM`), vraies fenêtres de conversation,
+`gpt-6-luna` en effort `low` :
+
+| | |
+|---|---|
+| Fenêtres | 36, toutes extraites (JSON valide, faits précis) |
+| Durée | 7,7 à 8,4 s par fenêtre |
+| Jetons | ~5 950 en entrée, 10 à 90 en sortie |
+| Réserve | **inchangée** après les 36 appels (fenêtre de 5 h et semaine, au pour cent près) |
+
+## Liste de secours (`fallback`)
+
+Plusieurs moteurs d'extraction dans l'ordre. Quand l'un est à sec (plafond atteint, crédit épuisé, clé
+refusée, injoignable), l'appel passe au suivant, et le moteur à sec est mis de côté 30 minutes avant
+d'être retenté en premier. Le journal le dit (`extraction : codex/gpt-6-luna à sec (…), bascule sur
+openai/gpt-4o-mini`).
+
+- **Extraction seulement.** Jamais pour les vecteurs : deux modèles d'embeddings donnent des vecteurs
+  non comparables, basculer mélangerait la base. Pour les vecteurs locaux, la sécurité est la relance
+  d'Ollama par le veilleur (voir plus bas).
+- Une erreur qui n'est pas une panne du moteur (garde sensible, réponse tronquée ou illisible) repart
+  telle quelle : un autre moteur n'y changerait rien.
+- Tous les moteurs à sec : l'erreur du **premier** remonte, c'est elle que l'utilisateur doit voir.
+- Compteur de consommation et journal des envois cloud : sur chaque moteur de la liste (un appel servi
+  par le secours est compté chez lui). Santé (`/v1/health`) : sur la liste, au nom du principal.
+- Changer de moteur dans Réglages garde la liste de secours.
+
+## Codex est un moteur cloud
+
+Le texte part chez OpenAI (compte ChatGPT). `codex` est donc classé cloud : journal des envois, garde
+sensible (`[llm] sensitive_gate = true` l'arrête comme les autres), aucun repli automatique des vecteurs
+vers OpenAI. Son prix à l'appel est nul (`pricing.ts`, fournisseurs par abonnement).
+
+## Relance d'Ollama par le veilleur
+
+`scripts/watchdog.sh` : si `/v1/health` dit que les vecteurs passent par Ollama et qu'Ollama ne répond
+pas, le veilleur relance l'app en arrière-plan, sans fenêtre (`open -g -j -a Ollama`), **au plus une
+fois par heure**, et le dit (journal et notification). Le 7/12, l'app fermée le matin avait coupé la
+recherche par le sens jusqu'au soir. Réglages : `MEMORIA_WATCHDOG_OLLAMA_URL`, `_START`, `_STATE`,
+`_REPEAT_S`.
