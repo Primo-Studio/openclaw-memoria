@@ -12,10 +12,12 @@ Elle ne valide que des souvenirs **déjà triés** (`memoria triage run`), **com
 | Importance | Genres validés |
 |---|---|
 | 3 (essentiel) | décision, process, préférence, leçon, savoir, idée, style |
-| 2 (utile) | les mêmes **sauf les décisions** |
+| 2 (utile) | les mêmes **sauf les décisions**, et sans la rubrique `rh` |
 
 Les décisions d'importance 2 sont souvent liées à un chantier précis et vite périmées : c'est ce qu'a
-montré un échantillon tiré au hasard. Les faits bruts (`fait`) et les dates (`chronologie`) restent à la
+montré un échantillon tiré au hasard. À l'importance 2, la rubrique `rh` laisse aussi passer des
+remarques sur des personnes nommées, qui n'ont rien à faire au rappel d'un agent. Les règles RH
+d'importance 3 passent, elles. Les faits bruts (`fait`) et les dates (`chronologie`) restent à la
 Revue.
 
 Les plus importants passent en premier, et chaque lancement a un plafond (`--max`, 500 par défaut). Les
@@ -29,7 +31,9 @@ Avec `MEMORIA_AUTO_VALIDATE=1` (variable du job launchd), un passage enchaîne t
 
 1. l'import des conversations ;
 2. le tri des nouveaux souvenirs (`MEMORIA_AUTO_TRIAGE_MAX`, 2 000 par défaut) ;
-3. la validation automatique (`MEMORIA_AUTO_VALIDATE_MAX`, 500 par défaut).
+3. la validation automatique (`MEMORIA_AUTO_VALIDATE_MAX`, 500 par défaut). Les ids validés
+   s'ajoutent à `validation-auto/auto-AAAA-MM-JJ.ids`, à côté du journal
+   (`MEMORIA_AUTO_VALIDATE_IDS_DIR`).
 
 Le tri a un plafond de dépense de 0,05 $ (`MEMORIA_AUTO_TRIAGE_MAX_COST`). Sur un abonnement, le tri ne
 coûte rien. Avec une clé payante de secours, il s'arrête aussitôt. Rien ne tourne pendant un autre
@@ -49,8 +53,9 @@ au LLM. Le rattrapage LLM demandé (`maxFacts`) n'est pas concerné.
 
 ## Revenir en arrière
 
-L'audit de la validation ne garde qu'une empreinte des ids. Avant une validation en masse, il faut donc :
+L'audit de la validation ne garde qu'une empreinte des ids. La trace, ce sont donc les listes d'ids :
+`--ids-log <fichier>` (la promotion les rend avec `return_ids: true`). Chaque passage de nuit écrit la
+sienne.
 
-- faire une copie de la base (`sqlite3 memory.sqlite ".backup copie.sqlite"`, jamais un `cp` pendant
-  que le daemon écrit) ;
-- garder la liste des ids validés.
+Avant une validation en masse lancée à la main, faire aussi une copie de la base
+(`sqlite3 memory.sqlite ".backup copie.sqlite"`, jamais un `cp` pendant que le daemon écrit).

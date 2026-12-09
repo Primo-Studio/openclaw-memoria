@@ -70,6 +70,18 @@ describe('promote', () => {
     expect(env.m.triage.list({ autonome: false, validated: false }).items.map(i => i.fact_id)).toEqual([ids[0]])
   })
 
+  it('rubriques exclues écartées ; return_ids rend les ids validés', async () => {
+    env = setupTriage()
+    const ids = [0, 1, 2].map(i => seedPending(env, `Le dossier ${30 + i} est rangé chez Nimbus`))
+    await env.m.triage.run()
+    env.db().prepare(`UPDATE fact_triage SET rubriques = '["rh"]' WHERE fact_id = ?`).run(ids[1])
+    const r = env.m.triage.promote({ filter: { rubriques_exclues: ['rh'] }, return_ids: true })
+    expect(r.promoted).toBe(2)
+    expect([...(r.promoted_ids ?? [])].sort()).toEqual([ids[0], ids[2]].sort())
+    expect(state(ids[1]!).lifecycle_state).toBe('dormant')
+    expect(env.m.triage.promote({ fact_ids: [ids[1]!] }).promoted_ids).toBeUndefined()
+  })
+
   it('une redite d’un actif est supersédée vers lui ; un secret resté en clair est masqué avant validation', async () => {
     env = setupTriage()
     const active = env.m.storeFact({ instance: env.instance, content: 'Le portail Lumen est hébergé chez Brumehost' }).id

@@ -21,6 +21,8 @@ set -u
 #   MEMORIA_AUTO_TRIAGE_MAX_COST    plafond de dépense du tri en $ (défaut 0.05 : un abonnement
 #                                   coûte 0, une clé payante de secours s'arrête aussitôt)
 #   MEMORIA_AUTO_VALIDATE_MAX       souvenirs validés par passage (défaut 500)
+#   MEMORIA_AUTO_VALIDATE_IDS_DIR   dossier des listes d'ids validés, une par jour (trace pour
+#                                   annuler ; défaut : validation-auto/ à côté du journal)
 NODE="${MEMORIA_NODE:-/Users/primostudio/.nvm/versions/node/v22.22.2/bin/node}"
 ROOT="${MEMORIA_REPO_DIR:-/Users/primostudio/openclaw-memoria}"
 CLI="${MEMORIA_CLI:-$ROOT/packages/cli/dist/bin.js}"
@@ -33,6 +35,7 @@ AUTO_VALIDATE="${MEMORIA_AUTO_VALIDATE:-0}"
 TRIAGE_MAX="${MEMORIA_AUTO_TRIAGE_MAX:-2000}"
 TRIAGE_MAX_COST="${MEMORIA_AUTO_TRIAGE_MAX_COST:-0.05}"
 VALIDATE_MAX="${MEMORIA_AUTO_VALIDATE_MAX:-500}"
+IDS_DIR="${MEMORIA_AUTO_VALIDATE_IDS_DIR:-$(dirname "$LOG")/validation-auto}"
 
 # Option : passer N (fenêtres max par fichier, transmis en --max-windows N) en 1er
 # argument NU pour limiter le coût — ex. « auto-import.sh 1 » (test). Pas « --max-windows ».
@@ -116,7 +119,7 @@ if [ "$AUTO_VALIDATE" = "1" ]; then
     log "-- tri automatique (au plus $TRIAGE_MAX souvenirs, plafond $TRIAGE_MAX_COST \$) --"
     "$NODE" "$CLI" triage run --max-facts "$TRIAGE_MAX" --max-cost "$TRIAGE_MAX_COST" >> "$LOG" 2>&1 || log "tri automatique échoué"
     log "-- validation automatique (au plus $VALIDATE_MAX souvenirs) --"
-    "$NODE" "$CLI" triage auto-validate --max "$VALIDATE_MAX" >> "$LOG" 2>&1 || log "validation automatique échouée"
+    "$NODE" "$CLI" triage auto-validate --max "$VALIDATE_MAX" --ids-log "$IDS_DIR/auto-$(date +%Y-%m-%d).ids" >> "$LOG" 2>&1 || log "validation automatique échouée"
   else
     log "tri et validation automatiques sautés (daemon occupé) — prochain passage."
   fi

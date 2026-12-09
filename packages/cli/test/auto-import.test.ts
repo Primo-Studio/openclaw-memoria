@@ -162,7 +162,7 @@ describe('auto-import.sh', () => {
     expect(r.calls).toEqual([
       'import --instance inst-claude --transcripts',
       'triage run --max-facts 40 --max-cost 0.05',
-      'triage auto-validate --max 7',
+      expect.stringMatching(/^triage auto-validate --max 7 --ids-log .*\/validation-auto\/auto-\d{4}-\d{2}-\d{2}\.ids$/),
     ])
     expect(r.log).toContain('-- validation automatique (au plus 7 souvenirs) --')
   })

@@ -9,6 +9,8 @@
  * refus, jamais de second écrivain. `--dry-run` estime le coût sans aucun
  * appel ; `--max-cost` fixe le plafond de dépense (arrêt net, défaut 5 $).
  */
+import { appendFileSync, mkdirSync } from 'node:fs'
+import { dirname } from 'node:path'
 import { Command, Option } from 'clipanion/lib/advanced/index.js'
 import { Memoria, TriageRefusedError, type TriageRunStatus } from '@memoria/core'
 import { daemonLooksAlive, lockHolderPid } from '@memoria/daemon'
@@ -229,18 +231,21 @@ export class TriageCancelCommand extends TriageBase {
  *  - importance 3 (essentiel) : décisions, process, préférences, leçons,
  *    savoirs, idées, styles ;
  *  - importance 2 (utile) : les mêmes SAUF les décisions, souvent liées à un
- *    chantier précis et vite périmées (mesuré sur un échantillon).
+ *    chantier précis et vite périmées (mesuré sur un échantillon), et SAUF la
+ *    rubrique `rh` : à ce niveau s'y glissent des remarques sur des personnes
+ *    nommées, qui n'ont rien à faire au rappel d'un agent.
  *
  * Les faits bruts (`fait`) et les dates (`chronologie`) restent à la Revue.
  */
-export const AUTO_VALIDATE_RULES: ReadonlyArray<{ genre: string[]; importance_min: number }> = [
+export const AUTO_VALIDATE_RULES: ReadonlyArray<{ genre: string[]; importance_min: number; rubriques_exclues?: string[] }> = [
   { genre: ['decision', 'process', 'preference', 'lecon', 'savoir', 'idee', 'style'], importance_min: 3 },
-  { genre: ['process', 'preference', 'lecon', 'savoir', 'idee', 'style'], importance_min: 2 },
+  { genre: ['process', 'preference', 'lecon', 'savoir', 'idee', 'style'], importance_min: 2, rubriques_exclues: ['rh'] },
 ]
 
 /** Résultat d'une promotion (route admin), champs lus ici. */
 interface PromoteCounts {
   promoted: number
+  promoted_ids?: string[]
   merged_members: number
   merged_into_active: number
   skipped_sensitive: number
@@ -255,6 +260,7 @@ export class TriageAutoValidateCommand extends TriageBase {
 
   instance = Option.String('--instance', { description: 'Limiter aux bases lisibles par cette instance (défaut : toutes)' })
   max = Option.String('--max', { description: 'Nombre maximal de souvenirs validés par ce lancement (défaut 500)' })
+  idsLog = Option.String('--ids-log', { description: 'Fichier où ajouter les ids validés, un par ligne (trace pour annuler)' })
   /** Taille d'un appel de promotion (le daemon en accepte 500 au plus). */
   chunk = 250
 
@@ -275,11 +281,16 @@ export class TriageAutoValidateCommand extends TriageBase {
             body: JSON.stringify({
               filter: { ...rule, autonome: true, sensible: false, ...(this.instance ? { instance: this.instance } : {}) },
               max: Math.min(this.chunk, left),
+              ...(this.idsLog ? { return_ids: true } : {}),
             }),
             signal: AbortSignal.timeout(120_000),
           })
           const json = (await res.json()) as PromoteCounts & { error?: unknown }
           if (!res.ok) throw new DaemonRefusal(typeof json.error === 'string' ? json.error : `HTTP ${res.status}`)
+          if (this.idsLog && json.promoted_ids && json.promoted_ids.length > 0) {
+            mkdirSync(dirname(this.idsLog), { recursive: true })
+            appendFileSync(this.idsLog, json.promoted_ids.join('\n') + '\n')
+          }
           total.promoted += json.promoted
           total.merged_members += json.merged_members
           total.merged_into_active += json.merged_into_active

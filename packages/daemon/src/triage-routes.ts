@@ -283,6 +283,12 @@ export function triageListFilterFrom(src: Source): TriageListFilter {
   if (imp !== undefined) f.importance_min = imp
   const autonome = bool(src, 'autonome')
   if (autonome !== undefined) f.autonome = autonome
+  if (present(src, 'rubriques_exclues')) {
+    const raw = src['rubriques_exclues']
+    const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? raw.split(',').map(s => s.trim()).filter(Boolean) : null
+    if (!list) throw new HttpError(400, 'rubriques_exclues doit être une liste de rubriques')
+    f.rubriques_exclues = list.map(r => oneOf(r, RUBRIQUES, 'rubriques_exclues'))
+  }
   const q = str(src, 'q', 200)
   if (q !== undefined && q.trim() !== '') f.q = q
   const instance = str(src, 'instance', 100)
@@ -377,6 +383,8 @@ export function triagePromoteFrom(body: Source): TriagePromoteOptions {
   if (allow !== undefined) o.allow_sensitive = allow
   const max = int(body, 'max', 1, TRIAGE_LIST_MAX)
   if (max !== undefined) o.max = max
+  const returnIds = bool(body, 'return_ids')
+  if (returnIds !== undefined) o.return_ids = returnIds
   return o
 }
 

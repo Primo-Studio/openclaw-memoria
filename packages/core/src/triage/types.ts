@@ -214,6 +214,8 @@ export interface TriageListFilter {
   importance_min?: number
   /** true = seulement les faits compréhensibles seuls (`autonome`), false = les autres. */
   autonome?: boolean
+  /** Écarte les faits qui portent au moins une de ces rubriques. */
+  rubriques_exclues?: Rubrique[]
   /** Recherche plein texte (facts_fts, dormants compris : liste d'administration). */
   q?: string
   /** Bases lisibles par cette instance (défaut : toutes). */
@@ -447,10 +449,14 @@ export interface TriagePromoteOptions {
   allow_sensitive?: boolean
   /** Plafond par appel (défaut et maximum 500). */
   max?: number
+  /** Rendre les ids validés (`promoted_ids`), pour garder trace d'une validation automatique. */
+  return_ids?: boolean
 }
 
 export interface TriagePromoteResult {
   promoted: number
+  /** Ids des faits validés par cet appel, seulement avec `return_ids`. */
+  promoted_ids?: string[]
   /** Membres d'amas supersédés vers leur représentant validé (items de revue en `duplicate`). */
   merged_members: number
   /** Redites d'un fait actif : supersédées vers lui au lieu d'être validées. */

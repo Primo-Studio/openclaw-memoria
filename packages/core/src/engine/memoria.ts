@@ -5847,6 +5847,7 @@ export class Memoria {
         for (const [k, n] of Object.entries(outcome.counts)) result[k as keyof typeof outcome.counts] += n
         for (const id of outcome.seen) seen.add(id)
         activated.push(...outcome.activated)
+        if (opts.return_ids) (result.promoted_ids ??= []).push(...outcome.activated)
         toShare.push(...outcome.share)
         left -= outcome.used
       }

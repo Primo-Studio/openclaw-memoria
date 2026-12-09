@@ -4,7 +4,7 @@
  * Le daemon est simulé par un serveur HTTP local (ses routes de tri sont
  * écrites ailleurs). Stockage en tmpdir, aucun LLM, données fictives.
  */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -129,12 +129,26 @@ describe('memoria triage', () => {
     expect(bodies[0]!.filter.genre).toContain('decision')
     expect(bodies[0]!.max).toBe(17)
     // Règle 1 épuisée (0 validé) : règle 2, sans les décisions, avec le reste du plafond.
-    expect(bodies[2]!.filter).toMatchObject({ importance_min: 2, autonome: true })
+    expect(bodies[2]!.filter).toMatchObject({ importance_min: 2, autonome: true, rubriques_exclues: ['rh'] })
+    expect(bodies[0]!.filter.rubriques_exclues).toBeUndefined()
     expect(bodies[2]!.filter.genre).not.toContain('decision')
     expect(bodies[2]!.max).toBe(5)
     expect(bodies.every(b => b.share === undefined)).toBe(true)
     expect(io.out()).toContain('17 souvenir(s) validé(s)')
     expect(io.out()).toContain('plafond de 17 atteint')
+  })
+
+  it('auto-validate --ids-log : demande les ids et les ajoute au fichier, un par ligne', async () => {
+    const answers = [['a1', 'a2'], [], ['b1'], []]
+    const seen = await fakeDaemon(() => {
+      const ids = answers.shift() ?? []
+      return { code: 200, json: { promoted: ids.length, promoted_ids: ids, merged_members: 0, merged_into_active: 0, skipped_sensitive: 0 } }
+    }, '/v1/admin/triage/promote')
+    const log = join(root, 'trace', 'auto.ids')
+    const io = makeIo()
+    expect(await run(['auto-validate', '--ids-log', log], io)).toBe(0)
+    expect((seen[0]!.body as { return_ids?: boolean }).return_ids).toBe(true)
+    expect(readFileSync(log, 'utf8')).toBe('a1\na2\nb1\n')
   })
 
   it('daemon vivant : lance par la route admin avec le plafond, suit jusqu’à la fin', async () => {

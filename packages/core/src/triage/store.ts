@@ -299,6 +299,10 @@ export function filterConditions(filter: TriageListFilter, opts: ListQueryOption
     where.push('t.importance >= ?')
     params.push(filter.importance_min)
   }
+  if (filter.rubriques_exclues && filter.rubriques_exclues.length > 0) {
+    where.push(`NOT EXISTS (SELECT 1 FROM json_each(t.rubriques) WHERE value IN (${filter.rubriques_exclues.map(() => '?').join(',')}))`)
+    params.push(...filter.rubriques_exclues)
+  }
   if (filter.autonome === true) where.push('t.autonome = 1')
   if (filter.autonome === false) where.push('(t.autonome IS NULL OR t.autonome = 0)')
   if (filter.validated === true) where.push("f.lifecycle_state = 'active'")
