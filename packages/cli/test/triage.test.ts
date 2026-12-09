@@ -65,7 +65,10 @@ const status = (over: Record<string, unknown> = {}): Record<string, unknown> => 
 })
 
 /** Faux daemon : /v1/health + routes de tri ; enregistre les requêtes. */
-async function fakeDaemon(handler: (method: string, body: unknown) => { code: number; json: unknown }): Promise<Array<{ method: string; body: unknown; auth: string | undefined }>> {
+async function fakeDaemon(
+  handler: (method: string, body: unknown) => { code: number; json: unknown },
+  route = '/v1/admin/triage/run',
+): Promise<Array<{ method: string; body: unknown; auth: string | undefined }>> {
   const seen: Array<{ method: string; body: unknown; auth: string | undefined }> = []
   server = createServer((req, res) => {
     let raw = ''
@@ -75,7 +78,7 @@ async function fakeDaemon(handler: (method: string, body: unknown) => { code: nu
         res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ ok: true }))
         return
       }
-      if (req.url !== '/v1/admin/triage/run') {
+      if (req.url !== route) {
         res.writeHead(404).end('{}')
         return
       }
@@ -112,6 +115,28 @@ afterEach(async () => {
 })
 
 describe('memoria triage', () => {
+  it('auto-validate : règles dans l’ordre, autonomes seulement, sans partage, plafond --max respecté', async () => {
+    const answers = [12, 0, 5]
+    const seen = await fakeDaemon(() => {
+      const promoted = answers.shift() ?? 0
+      return { code: 200, json: { promoted, merged_members: 1, merged_into_active: 0, skipped_sensitive: 0 } }
+    }, '/v1/admin/triage/promote')
+    const io = makeIo()
+    expect(await run(['auto-validate', '--max', '17'], io)).toBe(0)
+    const bodies = seen.map(s => s.body as { filter: Record<string, unknown>; max: number; share?: unknown })
+    expect(bodies).toHaveLength(3)
+    expect(bodies[0]!.filter).toMatchObject({ importance_min: 3, autonome: true, sensible: false })
+    expect(bodies[0]!.filter.genre).toContain('decision')
+    expect(bodies[0]!.max).toBe(17)
+    // Règle 1 épuisée (0 validé) : règle 2, sans les décisions, avec le reste du plafond.
+    expect(bodies[2]!.filter).toMatchObject({ importance_min: 2, autonome: true })
+    expect(bodies[2]!.filter.genre).not.toContain('decision')
+    expect(bodies[2]!.max).toBe(5)
+    expect(bodies.every(b => b.share === undefined)).toBe(true)
+    expect(io.out()).toContain('17 souvenir(s) validé(s)')
+    expect(io.out()).toContain('plafond de 17 atteint')
+  })
+
   it('daemon vivant : lance par la route admin avec le plafond, suit jusqu’à la fin', async () => {
     let polls = 0
     const seen = await fakeDaemon(method => {

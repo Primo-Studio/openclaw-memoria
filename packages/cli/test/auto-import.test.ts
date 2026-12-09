@@ -155,6 +155,24 @@ describe('auto-import.sh', () => {
     expect(r.log).not.toContain('on attend sa fin')
   })
 
+  it('MEMORIA_AUTO_VALIDATE=1 : après les imports, tri plafonné puis validation automatique', async () => {
+    await fakeDaemon(AGENTS)
+    const r = await run(undefined, { MEMORIA_AUTO_VALIDATE: '1', MEMORIA_AUTO_TRIAGE_MAX: '40', MEMORIA_AUTO_VALIDATE_MAX: '7' })
+    expect(r.status).toBe(0)
+    expect(r.calls).toEqual([
+      'import --instance inst-claude --transcripts',
+      'triage run --max-facts 40 --max-cost 0.05',
+      'triage auto-validate --max 7',
+    ])
+    expect(r.log).toContain('-- validation automatique (au plus 7 souvenirs) --')
+  })
+
+  it('sans MEMORIA_AUTO_VALIDATE : ni tri ni validation (défaut)', async () => {
+    await fakeDaemon(AGENTS)
+    const r = await run()
+    expect(r.calls.some(c => c.startsWith('triage'))).toBe(false)
+  })
+
   it('aucune instance éligible → le dit, exit 0', async () => {
     await fakeDaemon([AGENTS[2]!])
     const r = await run()

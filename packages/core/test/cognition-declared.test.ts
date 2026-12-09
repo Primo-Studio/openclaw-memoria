@@ -342,3 +342,42 @@ describe('amas', () => {
     expect(r).toEqual({ processed: 0, llm_facts: 0, errors: 0, clusters_rebuilt: 0 })
   })
 })
+
+describe('plafond d’appels LLM d’un passage ordinaire (validation en masse)', () => {
+  it('au-delà du plafond : heuristique, marqué backfill, jamais renvoyé au LLM par un passage ordinaire', async () => {
+    m.close()
+    rmSync(root, { recursive: true, force: true })
+    open(true)
+    m.cognitionLlmPerPass = 2
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const ids = ['Orion', 'Kestrel', 'Nimbus', 'Borealis', 'Vega'].map(
+      name => m.storeFact({ instance, content: `Le projet ${name} change de serveur` }).id,
+    )
+    const r1 = await m.processCognition(instance)
+    const db = privateDb()
+    expect(r1.processed).toBe(5)
+    expect(r1.llm_facts).toBe(2)
+    expect(llm.graph).toBe(2)
+    expect(ids.map(id => marker(db, id)).filter(v => v === 'backfill')).toHaveLength(3)
+    // Les faits au-delà du plafond sont reliés quand même (heuristique), sans compter d'échec LLM.
+    expect(count(db, "SELECT COUNT(*) AS n FROM fact_cognition WHERE via = 'backfill' AND llm_failures > 0")).toBe(0)
+    expect(warn.mock.calls.some(c => String(c[0]).includes('la suite en heuristique'))).toBe(true)
+
+    // Passage ordinaire suivant : rien ne repart au LLM.
+    const r2 = await m.processCognition(instance)
+    expect(r2.processed).toBe(0)
+    expect(llm.graph).toBe(2)
+  })
+
+  it('le rattrapage demandé n’est pas bridé par ce plafond', async () => {
+    m.close()
+    rmSync(root, { recursive: true, force: true })
+    open(true)
+    m.cognitionLlmPerPass = 0
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    for (const name of ['Orion', 'Kestrel', 'Nimbus']) m.storeFact({ instance, content: `Le projet ${name} change de serveur` })
+    const catchup = await m.processCognition(instance, { includeBackfill: true, llm: true })
+    expect(catchup.llm_facts).toBe(3)
+    expect(llm.graph).toBe(3)
+  })
+})

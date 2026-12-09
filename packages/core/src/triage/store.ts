@@ -299,6 +299,8 @@ export function filterConditions(filter: TriageListFilter, opts: ListQueryOption
     where.push('t.importance >= ?')
     params.push(filter.importance_min)
   }
+  if (filter.autonome === true) where.push('t.autonome = 1')
+  if (filter.autonome === false) where.push('(t.autonome IS NULL OR t.autonome = 0)')
   if (filter.validated === true) where.push("f.lifecycle_state = 'active'")
   if (filter.validated === false) where.push("f.lifecycle_state = 'dormant'")
   if (filter.person_id !== undefined) {

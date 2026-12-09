@@ -219,3 +219,87 @@ export class TriageCancelCommand extends TriageBase {
     }
   }
 }
+
+/**
+ * Règle de validation automatique, pour qui n'a pas le temps de passer par la
+ * Revue : seuls les souvenirs DURABLES, IMPORTANTS et COMPRÉHENSIBLES SEULS
+ * deviennent actifs. Jamais un souvenir passager (`ephemere`), sensible ou
+ * marqué faux (exclus par la promotion elle-même), jamais un partage.
+ *
+ *  - importance 3 (essentiel) : décisions, process, préférences, leçons,
+ *    savoirs, idées, styles ;
+ *  - importance 2 (utile) : les mêmes SAUF les décisions, souvent liées à un
+ *    chantier précis et vite périmées (mesuré sur un échantillon).
+ *
+ * Les faits bruts (`fait`) et les dates (`chronologie`) restent à la Revue.
+ */
+export const AUTO_VALIDATE_RULES: ReadonlyArray<{ genre: string[]; importance_min: number }> = [
+  { genre: ['decision', 'process', 'preference', 'lecon', 'savoir', 'idee', 'style'], importance_min: 3 },
+  { genre: ['process', 'preference', 'lecon', 'savoir', 'idee', 'style'], importance_min: 2 },
+]
+
+/** Résultat d'une promotion (route admin), champs lus ici. */
+interface PromoteCounts {
+  promoted: number
+  merged_members: number
+  merged_into_active: number
+  skipped_sensitive: number
+}
+
+export class TriageAutoValidateCommand extends TriageBase {
+  static override paths = [['triage', 'auto-validate']]
+  static override usage = Command.Usage({
+    description:
+      'Valide seul les souvenirs triés durables, importants et compréhensibles seuls (règle AUTO_VALIDATE_RULES), les plus importants d’abord. Jamais un passager, un sensible ni un partage.',
+  })
+
+  instance = Option.String('--instance', { description: 'Limiter aux bases lisibles par cette instance (défaut : toutes)' })
+  max = Option.String('--max', { description: 'Nombre maximal de souvenirs validés par ce lancement (défaut 500)' })
+  /** Taille d'un appel de promotion (le daemon en accepte 500 au plus). */
+  chunk = 250
+
+  override async execute(): Promise<number> {
+    const out = this.context.stdout
+    const max = this.max === undefined ? 500 : Number(this.max)
+    if (!Number.isInteger(max) || max < 1) return fail(this.context.stderr, 'triage auto-validate : --max attend un entier ≥ 1')
+    try {
+      const daemon = await findAliveDaemon(this.common)
+      if (!daemon) return fail(this.context.stderr, 'triage auto-validate : le daemon ne répond pas, rien n’est validé.')
+      const total: PromoteCounts = { promoted: 0, merged_members: 0, merged_into_active: 0, skipped_sensitive: 0 }
+      let left = max
+      for (const rule of AUTO_VALIDATE_RULES) {
+        while (left > 0) {
+          const res = await fetch(`${daemon.client.baseUrl}/v1/admin/triage/promote`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', authorization: `Bearer ${daemon.state.admin_token}` },
+            body: JSON.stringify({
+              filter: { ...rule, autonome: true, sensible: false, ...(this.instance ? { instance: this.instance } : {}) },
+              max: Math.min(this.chunk, left),
+            }),
+            signal: AbortSignal.timeout(120_000),
+          })
+          const json = (await res.json()) as PromoteCounts & { error?: unknown }
+          if (!res.ok) throw new DaemonRefusal(typeof json.error === 'string' ? json.error : `HTTP ${res.status}`)
+          total.promoted += json.promoted
+          total.merged_members += json.merged_members
+          total.merged_into_active += json.merged_into_active
+          total.skipped_sensitive += json.skipped_sensitive
+          const used = json.promoted + json.merged_into_active
+          left -= used
+          if (used === 0) break
+        }
+      }
+      out.write(
+        `Validation automatique : ${total.promoted} souvenir(s) validé(s)` +
+          (total.merged_members + total.merged_into_active > 0
+            ? `, ${total.merged_members + total.merged_into_active} redite(s) fondue(s)`
+            : '') +
+          (left <= 0 ? ` (plafond de ${max} atteint, la suite au prochain lancement)` : '') +
+          '.\n',
+      )
+      return 0
+    } catch (err) {
+      return fail(this.context.stderr, `triage auto-validate : ${(err as Error).message}`)
+    }
+  }
+}

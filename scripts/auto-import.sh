@@ -2,6 +2,9 @@
 # Import automatique des conversations Claude Code + Codex dans Memoria.
 # Lancé périodiquement par launchd (voir fr.primo-studio.memoria.autoimport.plist).
 # Les souvenirs extraits arrivent DORMANTS → à valider dans l'écran Revue.
+# Option MEMORIA_AUTO_VALIDATE=1 (pour qui n'a pas le temps de valider) : après
+# l'import, tri des nouveaux souvenirs puis validation automatique des durables,
+# importants et compréhensibles seuls (`memoria triage auto-validate`).
 # Idempotent : seules les NOUVELLES fenêtres de conversation sont analysées.
 set -u
 
@@ -13,6 +16,11 @@ set -u
 #   MEMORIA_AUTO_IMPORT_LOG  journal
 #   MEMORIA_AUTO_IMPORT_POLL_S      sonde « import en cours ? » toutes les N s (défaut 10)
 #   MEMORIA_AUTO_IMPORT_MAX_WAIT_S  attente max d'un import concurrent (défaut 7200 = 2 h)
+#   MEMORIA_AUTO_VALIDATE           1 = tri + validation automatiques après l'import (défaut 0)
+#   MEMORIA_AUTO_TRIAGE_MAX         souvenirs triés par passage (défaut 2000)
+#   MEMORIA_AUTO_TRIAGE_MAX_COST    plafond de dépense du tri en $ (défaut 0.05 : un abonnement
+#                                   coûte 0, une clé payante de secours s'arrête aussitôt)
+#   MEMORIA_AUTO_VALIDATE_MAX       souvenirs validés par passage (défaut 500)
 NODE="${MEMORIA_NODE:-/Users/primostudio/.nvm/versions/node/v22.22.2/bin/node}"
 ROOT="${MEMORIA_REPO_DIR:-/Users/primostudio/openclaw-memoria}"
 CLI="${MEMORIA_CLI:-$ROOT/packages/cli/dist/bin.js}"
@@ -21,6 +29,10 @@ LOG="${MEMORIA_AUTO_IMPORT_LOG:-$HOME/.memoria/auto-import.log}"
 POLL_S="${MEMORIA_AUTO_IMPORT_POLL_S:-10}"
 MAX_WAIT_S="${MEMORIA_AUTO_IMPORT_MAX_WAIT_S:-7200}"
 DAEMON_JSON="$DATA/daemon.json"
+AUTO_VALIDATE="${MEMORIA_AUTO_VALIDATE:-0}"
+TRIAGE_MAX="${MEMORIA_AUTO_TRIAGE_MAX:-2000}"
+TRIAGE_MAX_COST="${MEMORIA_AUTO_TRIAGE_MAX_COST:-0.05}"
+VALIDATE_MAX="${MEMORIA_AUTO_VALIDATE_MAX:-500}"
 
 # Option : passer N (fenêtres max par fichier, transmis en --max-windows N) en 1er
 # argument NU pour limiter le coût — ex. « auto-import.sh 1 » (test). Pas « --max-windows ».
@@ -96,5 +108,18 @@ for INST in $IDS; do
     "$NODE" "$CLI" import --instance "$INST" --transcripts >> "$LOG" 2>&1 || log "import $INST échoué"
   fi
 done
+
+# Tri puis validation automatiques : après TOUS les imports (un tri pendant un
+# import lirait des souvenirs à moitié écrits), jamais pendant un autre import.
+if [ "$AUTO_VALIDATE" = "1" ]; then
+  if wait_import_free; then
+    log "-- tri automatique (au plus $TRIAGE_MAX souvenirs, plafond $TRIAGE_MAX_COST \$) --"
+    "$NODE" "$CLI" triage run --max-facts "$TRIAGE_MAX" --max-cost "$TRIAGE_MAX_COST" >> "$LOG" 2>&1 || log "tri automatique échoué"
+    log "-- validation automatique (au plus $VALIDATE_MAX souvenirs) --"
+    "$NODE" "$CLI" triage auto-validate --max "$VALIDATE_MAX" >> "$LOG" 2>&1 || log "validation automatique échouée"
+  else
+    log "tri et validation automatiques sautés (daemon occupé) — prochain passage."
+  fi
+fi
 
 log "=== fin $(date) ==="

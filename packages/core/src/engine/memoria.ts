@@ -297,6 +297,17 @@ const REVIEW_QUEUE_FROM = `FROM memory_import_items i
 const COGNITION_DEBOUNCE_MS = 1500
 /** Faits traités par base et par lot (plafond historique d'un passage ordinaire). */
 const COGNITION_BATCH = 2000
+/**
+ * Faits envoyés au LLM par un passage ORDINAIRE, toutes bases confondues. Un
+ * passage ordinaire suit une capture ou une validation : quelques faits
+ * d'habitude, mais une validation en masse en active des milliers, soit un
+ * appel LLM par fait (un abonnement y laisse sa réserve de la semaine, une clé
+ * payante son crédit). Au-delà, heuristique définitive, comme un rattrapage
+ * heuristique : le fait est relié (entités, relations) et marqué `backfill`,
+ * aucun passage ne le renvoie ensuite au LLM. Le rattrapage LLM demandé n'est
+ * pas concerné (il a son propre plafond, `maxFacts`).
+ */
+export const COGNITION_LLM_PER_PASS = 100
 /** Faits rangés par thème entre deux retours à la boucle d'événements. */
 const COGNITION_TOPIC_SLICE = 20
 /**
@@ -567,6 +578,8 @@ export class Memoria {
   private cognitionTimer: NodeJS.Timeout | null = null
   /** Public pour les tests (0 = au prochain tour de boucle). */
   cognitionDebounceMs = COGNITION_DEBOUNCE_MS
+  /** Faits envoyés au LLM par un passage ordinaire (public pour les tests). */
+  cognitionLlmPerPass = COGNITION_LLM_PER_PASS
   /** File des passages de cognition : un seul tourne à la fois. */
   private cognitionChain: Promise<void> = Promise.resolve()
   /** Passage en attente par nature (ordinaire, rattrapage heuristique, rattrapage LLM). */
@@ -2166,6 +2179,9 @@ export class Memoria {
     }
 
     const capReached = (): boolean => request.maxFacts !== null && result.processed + result.errors >= request.maxFacts
+    // Passage ordinaire : appels LLM comptés sur toutes les bases (voir COGNITION_LLM_PER_PASS).
+    let llmLeft = request.includeBackfill ? Infinity : Math.max(0, this.cognitionLlmPerPass)
+    let budgetLogged = false
     // Extractions ratées d'affilée pendant un rattrapage LLM, toutes bases confondues.
     let consecutiveFailures = 0
 
@@ -2187,6 +2203,9 @@ export class Memoria {
       // Moteurs SANS LLM hors cache pour le rattrapage heuristique : ceux du
       // cache gardent le LLM dès qu'ils l'ont connu (il est « collant »).
       const engine = heuristicOnly ? new CognitionEngine({ store, llm: null }) : this.cognitionFor(store, extraction)
+      // Au-delà du plafond d'appels LLM d'un passage ordinaire : même base, sans LLM.
+      let plainEngine: CognitionEngine | null = null
+      const heuristicEngine = (): CognitionEngine => (plainEngine ??= new CognitionEngine({ store, llm: null }))
       // Faits jamais traités (marqueur fact_cognition), + ceux vus en
       // heuristique seulement si un LLM est disponible maintenant (une fois).
       // Avant : « sans entité liée » → un fait où le LLM ne trouve rien
@@ -2201,10 +2220,12 @@ export class Memoria {
       const seen = new Set<string>()
       // Faits traités par CE passage : seuls eux peuvent demander un libellé de thème au LLM.
       const processedNow = new Set<string>()
+      // Faits traités sans LLM faute de plafond : pas de libellé de thème au LLM non plus.
+      const overBudgetNow = new Set<string>()
       let paused = false
       for (;;) {
         const ids = engine
-          .pendingFactIds(llmAvailable, COGNITION_BATCH + seen.size + this.cognitionSkip.size, {
+          .pendingFactIds(llmAvailable && llmLeft > 0, COGNITION_BATCH + seen.size + this.cognitionSkip.size, {
             includeBackfill: request.includeBackfill,
           })
           .filter(id => !seen.has(id) && !this.cognitionSkip.has(id))
@@ -2231,15 +2252,25 @@ export class Memoria {
             break
           }
           seen.add(id)
+          // Plafond d'appels LLM atteint : un fait déjà traité (nouvel essai LLM
+          // d'un fait vu en heuristique) attend un passage suivant ; un fait
+          // jamais traité l'est en heuristique, et marqué `backfill`.
+          const overBudget = llmAvailable && engine.hasLlm && llmLeft <= 0
+          if (overBudget && !budgetLogged) {
+            budgetLogged = true
+            console.warn(`[memoria] cognition : ${this.cognitionLlmPerPass} faits envoyés au LLM dans ce passage, la suite en heuristique (marquée backfill)`)
+          }
+          if (overBudget && markerOf.get(id) !== undefined) continue
           // Rattrapage LLM, ou nouvel essai LLM d'un fait déjà vu en
           // heuristique : en cas d'échec, rien n'est écrit (processFact
           // llmOnly). Le fait garde son marqueur d'origine et sa date : un
           // rattrapage ultérieur le reprend, et ses entités ne s'empilent pas.
-          const llmOnly = request.llm || (llmAvailable && markerOf.get(id) !== undefined)
+          const llmOnly = !overBudget && (request.llm || (llmAvailable && markerOf.get(id) !== undefined))
           let llmFailed = false
           let sensitiveSkip = false
           try {
-            const r = await engine.processFact(id, { llmOnly })
+            if (llmAvailable && engine.hasLlm && !overBudget) llmLeft--
+            const r = await (overBudget ? heuristicEngine() : engine).processFact(id, { llmOnly })
             if (r.sensitive) {
               // Texte sensible refusé par la garde : rien n'est parti, ce n'est
               // ni une panne ni un échec (le rattrapage LLM ne s'arrête pas sur
@@ -2258,14 +2289,15 @@ export class Memoria {
               // serait rejoué à chaque passage. Une seule tentative par vie
               // du processus, et le compteur borne les redémarrages. (Un
               // refus de la garde est déjà mis de côté ci-dessus.)
-              else if (llmAvailable && !sensitiveSkip) {
+              else if (llmAvailable && !sensitiveSkip && !overBudget) {
                 this.cognitionSkip.add(id)
                 countFailure.run(id)
               }
               // Rattrapage heuristique : le marqueur reste « backfill » pour
               // qu'aucun passage ordinaire ne renvoie ensuite ces faits au LLM
               // (le coût surprise que la migration 11 évitait déjà).
-              if (heuristicOnly) remark.run(id)
+              if (heuristicOnly || overBudget) remark.run(id)
+              if (overBudget) overBudgetNow.add(id)
             } else if (r.llm_failed) {
               llmFailed = true
               result.errors++
@@ -2338,7 +2370,7 @@ export class Memoria {
           // Libellé LLM seulement pour un fait traité par CE passage, et jamais
           // en pause. Les autres (validés, partagés, hérités, thèmes supprimés
           // par un oubli) n'ont pas à partir au LLM hors du rattrapage plafonné.
-          await topics.assignFact(id, { labelLlm: processedNow.has(id) && this.isEnabled() })
+          await topics.assignFact(id, { labelLlm: processedNow.has(id) && !overBudgetNow.has(id) && this.isEnabled() })
           if ((i + 1) % COGNITION_TOPIC_SLICE === 0) await yieldToEventLoop()
         }
       } catch (err) {

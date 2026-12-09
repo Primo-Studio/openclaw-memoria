@@ -212,6 +212,8 @@ export interface TriageListFilter {
   /** Sous-chaîne, sans casse. */
   projet?: string
   importance_min?: number
+  /** true = seulement les faits compréhensibles seuls (`autonome`), false = les autres. */
+  autonome?: boolean
   /** Recherche plein texte (facts_fts, dormants compris : liste d'administration). */
   q?: string
   /** Bases lisibles par cette instance (défaut : toutes). */

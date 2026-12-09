@@ -60,6 +60,16 @@ describe('promote', () => {
     expect(active.map(a => a.fact).every(f => f.startsWith('Le dossier'))).toBe(true)
   })
 
+  it('par filtre autonome : seuls les faits compréhensibles seuls sont validés', async () => {
+    env = setupTriage()
+    const ids = [0, 1, 2].map(i => seedPending(env, `Le dossier ${20 + i} est rangé chez Nimbus`))
+    await env.m.triage.run()
+    env.db().prepare('UPDATE fact_triage SET autonome = 0 WHERE fact_id = ?').run(ids[0])
+    expect(env.m.triage.promote({ filter: { autonome: true } }).promoted).toBe(2)
+    expect(state(ids[0]!).lifecycle_state).toBe('dormant')
+    expect(env.m.triage.list({ autonome: false, validated: false }).items.map(i => i.fact_id)).toEqual([ids[0]])
+  })
+
   it('une redite d’un actif est supersédée vers lui ; un secret resté en clair est masqué avant validation', async () => {
     env = setupTriage()
     const active = env.m.storeFact({ instance: env.instance, content: 'Le portail Lumen est hébergé chez Brumehost' }).id

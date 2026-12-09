@@ -281,6 +281,8 @@ export function triageListFilterFrom(src: Source): TriageListFilter {
   if (projet !== undefined) f.projet = projet
   const imp = int(src, 'importance_min', 0, 3)
   if (imp !== undefined) f.importance_min = imp
+  const autonome = bool(src, 'autonome')
+  if (autonome !== undefined) f.autonome = autonome
   const q = str(src, 'q', 200)
   if (q !== undefined && q.trim() !== '') f.q = q
   const instance = str(src, 'instance', 100)
