@@ -65,9 +65,16 @@ Le refus est une `SubscriptionReserveError` :
 
 Un refus n'est ni compté comme appel au modèle ni journalisé comme envoi cloud : rien n'est parti.
 
-**Captures** (`memoria_capture_turn`) : pendant une panne durable (plafond atteint, crédit épuisé, clé
-refusée), le message reste en attente **sans essai compté** et repart quand le moteur revient. Avant,
-il était abandonné au troisième refus.
+**Captures** (`memoria_capture_turn`) : pendant une panne qui ne vient pas du message, il reste en
+attente **sans essai compté** et repart à la capture suivante, quand le moteur revient. Avant, il était
+abandonné au troisième refus. Sont concernés (`engineWaitFailure`) :
+
+- les pannes durables : plafond atteint, crédit épuisé, clé refusée ;
+- les pannes où rien n'est parti : réserve illisible, réseau coupé, tous les moteurs de la liste de
+  secours mis de côté (`EnginesBenchedError`).
+
+Un délai dépassé ou une erreur 5xx restent comptés : ils peuvent venir du texte lui-même (trop long),
+et un message qui échoue toujours ne doit pas bloquer la file.
 
 ## Étalonnage du 7/12
 
@@ -84,9 +91,14 @@ Vrai prompt d'extraction de l'import (`TRANSCRIPT_EXTRACTION_SYSTEM`), vraies fe
 ## Liste de secours (`fallback`)
 
 Plusieurs moteurs d'extraction dans l'ordre. Quand l'un est à sec (plafond atteint, crédit épuisé, clé
-refusée, injoignable), l'appel passe au suivant, et le moteur à sec est mis de côté 30 minutes avant
-d'être retenté en premier. Le journal le dit (`extraction : codex/gpt-6-luna à sec (…), bascule sur
-openai/gpt-4o-mini`).
+refusée, injoignable), l'appel passe au suivant, et le moteur à sec est mis de côté avant d'être
+retenté en premier : **30 minutes** pour une panne durable (plafond, crédit, clé), **5 minutes** pour
+une panne passagère (réseau, réserve illisible, délai dépassé). Le journal le dit (`extraction :
+codex/gpt-6-luna à sec (…), bascule sur openai/gpt-4o-mini, nouvel essai dans 5 min`).
+
+Pourquoi deux durées : le 9/12, un Mac saturé (mémoire pleine, swap) a fait échouer une lecture de la
+réserve (délai de 20 s dépassé, puis requête réseau en échec). Avec un secours sans crédit, cette panne
+d'une minute coupait l'extraction 30 minutes.
 
 - **Extraction seulement.** Jamais pour les vecteurs : deux modèles d'embeddings donnent des vecteurs
   non comparables, basculer mélangerait la base. Pour les vecteurs locaux, la sécurité est la relance
@@ -94,6 +106,8 @@ openai/gpt-4o-mini`).
 - Une erreur qui n'est pas une panne du moteur (garde sensible, réponse tronquée ou illisible) repart
   telle quelle : un autre moteur n'y changerait rien.
 - Tous les moteurs à sec : l'erreur du **premier** remonte, c'est elle que l'utilisateur doit voir.
+  Tous déjà mis de côté, aucun appelé : `EnginesBenchedError`, qui porte cette erreur (même
+  classement pour la santé, l'alerte et l'arrêt de l'import).
 - Compteur de consommation et journal des envois cloud : sur chaque moteur de la liste (un appel servi
   par le secours est compté chez lui). Santé (`/v1/health`) : sur la liste, au nom du principal.
 - Changer de moteur dans Réglages garde la liste de secours.

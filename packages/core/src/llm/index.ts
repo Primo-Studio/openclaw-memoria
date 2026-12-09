@@ -28,10 +28,12 @@ export type {
 } from './provider.js'
 export {
   isSubscriptionReserveError,
+  isEnginesBenchedError,
   LlmTimeoutError,
   LlmTruncatedError,
   NullLlmProvider,
   SubscriptionReserveError,
+  EnginesBenchedError,
 } from './provider.js'
 export {
   CODEX_DISABLED_FEATURES,
@@ -138,6 +140,7 @@ export {
   EngineHealth,
   classifyEngineFailure,
   engineNotice,
+  engineWaitFailure,
   formatEngineDate,
   isPersistentEngineFailure,
   trackEmbeddings,

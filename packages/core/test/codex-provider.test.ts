@@ -9,6 +9,8 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   classifyEngineFailure,
+  engineWaitFailure,
+  isEnginesBenchedError,
   CodexProvider,
   FallbackLlmProvider,
   isPersistentEngineFailure,
@@ -295,6 +297,51 @@ describe('FallbackLlmProvider (liste de secours)', () => {
     expect(classifyEngineFailure(err)?.cause).toBe('reserve_reached')
     // Pendant la mise de côté, aucun nouvel appel.
     await chain.complete({ prompt: 'x' }).catch(() => {})
+    expect(primary.calls + backup.calls).toBe(2)
+  })
+
+  it('panne passagère (réseau) : mise de côté courte ; panne durable (plafond) : longue', async () => {
+    let now = 0
+    let primaryError: () => Error = () => new Error('fetch failed')
+    let primaryDown = true
+    const primary = fakeEngine('codex', () => {
+      if (primaryDown) throw primaryError()
+      return 'P'
+    })
+    const backup = fakeEngine('openai', () => 'S')
+    const logs: string[] = []
+    const chain = new FallbackLlmProvider([primary, backup], { benchMs: 30_000, transientBenchMs: 5_000, now: () => now, log: m => logs.push(m) })
+    expect(await chain.complete({ prompt: 'x' })).toBe('S')
+    now = 5_000
+    primaryDown = false
+    expect(await chain.complete({ prompt: 'x' })).toBe('P')
+    expect(primary.calls).toBe(2)
+    // Plafond atteint : 5 s ne suffisent plus, il faut les 30 s.
+    primaryDown = true
+    primaryError = reserveError
+    expect(await chain.complete({ prompt: 'x' })).toBe('S')
+    now += 5_000
+    expect(await chain.complete({ prompt: 'x' })).toBe('S')
+    expect(primary.calls).toBe(3)
+    now += 25_000
+    primaryDown = false
+    expect(await chain.complete({ prompt: 'x' })).toBe('P')
+  })
+
+  it('tous mis de côté, aucun appelé : EnginesBenchedError, classée comme la panne d’origine, le message attend', async () => {
+    const primary = fakeEngine('codex', () => {
+      throw new SubscriptionReserveError({ provider: 'codex', model: 'm', reason: 'unknown', detail: 'réserve illisible' })
+    })
+    const backup = fakeEngine('openai', () => {
+      throw new Error('openai /chat/completions HTTP 429 : You have no credits remaining')
+    })
+    const chain = new FallbackLlmProvider([primary, backup], { log: () => {} })
+    const first = await chain.complete({ prompt: 'x' }).catch((e: unknown) => e)
+    expect(isEnginesBenchedError(first)).toBe(false)
+    const second = await chain.complete({ prompt: 'x' }).catch((e: unknown) => e)
+    expect(isEnginesBenchedError(second)).toBe(true)
+    expect(classifyEngineFailure(second)).toEqual({ cause: 'unreachable', error_class: 'reserve_unknown' })
+    expect(engineWaitFailure(second)?.cause).toBe('unreachable')
     expect(primary.calls + backup.calls).toBe(2)
   })
 

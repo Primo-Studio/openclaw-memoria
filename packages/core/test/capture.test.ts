@@ -14,7 +14,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ContentStore } from '../src/storage/content.js'
 import { CapturePipeline, parseFactArray, type CapturePipelineDeps } from '../src/engine/capture.js'
 import { findDuplicate, normalizeFact } from '../src/engine/selective.js'
-import { SubscriptionReserveError, type CompleteOptions, type LlmProvider } from '../src/llm/provider.js'
+import { EnginesBenchedError, SubscriptionReserveError, type CompleteOptions, type LlmProvider } from '../src/llm/provider.js'
 import type { DetectedSecret, RedactionResult, Redactor } from '../src/secrets/types.js'
 import type { AuditEntry } from '../src/types.js'
 
@@ -239,6 +239,44 @@ describe('panne durable du moteur — le message attend, aucun essai brûlé', (
     const again = await pipeline.captureTurn({ instance: INSTANCE, messages: [{ role: 'user', content: 'Un second fait' }] })
     expect(again.facts_created).toBeGreaterThanOrEqual(1)
     expect(store.walPendingCount()).toBe(0)
+  })
+})
+
+describe('panne passagère du moteur — le message attend aussi, rien n’est perdu', () => {
+  const transientCases: Array<[string, () => Error]> = [
+    ['réserve illisible (rien n’est parti)', () => new SubscriptionReserveError({ provider: 'codex', model: 'm', reason: 'unknown', detail: 'réserve illisible' })],
+    ['réseau coupé', () => new Error('fetch failed')],
+    ['tous les moteurs mis de côté', () => new EnginesBenchedError(new Error('codex injoignable (réseau)'))],
+  ]
+  for (const [label, makeError] of transientCases) {
+    it(`${label} : entrée en attente, 0 essai compté, repart ensuite`, async () => {
+      const llm = new FakeLlm()
+      let down = true
+      const normal = llm.completeImpl
+      llm.completeImpl = opts => {
+        if (down) throw makeError()
+        return normal(opts)
+      }
+      const pipeline = makePipeline(llm, { maxAttempts: 1 })
+      const result = await pipeline.captureTurn({ instance: INSTANCE, messages: [{ role: 'user', content: 'Un fait à garder' }] })
+      expect(result.deferred).toBe(1)
+      expect(result.abandoned).toBe(0)
+      expect(store.walPending(10)[0]!.attempts).toBe(0)
+      down = false
+      const again = await pipeline.captureTurn({ instance: INSTANCE, messages: [{ role: 'user', content: 'Un second fait' }] })
+      expect(again.facts_created).toBeGreaterThanOrEqual(1)
+      expect(store.walPendingCount()).toBe(0)
+    })
+  }
+
+  it('délai dépassé : peut venir du texte (trop long), l’essai reste compté', async () => {
+    const llm = new FakeLlm()
+    llm.completeImpl = () => {
+      throw Object.assign(new Error('codex : délai dépassé après 180000 ms'), { name: 'LlmTimeoutError' })
+    }
+    const pipeline = makePipeline(llm, { maxAttempts: 1 })
+    const result = await pipeline.captureTurn({ instance: INSTANCE, messages: [{ role: 'user', content: 'Un très long message' }] })
+    expect(result.abandoned).toBe(1)
   })
 })
 

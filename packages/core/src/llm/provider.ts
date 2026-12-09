@@ -171,6 +171,25 @@ export class SubscriptionReserveError extends Error {
   }
 }
 
+/**
+ * Liste de secours : TOUS les moteurs sont mis de côté, aucun n'a été appelé.
+ * Rien n'est parti pour ce texte, l'échec ne dit donc rien de lui. `cause` est
+ * l'erreur qui a fait mettre de côté le premier moteur : c'est elle qui classe
+ * la panne (santé, alerte, arrêt de l'import), voir classifyEngineFailure.
+ */
+export class EnginesBenchedError extends Error {
+  constructor(cause: unknown) {
+    const detail = cause instanceof Error ? cause.message : String(cause)
+    super(`aucun moteur d’extraction appelé, tous mis de côté après une panne : ${detail}`, { cause })
+    this.name = 'EnginesBenchedError'
+  }
+}
+
+/** Vrai quand aucun moteur de la liste de secours n'a été appelé (y compris d'une autre copie du module). */
+export function isEnginesBenchedError(err: unknown): err is EnginesBenchedError {
+  return err instanceof EnginesBenchedError || (err instanceof Error && err.name === 'EnginesBenchedError')
+}
+
 /** Vrai pour un refus de réserve d'abonnement (y compris d'une autre copie du module). */
 export function isSubscriptionReserveError(err: unknown): err is SubscriptionReserveError {
   return err instanceof SubscriptionReserveError || (err instanceof Error && err.name === 'SubscriptionReserveError')

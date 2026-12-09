@@ -23,6 +23,7 @@ import { classifyLlmError } from './cloud-audit.js'
 import {
   completeDetailed,
   embedDetailed,
+  isEnginesBenchedError,
   isSensitiveContentError,
   isSubscriptionReserveError,
   type CompleteOptions,
@@ -108,6 +109,8 @@ const KEY_REFUSED = /aucune clé|no api key|invalid[_ ]api[_ ]key|incorrect api 
  */
 export function classifyEngineFailure(err: unknown): EngineFailure | null {
   if (isSensitiveContentError(err)) return null
+  // Tous les moteurs mis de côté : la panne est celle qui les a mis de côté.
+  if (isEnginesBenchedError(err)) return classifyEngineFailure(err.cause)
   // Réserve d'abonnement : refusé AVANT l'envoi, par choix. Testé en premier :
   // le détail peut citer « limit » ou « 429 », ce n'est ni un crédit ni une clé.
   // Réserve ILLISIBLE (lecture ratée) : rien n'est parti non plus, mais c'est
@@ -135,6 +138,23 @@ export function isPersistentEngineFailure(failure: EngineFailure | null): boolea
     failure !== null &&
     (failure.cause === 'credit_exhausted' || failure.cause === 'key_refused' || failure.cause === 'reserve_reached')
   )
+}
+
+/**
+ * L'échec ne vient pas de CE texte : rien n'est parti (réserve illisible, tous
+ * les moteurs mis de côté), la connexion n'a pas pu s'établir, ou le moteur est
+ * à sec (panne durable). Retenter le même texte plus tard, sans compter d'essai :
+ * le compter ferait abandonner un souvenir pour une panne qui n'est pas la sienne.
+ * Un délai dépassé ou une erreur 5xx peuvent venir du texte (trop long) : ceux-là
+ * restent comptés.
+ */
+export function engineWaitFailure(err: unknown): EngineFailure | null {
+  const failure = classifyEngineFailure(err)
+  if (failure === null) return null
+  if (isPersistentEngineFailure(failure)) return failure
+  if (isEnginesBenchedError(err)) return failure
+  if (failure.error_class === 'reserve_unknown' || failure.error_class === 'network') return failure
+  return null
 }
 
 // ---------------------------------------------------------------------------
