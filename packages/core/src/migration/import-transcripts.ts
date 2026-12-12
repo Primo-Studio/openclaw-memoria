@@ -70,8 +70,9 @@
  * NB : ce module n'écrit JAMAIS un fait actif. La promotion vers `active` passe
  * exclusivement par la revue gouvernée (Memoria.reviewDecision).
  */
-import { statSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { createReadStream, statSync } from 'node:fs'
+import { open as openFile, readFile } from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 import { basename } from 'node:path'
 import { ContentStore } from '../storage/content.js'
 import { findDuplicate } from '../engine/selective.js'
@@ -86,6 +87,7 @@ import {
   type TurnSource,
 } from './transcript-parsers.js'
 import { addWindowToEstimate, emptyEstimate, type ExtractionEstimate } from './extraction-estimate.js'
+import { streamClaudeCodeTranscript } from '../triage/user-messages.js'
 import { isSensitiveContentError, type LlmProvider } from '../llm/provider.js'
 import { containsSensitive, isSensitiveGated } from '../llm/sensitive-gate.js'
 import { ENGINE_TEXTS, classifyEngineFailure, isPersistentEngineFailure } from '../llm/engine-health.js'
@@ -159,6 +161,12 @@ export interface ImportTranscriptsInput {
    * différée.
    */
   tailQuietMs?: number
+  /**
+   * Taille (octets) au-delà de laquelle une session Claude Code est lue EN FLUX,
+   * ligne à ligne, sans jamais tenir le fichier entier dans une chaîne. Défaut
+   * STREAM_TRANSCRIPT_BYTES ; réglable pour les tests.
+   */
+  streamAboveBytes?: number
   /** Parse + compte sans AUCUNE écriture. */
   dryRun?: boolean
   /**
@@ -696,6 +704,15 @@ interface LlmBreaker {
 
 /** Nombre maximal d'essais d'une fenêtre que le LLM, par ailleurs en état de marche, n'arrive pas à extraire. */
 export const MAX_FILE_ATTEMPTS = 3
+
+/**
+ * Au-delà de cette taille, une session Claude Code est lue en flux. Une chaîne
+ * de Node plafonne vers 512 Mo : une longue session pleine de captures d'écran
+ * (images en base64) dépassait ce plafond et n'était plus jamais lue
+ * (« Invalid string length »). Le flux garde les mêmes tours, donc les mêmes
+ * hash de fenêtres : rien de déjà extrait ne repart au LLM.
+ */
+export const STREAM_TRANSCRIPT_BYTES = 64 * 1024 * 1024
 /**
  * Garde-fou : nombre maximal d'imports où une fenêtre échoue alors que tout
  * semble en panne. Une fenêtre qui fait tomber le LLM local à chaque fois
@@ -854,6 +871,11 @@ async function classifyFailure(
  * `parse` rend les tours (null : format inconnu). `live` : un fichier qui peut
  * encore grandir (conversation en cours) ; faux pour un export, instantané figé.
  */
+interface ParsedUnit {
+  format: string
+  turns: Turn[]
+}
+
 interface LoadedUnit {
   key: string
   label: string
@@ -863,7 +885,7 @@ interface LoadedUnit {
   state: FileStateRow | undefined
   canRetryNow: boolean
   live: boolean
-  parse: () => { format: string; turns: Turn[] } | null
+  parse: () => ParsedUnit | null | Promise<ParsedUnit | null>
   context?: string
   metadata?: Record<string, unknown>
 }
@@ -921,6 +943,36 @@ async function importOneFile(file: string, ctx: FileContext): Promise<void> {
   const open = gate(ctx, state, unchanged, basename(file))
   if (!open) return
 
+  // Grosse session Claude Code : lue en flux (hash des octets, puis tours).
+  // Jamais une seule chaîne du fichier entier.
+  const streamAbove = ctx.input.streamAboveBytes ?? STREAM_TRANSCRIPT_BYTES
+  if (size > streamAbove) {
+    let sourceHash: string
+    let format: TranscriptFormat
+    try {
+      format = detectTranscriptFormat(file, await firstLinesOf(file))
+      sourceHash = format === 'claude-code' ? await sha256File(file) : ''
+    } catch (err) {
+      report.errors.push(`lecture impossible « ${file} » : ${(err as Error).message}`)
+      console.warn(`[memoria] import transcripts : lecture impossible « ${file} » : ${(err as Error).message}`)
+      return
+    }
+    if (format === 'claude-code') {
+      await importLoaded(ctx, {
+        key: file,
+        label: basename(file),
+        size,
+        mtimeMs,
+        sourceHash,
+        state,
+        canRetryNow: open.canRetryNow,
+        live: true,
+        parse: async () => ({ format, turns: (await streamClaudeCodeTranscript(file)).turns }),
+      })
+      return
+    }
+  }
+
   let content: string
   try {
     // Lecture ASYNCHRONE : l'E/S d'un gros fichier (72 Mo) ne fige pas le thread.
@@ -946,6 +998,25 @@ async function importOneFile(file: string, ctx: FileContext): Promise<void> {
       return format === 'unknown' ? null : { format, turns: parseTranscript(format, content) }
     },
   })
+}
+
+/** Douze premières lignes (64 Kio au plus) : de quoi reconnaître le format sans lire le fichier. */
+async function firstLinesOf(file: string): Promise<string> {
+  const handle = await openFile(file, 'r')
+  try {
+    const buf = Buffer.alloc(65_536)
+    const { bytesRead } = await handle.read(buf, 0, buf.length, 0)
+    return buf.subarray(0, bytesRead).toString('utf8').split(/\r?\n/).slice(0, 12).join('\n')
+  } finally {
+    await handle.close()
+  }
+}
+
+/** SHA-256 des octets du fichier, en flux. Égal à sha256Hex(contenu lu en UTF-8) pour un fichier UTF-8 valide. */
+async function sha256File(file: string): Promise<string> {
+  const hash = createHash('sha256')
+  for await (const chunk of createReadStream(file, { highWaterMark: 1 << 20 })) hash.update(chunk as Buffer)
+  return hash.digest('hex')
 }
 
 /**
@@ -1009,7 +1080,7 @@ async function importLoaded(ctx: FileContext, u: LoadedUnit): Promise<void> {
     writeFileState(store, key, { size, mtimeMs, sourceHash, complete: true, attempts: 0, windowsTotal: 0 })
   }
 
-  const parsed = u.parse()
+  const parsed = await u.parse()
   if (!parsed) {
     report.notes.push(`format non reconnu, ignoré : ${label}`)
     markComplete()

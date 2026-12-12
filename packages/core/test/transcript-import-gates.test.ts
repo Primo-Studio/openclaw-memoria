@@ -17,7 +17,7 @@
  * Fixtures construites par CONCATÉNATION : jamais de littéral qui ressemble à
  * un vrai secret dans le source (dépôt public, analyse des pushs).
  */
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -30,6 +30,7 @@ import {
   type TranscriptUnit,
 } from '../src/migration/import-transcripts.js'
 import type { CompleteOptions, LlmProvider } from '../src/llm/provider.js'
+import { sha256Hex } from '../src/util.js'
 
 // ───────────────────────────── Faux LLM qui enregistre ─────────────────────────────
 
@@ -339,6 +340,60 @@ describe('hash des fenêtres : identique au code d’avant', () => {
     expect(windowHashes(mem, instance)).toEqual([...GOLDEN_MAIN, ...GOLDEN_SIDECHAIN].sort())
     // Et le texte envoyé n'est PLUS celui qui fait le hash (sinon le test d'or ne prouverait rien).
     expect(fake.prompts.some(p => p.includes('[secret:'))).toBe(true)
+  })
+
+  /**
+   * Grosse session (captures d'écran en base64, sorties d'outils) : au-delà du
+   * seuil elle est lue en flux. Mêmes tours, donc mêmes fenêtres que l'ancienne
+   * lecture d'un bloc, et même hash de fichier (octets) : rien ne repart au LLM.
+   */
+  function withHeavyLines(content: string): string {
+    const at = '2026-06-01T09:00:00.000Z' // horodatage fixe : l'horloge des tours ne bouge pas
+    const image = JSON.stringify({ ...base, type: 'user', timestamp: at, message: { role: 'user', content: [
+      { type: 'tool_result', tool_use_id: 'toolu_fictif', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: 'QUJD'.repeat(50_000) } }] },
+    ] }, toolUseResult: { stdout: 'sortie fictive '.repeat(2_000) } })
+    const lines = content.split('\n')
+    lines.splice(2, 0, image)
+    return [...lines, image].join('\n') + '\n'
+  }
+
+  it('grosse session lue en flux : mêmes fenêtres (valeurs d’or), même hash de fichier, images ignorées', async () => {
+    const fake = new RecordingExtraction()
+    const mem = newMemoria(fake)
+    const instance = mem.pairAssistant({ type: 'claude-code' }).assistant_instance_id
+    clock = 0
+    const content = withHeavyLines(claudeFixture())
+    const main = writeTranscript('sess.jsonl', content)
+
+    const report = await importTranscripts({ files: [main], memoria: mem, instanceId: instance, extraction: fake, streamAboveBytes: 0 })
+
+    expect(report.errors).toEqual([])
+    expect(windowHashes(mem, instance)).toEqual(GOLDEN_MAIN)
+    expect(fake.prompts.join('\n')).not.toContain('QUJDQUJD')
+    const store = new ContentStore(mem.paths.assistantDb(instance))
+    try {
+      const row = store.db.prepare('SELECT source_hash FROM transcript_file_state').get() as { source_hash: string }
+      expect(row.source_hash).toBe(sha256Hex(content))
+    } finally {
+      store.close()
+    }
+  })
+
+  it('session déjà importée d’un bloc, relue en flux : déjà connue, 0 appel au LLM', async () => {
+    const fake = new RecordingExtraction()
+    const mem = newMemoria(fake)
+    const instance = mem.pairAssistant({ type: 'claude-code' }).assistant_instance_id
+    clock = 0
+    const main = writeTranscript('sess.jsonl', withHeavyLines(claudeFixture()))
+    await mem.importTranscripts(instance, [main])
+    const before = fake.calls
+    expect(before).toBeGreaterThan(0)
+    utimesSync(main, new Date(), new Date(Date.now() + 60_000)) // date changée : le raccourci sans lecture ne joue pas
+
+    const report = await importTranscripts({ files: [main], memoria: mem, instanceId: instance, extraction: fake, streamAboveBytes: 0, tailQuietMs: 0 })
+
+    expect(fake.calls).toBe(before)
+    expect(report.files_skipped_already_imported).toBe(1)
   })
 })
 
