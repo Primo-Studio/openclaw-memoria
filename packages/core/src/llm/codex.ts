@@ -27,9 +27,10 @@
  * envois, garde sensible), avec un prix nul à l'appel (pricing.ts).
  */
 import { spawn } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
-import { delimiter, dirname, join } from 'node:path'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { CallQueue, cliEnv, JSON_DIRECTIVE, NO_TOOLS_DIRECTIVE, resolveCliCommand, runProcess } from './cli-process.js'
 import {
   LlmTimeoutError,
   SubscriptionReserveError,
@@ -86,10 +87,6 @@ export const CODEX_DISABLED_FEATURES = [
 /** Fonctions à ALLUMER pour alléger : descriptions de skills omises, pas de découverte des skills de la machine. */
 export const CODEX_ENABLED_FEATURES = ['omit_skill_descriptions', 'skip_host_skill_discovery'] as const
 
-/** Consigne ajoutée aux consignes de Memoria : Codex est un agent, il doit répondre sans explorer. */
-const NO_TOOLS_DIRECTIVE = 'You have no tools and nothing to explore: answer directly from the text you are given.'
-const JSON_DIRECTIVE = 'Answer with a single valid JSON object only, with no text around it.'
-
 export interface CodexRateWindow {
   usedPercent: number
   windowDurationMins?: number
@@ -130,38 +127,7 @@ export interface CodexProviderOptions {
 
 /** Trouve le binaire `codex`, ou null. */
 export function resolveCodexCommand(opts: { command?: string; env?: NodeJS.ProcessEnv; home?: string } = {}): string | null {
-  const env = opts.env ?? process.env
-  const explicit = opts.command?.trim() || env['MEMORIA_CODEX_BIN']?.trim()
-  if (explicit) return existsSync(explicit) ? explicit : null
-  const names = process.platform === 'win32' ? ['codex.cmd', 'codex.exe'] : ['codex']
-  const dirs: string[] = (env['PATH'] ?? '').split(delimiter).filter(d => d !== '')
-  // Un démon lancé par launchd n'a souvent qu'un PATH réduit : on regarde
-  // aussi là où npm (nvm) et Homebrew installent la CLI.
-  const home = opts.home ?? homedir()
-  const nvm = join(home, '.nvm', 'versions', 'node')
-  try {
-    for (const version of readdirSync(nvm).sort().reverse()) dirs.push(join(nvm, version, 'bin'))
-  } catch {
-    /* pas de nvm */
-  }
-  dirs.push('/opt/homebrew/bin', '/usr/local/bin', join(home, '.local', 'bin'))
-  for (const dir of dirs) {
-    for (const name of names) {
-      const candidate = join(dir, name)
-      if (existsSync(candidate)) return candidate
-    }
-  }
-  return null
-}
-
-/**
- * Environnement du processus fils : la CLI npm commence par
- * `#!/usr/bin/env node`, il faut donc que `node` soit dans le PATH, même sous
- * launchd. On met devant le node qui fait tourner Memoria et le dossier du binaire.
- */
-function childEnv(command: string, env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const path = [dirname(process.execPath), dirname(command), env['PATH'] ?? ''].filter(p => p !== '').join(delimiter)
-  return { ...env, PATH: path, NO_COLOR: '1' }
+  return resolveCliCommand('codex', 'MEMORIA_CODEX_BIN', opts)
 }
 
 /** Arguments d'un appel allégé (voir l'en-tête). `-` : le prompt arrive sur l'entrée standard. */
@@ -249,46 +215,6 @@ const USAGE_LIMIT = /usage limit|rate[ _-]?limit|limit reached|hit your .*limit|
 const AUTH_FAILED = /not logged in|please log ?in|codex login|unauthori[sz]ed|\b401\b|token (?:has )?expired|sign in again|refresh token/i
 const NETWORK = /stream disconnected|error sending request|connection (?:refused|reset|closed)|network|dns|timed out|could not connect/i
 
-interface RunResult {
-  stdout: string
-  stderr: string
-  code: number | null
-  timedOut: boolean
-  spawnError?: Error
-}
-
-function runProcess(command: string, args: string[], input: string, env: NodeJS.ProcessEnv, timeoutMs: number): Promise<RunResult> {
-  return new Promise(resolve => {
-    let stdout = ''
-    let stderr = ''
-    let timedOut = false
-    let settled = false
-    const finish = (r: RunResult): void => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      resolve(r)
-    }
-    const child = spawn(command, args, { env, stdio: ['pipe', 'pipe', 'pipe'], shell: process.platform === 'win32' })
-    const timer = setTimeout(() => {
-      timedOut = true
-      child.kill('SIGTERM')
-      setTimeout(() => child.kill('SIGKILL'), 2_000).unref()
-    }, timeoutMs)
-    child.stdout.setEncoding('utf8')
-    child.stderr.setEncoding('utf8')
-    child.stdout.on('data', (c: string) => (stdout += c))
-    child.stderr.on('data', (c: string) => (stderr += c))
-    child.on('error', err => finish({ stdout, stderr, code: null, timedOut, spawnError: err }))
-    child.on('close', code => finish({ stdout, stderr, code, timedOut }))
-    // Entrée FERMÉE après le prompt : un stdin laissé ouvert bloque `codex exec` pour toujours.
-    child.stdin.on('error', () => {
-      /* le processus est déjà parti : l'erreur sort par close/error */
-    })
-    child.stdin.end(input)
-  })
-}
-
 /**
  * Lit la réserve du compte par `codex app-server` (JSON-RPC sur stdin/stdout) :
  * initialize, initialized, puis `account/rateLimits/read`. Lève en cas d'échec.
@@ -297,7 +223,7 @@ export function readCodexRateLimits(command: string, env: NodeJS.ProcessEnv = pr
   return new Promise((resolve, reject) => {
     let buffer = ''
     let settled = false
-    const child = spawn(command, ['app-server'], { env: childEnv(command, env), stdio: ['pipe', 'pipe', 'pipe'], shell: process.platform === 'win32' })
+    const child = spawn(command, ['app-server'], { env: cliEnv(command, env), stdio: ['pipe', 'pipe', 'pipe'], shell: process.platform === 'win32' })
     const done = (err: Error | null, value?: CodexRateLimits): void => {
       if (settled) return
       settled = true
@@ -418,11 +344,9 @@ export class CodexProvider implements LlmProvider {
   private readonly env: NodeJS.ProcessEnv
   private readonly timeoutMs: number
   private readonly caps: { window: number; weekly: number }
-  private readonly maxConcurrent: number
+  private readonly queue: CallQueue
   private readonly readRateLimits: () => Promise<CodexRateLimits>
   private readonly now: () => number
-  private active = 0
-  private readonly waiters: Array<() => void> = []
   private reserveCache: { at: number; limits: Promise<CodexRateLimits> } | null = null
   private loginCache: { at: number; ok: Promise<boolean> } | null = null
 
@@ -440,7 +364,7 @@ export class CodexProvider implements LlmProvider {
       window: clampPercent(opts.reserveWindowPercent, DEFAULT_CODEX_RESERVE_WINDOW_PERCENT),
       weekly: clampPercent(opts.reserveWeeklyPercent, DEFAULT_CODEX_RESERVE_WEEKLY_PERCENT),
     }
-    this.maxConcurrent = Math.max(1, Math.floor(opts.maxConcurrent ?? 1))
+    this.queue = new CallQueue(Math.max(1, Math.floor(opts.maxConcurrent ?? 1)))
     this.now = opts.now ?? Date.now
     const command = this.command
     this.readRateLimits =
@@ -454,7 +378,7 @@ export class CodexProvider implements LlmProvider {
     if (command === null) return Promise.resolve(false)
     const at = this.now()
     if (this.loginCache && at - this.loginCache.at < LOGIN_CACHE_MS) return this.loginCache.ok
-    const ok = runProcess(command, ['login', 'status'], '', childEnv(command, this.env), 20_000).then(
+    const ok = runProcess(command, ['login', 'status'], '', cliEnv(command, this.env), 20_000).then(
       r => r.code === 0 && !r.timedOut,
       () => false,
     )
@@ -471,13 +395,10 @@ export class CodexProvider implements LlmProvider {
     if (command === null) {
       throw new Error('codex injoignable : binaire introuvable (installer la CLI Codex, ou régler llm.extraction.command)')
     }
-    await this.acquire()
-    try {
+    return this.queue.run(async () => {
       await this.checkReserve()
-      return await this.exec(command, opts)
-    } finally {
-      this.release()
-    }
+      return this.exec(command, opts)
+    })
   }
 
   /** Réserve du compte, lue au plus toutes les 5 min (les appels simultanés partagent la même lecture). */
@@ -528,7 +449,7 @@ export class CodexProvider implements LlmProvider {
       writeFileSync(instructionsFile, instructions, 'utf8')
       const timeoutMs = opts.timeoutMs ?? this.timeoutMs
       const args = codexExecArgs({ model: this.model, reasoningEffort: this.reasoningEffort, instructionsFile, workDir })
-      const run = await runProcess(command, args, opts.prompt, childEnv(command, this.env), timeoutMs)
+      const run = await runProcess(command, args, opts.prompt, cliEnv(command, this.env), timeoutMs)
       if (run.timedOut) throw new LlmTimeoutError({ provider: this.name, model: this.model, timeoutMs, what: 'exec' })
       if (run.spawnError) throw new Error(`codex injoignable : ${run.spawnError.message} (${command})`)
       const events = parseCodexEvents(run.stdout)
@@ -555,20 +476,5 @@ export class CodexProvider implements LlmProvider {
     }
     if (NETWORK.test(detail)) return new Error(`codex injoignable (réseau) : ${detail}`)
     return new Error(`codex exec en échec (modèle ${this.model}, code ${code}) : ${detail}`)
-  }
-
-  private async acquire(): Promise<void> {
-    if (this.active < this.maxConcurrent) {
-      this.active++
-      return
-    }
-    // Place passée de main à main par release() : `active` ne bouge pas.
-    await new Promise<void>(resolve => this.waiters.push(resolve))
-  }
-
-  private release(): void {
-    const next = this.waiters.shift()
-    if (next) next()
-    else this.active--
   }
 }

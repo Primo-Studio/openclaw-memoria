@@ -8,7 +8,9 @@
 import type { ExtractionEngineConfig, MemoriaConfig } from '../config.js'
 import type { EmbeddingProvider, LlmProfile, LlmProvider } from './provider.js'
 import { AnthropicProvider } from './anthropic.js'
+import { AntigravityProvider } from './antigravity.js'
 import { CodexProvider } from './codex.js'
+import { GrokProvider } from './grok.js'
 import { FallbackLlmProvider } from './fallback.js'
 import { DEFAULT_LOCAL_EXTRACTION_MODEL, OllamaEmbeddingProvider, OllamaProvider } from './ollama.js'
 import { LmStudioProvider } from './lmstudio.js'
@@ -51,6 +53,19 @@ export {
   toRateLimits,
 } from './codex.js'
 export type { CodexEvents, CodexProviderOptions, CodexRateLimits, CodexRateWindow } from './codex.js'
+export { DEFAULT_GROK_MAX_CALLS_PER_DAY, DEFAULT_GROK_MODEL, GrokProvider, grokArgs, parseGrokOutput } from './grok.js'
+export type { GrokOutput, GrokProviderOptions } from './grok.js'
+export {
+  ANTIGRAVITY_SETTINGS,
+  AntigravityProvider,
+  antigravityAgentFile,
+  antigravityArgs,
+  DEFAULT_ANTIGRAVITY_MODEL,
+  parseAntigravityEvents,
+  parseAntigravityUsage,
+  parseResetsIn,
+} from './antigravity.js'
+export type { AntigravityBucket, AntigravityEvents, AntigravityProviderOptions } from './antigravity.js'
 export { DEFAULT_FALLBACK_BENCH_MS, FallbackLlmProvider, isFallbackProvider } from './fallback.js'
 export type { FallbackOptions } from './fallback.js'
 export {
@@ -198,6 +213,24 @@ async function buildExplicitProvider(
       p = new CodexProvider({
         ...(model ? { model } : {}),
         ...(entry.reasoning_effort ? { reasoningEffort: entry.reasoning_effort } : {}),
+        ...(entry.command ? { command: entry.command } : {}),
+        ...(typeof entry.reserve_window_percent === 'number' ? { reserveWindowPercent: entry.reserve_window_percent } : {}),
+        ...(typeof entry.reserve_weekly_percent === 'number' ? { reserveWeeklyPercent: entry.reserve_weekly_percent } : {}),
+        ...(opts.env ? { env: opts.env } : {}),
+      })
+      break
+    case 'grok':
+      p = new GrokProvider({
+        ...(model ? { model } : {}),
+        ...(entry.reasoning_effort ? { reasoningEffort: entry.reasoning_effort } : {}),
+        ...(entry.command ? { command: entry.command } : {}),
+        ...(typeof entry.max_calls_per_day === 'number' ? { maxCallsPerDay: entry.max_calls_per_day } : {}),
+        ...(opts.env ? { env: opts.env } : {}),
+      })
+      break
+    case 'antigravity':
+      p = new AntigravityProvider({
+        ...(model ? { model } : {}),
         ...(entry.command ? { command: entry.command } : {}),
         ...(typeof entry.reserve_window_percent === 'number' ? { reserveWindowPercent: entry.reserve_window_percent } : {}),
         ...(typeof entry.reserve_weekly_percent === 'number' ? { reserveWeeklyPercent: entry.reserve_weekly_percent } : {}),

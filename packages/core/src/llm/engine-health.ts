@@ -19,7 +19,7 @@
  * un code de cause, la classe courte de `classifyLlmError` et des dates.
  */
 import type { EngineDegraded, EngineFailureCause, EngineRole } from '../types.js'
-import { classifyLlmError } from './cloud-audit.js'
+import { classifyLlmError, isCloudProvider } from './cloud-audit.js'
 import {
   completeDetailed,
   embedDetailed,
@@ -354,7 +354,7 @@ export function trackEmbeddings(provider: EmbeddingProvider, health: EngineHealt
  * retombe sur les mots seuls sans un seul appel.
  */
 export function unavailableEngineFailure(provider: string): EngineFailure {
-  // codex : binaire absent ou session ChatGPT à refaire (« codex login »), l'équivalent d'une clé absente.
-  const cloud = provider === 'openai' || provider === 'openrouter' || provider === 'anthropic' || provider === 'codex'
+  // Moteurs par abonnement : binaire absent ou session à refaire (« codex login »…), l'équivalent d'une clé absente.
+  const cloud = isCloudProvider(provider)
   return { cause: cloud ? 'key_refused' : 'unreachable', error_class: 'unavailable' }
 }

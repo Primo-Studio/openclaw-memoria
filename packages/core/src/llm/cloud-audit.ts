@@ -34,8 +34,9 @@ import {
 
 /** Fournisseurs qui font sortir des données de la machine. */
 // `codex` : la CLI Codex envoie le texte à OpenAI (compte ChatGPT) ; gratuit
-// à l'appel (abonnement), mais les données quittent bien la machine.
-const CLOUD_PROVIDERS = new Set(['openai', 'openrouter', 'anthropic', 'codex'])
+// à l'appel (abonnement), mais les données quittent bien la machine. Idem
+// `grok` (xAI) et `antigravity` (Google).
+const CLOUD_PROVIDERS = new Set(['openai', 'openrouter', 'anthropic', 'codex', 'grok', 'antigravity'])
 
 export function isCloudProvider(name: string): boolean {
   return CLOUD_PROVIDERS.has(name)

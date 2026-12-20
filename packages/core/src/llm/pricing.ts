@@ -25,11 +25,11 @@ export interface ModelPrice {
 const LOCAL_PROVIDERS = new Set(['ollama', 'lmstudio', 'null'])
 
 /**
- * Fournisseurs payés par ABONNEMENT (Codex sur le compte ChatGPT) : aucun coût
+ * Fournisseurs payés par ABONNEMENT (Codex sur le compte ChatGPT, Grok, Antigravity) : aucun coût
  * à l'appel. Ce n'est pas du local (les données sortent, voir cloud-audit) :
  * seul le prix est nul.
  */
-const SUBSCRIPTION_PROVIDERS = new Set(['codex'])
+const SUBSCRIPTION_PROVIDERS = new Set(['codex', 'grok', 'antigravity'])
 
 /**
  * Clé = nom de modèle NORMALISÉ (minuscules, sans préfixe fournisseur, sans

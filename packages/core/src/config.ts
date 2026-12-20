@@ -58,7 +58,8 @@ export interface MemoriaConfig {
     profile?: string
     /**
      * Choix EXPLICITE du provider/modèle d'extraction (prioritaire sur le
-     * profil si présent). provider ∈ ollama|lmstudio|anthropic|openai|openrouter|codex.
+     * profil si présent). provider ∈
+     * ollama|lmstudio|anthropic|openai|openrouter|codex|grok|antigravity.
      * base_url : serveurs locaux OpenAI-compatibles (LM Studio — défaut
      * http://127.0.0.1:1234/v1) ou Ollama hors port standard.
      *
@@ -69,10 +70,15 @@ export interface MemoriaConfig {
      * rien (défauts 50 % sur 5 h, 70 % sur la semaine), le reste est pour
      * l'utilisateur.
      *
+     * grok, antigravity : mêmes principes avec la CLI Grok (compte grok.com) et la
+     * CLI Antigravity de Google (modèles Gemini), pensés comme moteurs de secours.
+     * grok : `max_calls_per_day` (défaut 200), sa réserve n'étant pas lisible ;
+     * antigravity : mêmes plafonds de réserve que codex.
+     *
      * fallback : moteurs de SECOURS, dans l'ordre, essayés quand le précédent
      * est à sec (réserve atteinte, crédit épuisé, clé refusée, injoignable).
      * Mêmes champs qu'un moteur. Ex. :
-     *   fallback = [{ provider = "openai", model = "gpt-4o-mini" }]
+     *   fallback = [{ provider = "grok" }, { provider = "antigravity" }]
      */
     extraction?: ExtractionEngineConfig & { fallback?: ExtractionEngineConfig[] }
     /**
@@ -129,14 +135,16 @@ export interface ExtractionEngineConfig {
   provider?: string
   model?: string
   base_url?: string
-  /** codex : effort de raisonnement (low par défaut). */
+  /** codex, grok : effort de raisonnement (low par défaut). */
   reasoning_effort?: string
-  /** codex : chemin du binaire, si la détection automatique échoue. */
+  /** codex, grok, antigravity : chemin du binaire, si la détection automatique échoue. */
   command?: string
-  /** codex : plafond d'usage de la fenêtre de 5 h, en % (défaut 50). */
+  /** codex, antigravity : plafond d'usage de la fenêtre de 5 h, en % (défaut 50). */
   reserve_window_percent?: number
-  /** codex : plafond d'usage de la semaine, en % (défaut 70). */
+  /** codex, antigravity : plafond d'usage de la semaine, en % (défaut 70). */
   reserve_weekly_percent?: number
+  /** grok : appels par jour au plus (défaut 200). */
+  max_calls_per_day?: number
 }
 
 export const DEFAULT_CONFIG_PATH: string = join(homedir(), '.memoria', 'config.toml')

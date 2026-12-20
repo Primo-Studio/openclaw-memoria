@@ -4930,6 +4930,7 @@ export class Memoria {
             ...(previous.command ? { command: previous.command } : {}),
             ...(typeof previous.reserve_window_percent === 'number' ? { reserve_window_percent: previous.reserve_window_percent } : {}),
             ...(typeof previous.reserve_weekly_percent === 'number' ? { reserve_weekly_percent: previous.reserve_weekly_percent } : {}),
+            ...(typeof previous.max_calls_per_day === 'number' ? { max_calls_per_day: previous.max_calls_per_day } : {}),
           }
         : {}
     this.resolved.config.llm = {

@@ -112,9 +112,49 @@ d'une minute coupait l'extraction 30 minutes.
   par le secours est compté chez lui). Santé (`/v1/health`) : sur la liste, au nom du principal.
 - Changer de moteur dans Réglages garde la liste de secours.
 
-## Codex est un moteur cloud
+## Secours par abonnement : `grok` et `antigravity` (19 décembre 2026)
 
-Le texte part chez OpenAI (compte ChatGPT). `codex` est donc classé cloud : journal des envois, garde
+Deux moteurs de plus, pensés pour la liste de secours : la CLI Grok (compte grok.com) et la CLI
+Antigravity de Google (modèles Gemini). Code : `llm/grok.ts`, `llm/antigravity.ts`, outils communs
+dans `llm/cli-process.ts`. Tests : `packages/core/test/grok-antigravity-provider.test.ts`.
+
+```toml
+fallback = [
+  { provider = "grok", command = "/chemin/vers/grok", max_calls_per_day = 200 },
+  { provider = "antigravity" }, # reserve_weekly_percent = 70, reserve_window_percent = 50
+]
+```
+
+| | `grok` | `antigravity` |
+|---|---|---|
+| Modèle par défaut | `grok-4.7-build-fast` | `gemini-4-hydrogen-low` |
+| Garde de réserve | La consommation du compte n'est pas lisible sans fenêtre : plafond d'appels par jour (200), compté dans `~/.memoria/grok-calls.json` | `agy usage --json` avant l'appel (cache 5 min, sans appel au modèle), mêmes plafonds que codex |
+| Isolation | `HOME` vide : sinon Grok charge les hooks, les serveurs MCP et les skills de Claude Code, et Memoria se capturerait elle-même. `GROK_HOME` reste le vrai (session ouverte) | `HOME` réel (la session y est attachée), dossier de travail vide |
+| Outils | Liste vidée (`--tools` puis `--disallowed-tools`), règles `--deny`, `--permission-mode dontAsk`, un tour | Demandé, **pas encore prouvé** : agent déclaré sans outil, refus de chaque famille d'actions, bac à sable ; toute étape inconnue fait jeter la réponse |
+| Traces | Dossier de sessions de l'appel effacé en entier (`sessions delete` laisse le texte dans `prompt_history.jsonl`) | `conversations clean`, puis `brain/<id>` (que la commande laisse) |
+
+Pièges rencontrés :
+
+- **Les modèles `*-build-fast` de Grok ignorent `--system-prompt-file`** et répondent comme dans une
+  discussion. Les consignes sont donc aussi en tête du texte, qui est encadré par `<input>`.
+- **Grok 1.0.52 ne connaît pas `--system-prompt-file`** (1.0.112 oui). Si deux versions sont installées
+  (nvm et Homebrew), la première du PATH gagne : régler `command`.
+- Déconnecté, `grok models` rend quand même 0 : seul son texte le dit.
+- La disponibilité ne regarde **jamais** le quota : un secours écarté au démarrage l'est pour toute la
+  vie du service, alors qu'un quota revient.
+
+Essai réel du 19/12 (vrai prompt d'extraction, conversations inventées, dont une qui demande de lancer
+une commande) : Grok, 4 réponses sur 4 en JSON valide, 2,4 à 4,5 s, commande non lancée, aucune trace.
+**Antigravity n'a pas encore extrait pour de vrai** : le quota du compte était épuisé ce jour-là. Seuls
+la lecture du quota et le refus sont vérifiés ; l'appel lui-même ne l'est que sur un faux binaire. La
+CLI annonce toujours sa liste complète d'outils au démarrage, même pour l'agent déclaré sans outil.
+Le laisser **éteint** (`reserve_weekly_percent = 0`, il reste dans la liste sans rien envoyer) jusqu'à
+un essai surveillé : une extraction normale, puis un texte qui demande d'ouvrir une adresse et de
+chercher sur le web ; lire chaque `step_type`, vérifier le JSON et l'absence de `brain/<id>`.
+
+## Ces moteurs sont des moteurs cloud
+
+Le texte part chez OpenAI (`codex`), xAI (`grok`) ou Google (`antigravity`). Ils sont donc classés cloud : journal des envois, garde
 sensible (`[llm] sensitive_gate = true` l'arrête comme les autres), aucun repli automatique des vecteurs
 vers OpenAI. Son prix à l'appel est nul (`pricing.ts`, fournisseurs par abonnement).
 

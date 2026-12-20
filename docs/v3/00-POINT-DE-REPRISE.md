@@ -33,6 +33,9 @@ Détail complet : [`MOTEUR-CODEX-ET-SECOURS.md`](MOTEUR-CODEX-ET-SECOURS.md).
 - **Poste du propriétaire** : `provider = "codex"`, `model = "gpt-6-luna"`, secours
   `openai/gpt-4o-mini` (sauté tant que le crédit n'est pas rechargé). Sauvegarde :
   `~/.memoria/config.toml.avant-codex-2026-12-07`.
+- **19/12 : deux secours de plus**, `grok` puis `antigravity` (Gemini), par leurs abonnements, avec plafond
+  d'appels ou de quota, sans trace. Grok essayé pour de vrai et allumé ; Antigravity branché mais
+  éteint (plafond 0) jusqu'à un essai surveillé (voir `MOTEUR-CODEX-ET-SECOURS.md`).
 - **Postes d'équipe** : inchangés (moteur OpenAI). Pour les passer à `codex`, il faut la CLI Codex
   connectée sur chaque poste, avec le compte ChatGPT de la personne.
 
