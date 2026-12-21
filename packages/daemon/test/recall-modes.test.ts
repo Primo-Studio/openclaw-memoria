@@ -75,4 +75,16 @@ describe('POST /v1/memory/recall — modes', () => {
     expect(fake.embedded.slice(before)).toEqual(['quand ferme le studio'])
     expect(r.items.some(i => i.content.includes('vendredi'))).toBe(true)
   })
+
+  it('requête de plus de 2 000 caractères : coupée par la route (20 000 bloquaient le daemon 5,7 s)', async () => {
+    const fake = new FakeEmbeddings()
+    const agent = await boot(fake)
+    const filler = 'zorglub '.repeat(250) // exactement 2 000 caractères, aucun fait ne correspond
+    const before = fake.embedded.length
+    const late = await agent.recall({ query: `${filler} vendredi` })
+    expect(fake.embedded.slice(before)).toEqual([filler])
+    expect(late.items.some(i => i.content.includes('vendredi'))).toBe(false)
+    const early = await agent.recall({ query: `vendredi ${filler}` })
+    expect(early.items.some(i => i.content.includes('vendredi'))).toBe(true)
+  })
 })

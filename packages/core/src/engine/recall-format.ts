@@ -13,6 +13,28 @@ import { engineNotice } from '../llm/engine-health.js'
 export const RECALL_CUTOFF_FLOOR = 3
 const MAX_ENTITIES = 4
 
+/**
+ * Longueur maximale de la requête d'un rappel, en caractères. Pourquoi : la
+ * requête n'avait aucune limite et tous ses mots partent en OU dans la
+ * recherche plein texte ; sur une base de 22 000 faits actifs, 2 000 caractères
+ * coûtent 0,46 s, 8 000 caractères 1,1 s et 20 000 caractères 5,7 s de boucle
+ * bloquée (mesuré le 21/12/2026). Les requêtes des agents font 14 à 95
+ * caractères : 2 000 laissent toute la place à une vraie question.
+ */
+export const MAX_RECALL_QUERY_CHARS = 2000
+
+/**
+ * Coupe la requête à MAX_RECALL_QUERY_CHARS, sans laisser une moitié de
+ * caractère hors du plan de base (emoji) au bout.
+ */
+export function clampRecallQuery(query: string): string {
+  if (query.length <= MAX_RECALL_QUERY_CHARS) return query
+  let cut = query.slice(0, MAX_RECALL_QUERY_CHARS)
+  const last = cut.charCodeAt(cut.length - 1)
+  if (last >= 0xd800 && last <= 0xdbff) cut = cut.slice(0, -1)
+  return cut
+}
+
 // ---------------------------------------------------------------------------
 // Arrêt sur décrochage
 // ---------------------------------------------------------------------------

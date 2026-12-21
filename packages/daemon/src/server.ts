@@ -20,6 +20,7 @@ import {
   AUTOSTART_LABEL,
   Memoria,
   OPENCLAW_RECALL_DEFAULTS,
+  clampRecallQuery,
   compactRecall,
   estimateTokens,
   formatRecallBlocks,
@@ -2040,7 +2041,9 @@ const PAUSED_MEMORY_RESPONSES: Record<string, Record<string, unknown>> = {
  * approbation ». Ces drapeaux internes restent réservés au moteur/admin.
  */
 function recallInputFromBody(body: Record<string, unknown>): Omit<RecallInput, 'instance'> {
-  const input: Omit<RecallInput, 'instance'> = { query: String(body['query'] ?? '') }
+  // Requête coupée à MAX_RECALL_QUERY_CHARS (2 000) : 20 000 caractères
+  // bloquaient le daemon 5,7 s sur une grosse base.
+  const input: Omit<RecallInput, 'instance'> = { query: clampRecallQuery(String(body['query'] ?? '')) }
   // Bornes identiques au schéma zod de l'outil MCP. Le token d'instance suffit
   // pour appeler cette route sans passer par lui : sans borne, `limit: 100000`
   // avec `links: true` faisait enrichir et sérialiser toute la base.

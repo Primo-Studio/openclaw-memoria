@@ -124,7 +124,7 @@ import { DEFAULT_GROK_MAX_CALLS_PER_DAY } from '../llm/grok.js'
 import { CapturePipeline, type CaptureTurnInput, type CaptureTurnResult } from './capture.js'
 import type { WalReplaySummary } from './wal.js'
 import { isProceduralQuery, passesClientIsolation, scoreFact } from './scoring.js'
-import { applyRecallCutoff, buildRecallBlocks, rankEntities } from './recall-format.js'
+import { applyRecallCutoff, buildRecallBlocks, clampRecallQuery, rankEntities } from './recall-format.js'
 import { localMachineId, nextRev } from '../sync/clock.js'
 import { contentHash } from '../sync/merge.js'
 import { SyncEngine, type SyncConfig } from '../sync/engine.js'
@@ -1704,6 +1704,9 @@ export class Memoria {
    */
   async recallSemantic(input: RecallInput): Promise<RecallResult> {
     this.assertOpen()
+    // Coupée AVANT la garde sensible et les vecteurs : ils lisaient sinon
+    // toute la requête (voir MAX_RECALL_QUERY_CHARS).
+    input = { ...input, query: clampRecallQuery(input.query) }
     const provider = await this.ensureEmbeddings()
     // Sans moteur : panne seulement si un moteur est épinglé dans la config et
     // indisponible (Ollama arrêté…), notée à la résolution du profil. Aucun
@@ -1798,6 +1801,8 @@ export class Memoria {
     search: (store: ContentStore, query: string, opts: FtsSearchOptions) => FtsHit[],
   ): RecallResult {
     const startedAt = Date.now()
+    // Requête bornée aussi pour l'appel direct au moteur (voir MAX_RECALL_QUERY_CHARS).
+    input = { ...input, query: clampRecallQuery(input.query) }
     const instance = this.mustInstance(input.instance)
     const budget = input.token_budget ?? DEFAULT_TOKEN_BUDGET
     const limit = input.limit ?? DEFAULT_RECALL_LIMIT
