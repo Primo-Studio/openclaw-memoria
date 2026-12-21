@@ -256,6 +256,25 @@ describe('install-launch-agents.sh : chargement vérifié dans launchd (faux lau
     }
   }, LAUNCHD_MS)
 
+  it('nom pas libéré au bout de 3 s : jamais « Chargé » sur la foi de l’ancienne tâche, l’autre tâche traitée, et une relance la charge', () => {
+    // 40 « print » encore chargés après bootout : plus que l'attente du script (31).
+    launchd(LABELS[0]!, { loaded: true, slowRelease: 40 })
+    const r = run(['--force'])
+    expect(r.status).toBe(1)
+    expect(r.stdout).not.toContain(`Loaded into launchd: ${LABELS[0]}`)
+    expect(r.stdout).toContain(`Loaded into launchd: ${LABELS[1]}`)
+    expect(r.stderr).toContain('still loaded 3 s after bootout')
+    expect(r.calls.some(c => c.startsWith('bootstrap') && c.includes(LABELS[0]!))).toBe(false)
+    // Une fois l'ancienne tâche partie, la relance (fichier identique, tâche absente) la charge.
+    rmSync(join(launchdState, `${LABELS[0]}.lent`))
+    while (existsSync(join(launchdState, `${LABELS[0]}.liberation`))) spawnSync(join(bin, 'launchctl'), ['print', `gui/${UID}/${LABELS[0]}`])
+    expect(isLoadedInFake(LABELS[0]!)).toBe(false)
+    const again = run()
+    expect(again.status).toBe(0)
+    expect(again.stdout).toContain(`Loaded into launchd: ${LABELS[0]}`)
+    expect(isLoadedInFake(LABELS[0]!)).toBe(true)
+  }, LAUNCHD_MS)
+
   it('bootstrap refusé une fois : deuxième tentative, chargé', () => {
     launchd(LABELS[0]!, { failures: 1 })
     const r = run()

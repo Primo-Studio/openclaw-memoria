@@ -107,7 +107,14 @@ LAST_LAUNCHCTL_ERROR=""
 load_agent() {
   if is_loaded "$1"; then
     "$LAUNCHCTL" bootout "gui/$UID_NUM/$1" >/dev/null 2>&1 || true
-    wait_loaded "$1" 0 || true
+    # Nom toujours pris après l'attente : bootstrap serait refusé, et `print`
+    # verrait encore l'ANCIENNE tâche en train de partir, ce qui ferait
+    # annoncer « Chargé » pour un service bientôt absent. On s'arrête là ; une
+    # relance trouvera le fichier identique et la tâche déchargée, et la chargera.
+    if ! wait_loaded "$1" 0; then
+      LAST_LAUNCHCTL_ERROR="$(t "toujours chargé 3 s après bootout" "still loaded 3 s after bootout")"
+      return 1
+    fi
   fi
   attempt=1
   while [ "$attempt" -le 2 ]; do
