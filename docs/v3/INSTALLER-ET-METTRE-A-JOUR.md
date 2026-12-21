@@ -214,8 +214,11 @@ Variantes :
 - `MEMORIA_AUTO_VALIDATE=1 sh ~/openclaw-memoria/scripts/install-launch-agents.sh` : après chaque
   import, tri puis validation automatique des souvenirs durables (voir
   [`VALIDATION-AUTOMATIQUE.md`](VALIDATION-AUTOMATIQUE.md)).
-- `--force` : remplace des fichiers déjà installés. Sans cette option, un fichier existant qui diffère
-  est **gardé** tel quel, pour ne pas écraser un réglage fait à la main.
+- `--force` : remplace des fichiers déjà installés, **en entier** : une variable ajoutée à la main est
+  perdue (le script la nomme avant de la retirer ; voir
+  [`VALIDATION-AUTOMATIQUE.md`](VALIDATION-AUTOMATIQUE.md) pour changer une seule variable). Sans
+  cette option, un fichier existant qui diffère est **gardé** tel quel, pour ne pas écraser un réglage
+  fait à la main.
 - `--no-load` : écrit les fichiers dans `~/Library/LaunchAgents` sans les charger.
 
 Pour vérifier ce que l'import automatique utilisera (node, dossier du programme, données, journal),

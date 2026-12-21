@@ -27,9 +27,7 @@ La règle est `AUTO_VALIDATE_RULES`, dans `packages/cli/src/commands/triage.ts`.
 
 ## Chaque nuit (`scripts/auto-import.sh`)
 
-Avec `MEMORIA_AUTO_VALIDATE=1` (variable du job launchd ; pour la poser à l'installation :
-`MEMORIA_AUTO_VALIDATE=1 sh ~/openclaw-memoria/scripts/install-launch-agents.sh --force`), un passage
-enchaîne trois étapes :
+Avec `MEMORIA_AUTO_VALIDATE=1` (variable du job launchd), un passage enchaîne trois étapes :
 
 1. l'import des conversations ;
 2. le tri des nouveaux souvenirs (`MEMORIA_AUTO_TRIAGE_MAX`, 2 000 par défaut) ;
@@ -40,6 +38,29 @@ enchaîne trois étapes :
 Le tri a un plafond de dépense de 0,05 $ (`MEMORIA_AUTO_TRIAGE_MAX_COST`). Sur un abonnement, le tri ne
 coûte rien. Avec une clé payante de secours, il s'arrête aussitôt. Rien ne tourne pendant un autre
 import. Par défaut, l'option est coupée.
+
+### L'activer
+
+Import automatique pas encore installé, ou fichier jamais modifié à la main :
+
+```sh
+MEMORIA_AUTO_VALIDATE=1 sh ~/openclaw-memoria/scripts/install-launch-agents.sh --force
+```
+
+`--force` réécrit **tout** le fichier de lancement à partir du modèle, qui ne porte que
+`MEMORIA_AUTO_VALIDATE`. Une variable ajoutée à la main (`MEMORIA_AUTO_VALIDATE_MAX`,
+`MEMORIA_AUTO_TRIAGE_MAX`…) est donc perdue ; le script la nomme, avec sa valeur, avant de la retirer.
+Pour un fichier déjà réglé à la main, changer seulement cette variable, puis recharger la tâche :
+
+```sh
+F=~/Library/LaunchAgents/fr.primo-studio.memoria.autoimport.plist
+plutil -replace EnvironmentVariables.MEMORIA_AUTO_VALIDATE -string 1 "$F"
+launchctl bootout gui/$(id -u)/fr.primo-studio.memoria.autoimport; sleep 2
+launchctl bootstrap gui/$(id -u) "$F"
+```
+
+Une autre variable s'ajoute de la même façon (`plutil -insert EnvironmentVariables.<NOM> -string
+<valeur> "$F"`, ou `-replace` si elle existe déjà).
 
 ## Plafond d'appels LLM de la cognition
 
