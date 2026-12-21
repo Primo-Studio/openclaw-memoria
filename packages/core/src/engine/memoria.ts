@@ -340,6 +340,20 @@ const COGNITION_LLM_MAX_CONSECUTIVE_FAILURES = 3
 /** Les amas se recalculent au plus une fois par jour hors rattrapage. */
 const CLUSTER_REBUILD_INTERVAL_MS = 24 * 60 * 60 * 1000
 /**
+ * Attente maximale du verrou d'écriture pour les compteurs différés du rappel,
+ * le temps de leur seule transaction (5 000 ms pour toute autre écriture). Les
+ * compteurs ne valent pas de figer le daemon : derrière le verrou d'un autre
+ * processus, la boucle restait bloquée 5,5 s après le rappel (mesuré).
+ */
+const RECALL_TOUCH_BUSY_MS = 50
+/**
+ * Réessais des compteurs d'une base verrouillée : 1, 2, 4, 8 puis 16 s après
+ * l'échec précédent (31 s en tout), puis abandon journalisé. Un verrou d'import
+ * ou de synchronisation dure quelques secondes ; chaque essai raté coûte au
+ * plus RECALL_TOUCH_BUSY_MS.
+ */
+const RECALL_TOUCH_RETRY_MS = [1_000, 2_000, 4_000, 8_000, 16_000]
+/**
  * Les récurrences d'une instance se recalculent au plus une fois toutes les
  * 6 heures (écran Récurrences, option de fond auto_patterns). Pourquoi : l'écran
  * relançait la détection à chaque ouverture, d'un bloc, avant de répondre ; le
@@ -651,6 +665,9 @@ export class Memoria {
   /** Compteurs d'usage du rappel pas encore écrits, par base (voir queueRecallTouches). */
   private readonly pendingRecallTouches = new Map<ContentStore, string[]>()
   private recallTouchFlushQueued = false
+  /** Bases verrouillées à l'écriture des compteurs : essais ratés et heure du prochain (voir writeRecallTouches). */
+  private readonly recallTouchRetries = new Map<ContentStore, { attempts: number; dueAt: number }>()
+  private recallTouchRetryTimer: NodeJS.Timeout | null = null
   /** Dernière détection de récurrences lancée, par instance (voir PATTERN_DETECT_INTERVAL_MS). */
   private readonly patternDetectedAt = new Map<string, number>()
   /** Instances dont une détection différée attend son tour (une seule à la fois par instance). */
@@ -1771,27 +1788,91 @@ export class Memoria {
     }
     if (this.recallTouchFlushQueued || this.pendingRecallTouches.size === 0) return
     this.recallTouchFlushQueued = true
-    setImmediate(() => this.flushRecallTouches())
+    setImmediate(() => {
+      this.recallTouchFlushQueued = false
+      this.writeRecallTouches(false)
+    })
   }
 
   /**
-   * Écrit tout de suite les compteurs d'usage en attente. Appelé après la
-   * réponse, à la fermeture, et par les tests qui relisent recall_count. Une
-   * base qui refuse l'écriture (verrou, base fermée) est journalisée : le
-   * rappel a déjà répondu, ses compteurs sont perdus, rien d'autre.
+   * Écrit tout de suite TOUS les compteurs d'usage en attente, en attendant
+   * le verrou d'écriture comme toute écriture (busy_timeout de 5 s). Appelé à
+   * la fermeture et par les tests qui relisent recall_count.
    */
   flushRecallTouches(): void {
-    this.recallTouchFlushQueued = false
-    if (this.pendingRecallTouches.size === 0) return
-    const pending = [...this.pendingRecallTouches]
-    this.pendingRecallTouches.clear()
-    for (const [store, ids] of pending) {
+    this.writeRecallTouches(true)
+  }
+
+  /**
+   * Écriture des compteurs en attente. `all` (fermeture, tests) : tout, avec
+   * l'attente normale du verrou. Sinon (après une réponse, au réessai) :
+   * attente du verrou bornée à RECALL_TOUCH_BUSY_MS ; une base verrouillée
+   * garde ses compteurs et sera réessayée (RECALL_TOUCH_RETRY_MS), les bases
+   * en attente de réessai sont laissées jusqu'à leur heure. Pourquoi :
+   * derrière le verrou d'un autre processus, l'écriture figeait la boucle
+   * pendant tout le busy_timeout, 5 523 ms mesurés après un rappel, et 5 s de
+   * plus par base verrouillée ; /v1/health et les appels MCP attendaient.
+   * Une autre erreur (base fermée…) est journalisée : les compteurs sont
+   * perdus, rien d'autre.
+   */
+  private writeRecallTouches(all: boolean): void {
+    if (all && this.recallTouchRetryTimer) {
+      clearTimeout(this.recallTouchRetryTimer)
+      this.recallTouchRetryTimer = null
+    }
+    const now = Date.now()
+    for (const [store, ids] of [...this.pendingRecallTouches]) {
+      const retry = this.recallTouchRetries.get(store)
+      if (!all && retry && retry.dueAt > now) continue
+      this.pendingRecallTouches.delete(store)
       try {
-        store.touchFacts(ids)
+        if (all) store.touchFacts(ids)
+        else withBusyTimeout(store.db, RECALL_TOUCH_BUSY_MS, () => store.touchFacts(ids))
+        this.recallTouchRetries.delete(store)
       } catch (err) {
+        if (!all && isSqliteBusy(err)) {
+          this.deferRecallTouches(store, ids, retry?.attempts ?? 0)
+          continue
+        }
+        this.recallTouchRetries.delete(store)
         console.warn(`[memoria] compteurs du rappel non écrits (${ids.length} faits) :`, (err as Error).message)
       }
     }
+    this.armRecallTouchRetry()
+  }
+
+  /** Base verrouillée : compteurs remis en attente pour l'essai suivant, ou abandonnés après le dernier. */
+  private deferRecallTouches(store: ContentStore, ids: string[], failed: number): void {
+    const delay = RECALL_TOUCH_RETRY_MS[failed]
+    if (delay === undefined) {
+      this.recallTouchRetries.delete(store)
+      console.warn(`[memoria] compteurs du rappel abandonnés (${ids.length} faits) : base verrouillée à ${failed + 1} essais`)
+      return
+    }
+    const pending = this.pendingRecallTouches.get(store)
+    if (pending) pending.push(...ids)
+    else this.pendingRecallTouches.set(store, ids)
+    this.recallTouchRetries.set(store, { attempts: failed + 1, dueAt: Date.now() + delay })
+  }
+
+  /** Minuterie du prochain réessai (la plus proche des bases en attente), sans retenir le processus. */
+  private armRecallTouchRetry(): void {
+    if (this.recallTouchRetryTimer) {
+      clearTimeout(this.recallTouchRetryTimer)
+      this.recallTouchRetryTimer = null
+    }
+    if (this.closed) return
+    let next = Infinity
+    for (const [store, retry] of this.recallTouchRetries) {
+      if (this.pendingRecallTouches.has(store)) next = Math.min(next, retry.dueAt)
+      else this.recallTouchRetries.delete(store)
+    }
+    if (next === Infinity) return
+    this.recallTouchRetryTimer = setTimeout(() => {
+      this.recallTouchRetryTimer = null
+      this.writeRecallTouches(false)
+    }, Math.max(0, next - Date.now()))
+    this.recallTouchRetryTimer.unref()
   }
 
   private performRecall(
@@ -7191,6 +7272,26 @@ function recallCpuMetrics(cpuAtStart: NodeJS.CpuUsage, vcswAtStart: number): str
   const cpu = process.cpuUsage(cpuAtStart)
   const vcsw = process.resourceUsage().voluntaryContextSwitches - vcswAtStart
   return `cpu=${Math.round((cpu.user + cpu.system) / 1000)} vcsw=${vcsw}`
+}
+
+/** SQLITE_BUSY et ses variantes : une autre connexion tient le verrou. */
+function isSqliteBusy(err: unknown): boolean {
+  const code = (err as { code?: unknown } | null)?.code
+  return typeof code === 'string' && code.startsWith('SQLITE_BUSY')
+}
+
+/**
+ * Exécute `write` avec un busy_timeout de `ms`, puis remet le précédent. Sûr :
+ * tout est synchrone, aucune autre écriture ne peut passer entre les deux.
+ */
+function withBusyTimeout(db: ContentStore['db'], ms: number, write: () => void): void {
+  const previous = Number(db.pragma('busy_timeout', { simple: true }))
+  db.pragma(`busy_timeout = ${Math.max(0, Math.floor(ms))}`)
+  try {
+    write()
+  } finally {
+    db.pragma(`busy_timeout = ${previous}`)
+  }
 }
 
 /**
