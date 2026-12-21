@@ -155,16 +155,27 @@ describe('auto-import.sh', () => {
     expect(r.log).not.toContain('on attend sa fin')
   })
 
-  it('MEMORIA_AUTO_VALIDATE=1 : après les imports, tri plafonné puis validation automatique', async () => {
+  it('MEMORIA_AUTO_VALIDATE=1 : après les imports, tri plafonné, suivi des dossiers, puis validation automatique', async () => {
     await fakeDaemon(AGENTS)
-    const r = await run(undefined, { MEMORIA_AUTO_VALIDATE: '1', MEMORIA_AUTO_TRIAGE_MAX: '40', MEMORIA_AUTO_VALIDATE_MAX: '7' })
+    const r = await run(undefined, {
+      MEMORIA_AUTO_VALIDATE: '1',
+      MEMORIA_AUTO_TRIAGE_MAX: '40',
+      MEMORIA_AUTO_VALIDATE_MAX: '7',
+      MEMORIA_AUTO_SUIVI_MAX_CALLS: '12',
+      MEMORIA_AUTO_SUIVI_MAX: '9',
+    })
     expect(r.status).toBe(0)
+    // Ordre : le tri marque les nouveaux éphémères, le suivi rattrape les anciens, la validation vient en dernier.
     expect(r.calls).toEqual([
       'import --instance inst-claude --transcripts',
       'triage run --max-facts 40 --max-cost 0.05',
-      expect.stringMatching(/^triage auto-validate --max 7 --ids-log .*\/validation-auto\/auto-\d{4}-\d{2}-\d{2}\.ids$/),
+      'triage run --suivi-depuis 45 --max-calls 12 --max-cost 0.05',
+      expect.stringMatching(
+        /^triage auto-validate --max 7 --ids-log .*\/validation-auto\/auto-\d{4}-\d{2}-\d{2}\.ids --max-suivi 9 --suivi-ids-log .*\/validation-auto\/suivi-\d{4}-\d{2}-\d{2}\.ids$/,
+      ),
     ])
-    expect(r.log).toContain('-- validation automatique (au plus 7 souvenirs) --')
+    expect(r.log).toContain('-- suivi des dossiers (éphémères de 45 jours, au plus 12 appels) --')
+    expect(r.log).toContain('-- validation automatique (au plus 7 souvenirs, suivi 9) --')
   })
 
   it('sans MEMORIA_AUTO_VALIDATE : ni tri ni validation (défaut)', async () => {

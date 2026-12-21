@@ -59,3 +59,47 @@ sienne.
 
 Avant une validation en masse lancée à la main, faire aussi une copie de la base
 (`sqlite3 memory.sqlite ".backup copie.sqlite"`, jamais un `cp` pendant que le daemon écrit).
+
+## Suivi des dossiers (`[triage] suivi_jours`)
+
+Un souvenir passager (`ephemere`) qui dit où en est un dossier du propriétaire (tâche à faire,
+échéance, réponse attendue, emplacement d'un document, décision en attente) n'était jamais validé :
+la règle écarte tous les passagers. Le suivi des dossiers les rend visibles **pour un temps borné**.
+
+**Réglage.** `[triage] suivi_jours` dans config.toml, en jours. Absent ou 0 : tout est éteint, rien
+n'est envoyé ni validé. Exemple : `suivi_jours = 60`.
+
+**Marquage, sans appel de plus.** Le tri (`tri-v4`) donne au modèle la date de chaque conversation et
+lui demande, pour un passager seulement, `suivi` (`dossier` ou `clos`), `dossier` (2 à 6 mots) et
+`echeance` (AAAA-MM-JJ). Les passagers triés avant `tri-v4` sont relus une fois par une passe de
+rattrapage : `memoria triage run --suivi-depuis 45 --max-calls 30`. Elle ne lit que la base privée
+d'un agent (jamais l'espace `user`, l'espace d'équipe ni un agent OpenClaw), n'envoie aucun texte
+sensible (hors catégories autorisées par `sensitive_allow`), masque les secrets, n'utilise que le
+moteur principal et s'arrête dès que la réserve de l'abonnement est atteinte, sans rien marquer.
+Une ligne lue porte `suivi_version` : un second passage ne fait aucun appel.
+
+**Validation.** `memoria triage auto-validate` valide le suivi à part, après les règles, avec son
+propre plafond (`--max-suivi`, 200 par défaut) et sa trace (`--suivi-ids-log`). Pour chaque souvenir :
+
+- expiration = date de la conversation + `suivi_jours`, ramenée à l'échéance + 14 jours si elle tombe
+  avant (une échéance antérieure à la conversation est ignorée) ; un `clos` vit 7 jours ;
+- une expiration déjà passée laisse le souvenir en attente (compté, il ne bloque pas les suivants) ;
+- un état plus récent du même dossier ramène l'ancien à sa date + 14 jours (+ 3 jours si le récent dit
+  le dossier clos), dans les deux sens ; rien n'est supersédé ;
+- le texte reçoit un préfixe daté : `[suivi AAAA-MM-JJ · <dossier> · échéance AAAA-MM-JJ] ` ;
+- aucun appel de graphe (marqueur de cognition `backfill`), aucun thème : un thème perd son nom dès
+  qu'un de ses souvenirs expire ;
+- jamais partagé.
+
+**Chaque nuit.** `scripts/auto-import.sh` enchaîne tri, suivi (`MEMORIA_AUTO_SUIVI_DAYS`, 45 ;
+`MEMORIA_AUTO_SUIVI_MAX_CALLS`, 30) et validation (`MEMORIA_AUTO_SUIVI_MAX`, 200). Les ids validés par
+le suivi s'ajoutent à `validation-auto/suivi-AAAA-MM-JJ.ids`.
+
+**Revenir en arrière.**
+
+1. `suivi_jours = 0` (ou la clé retirée) arrête la passe et la validation du suivi.
+2. Pour faire expirer tout de suite ce qui a été validé : daemon arrêté, copie de la base faite
+   (`.backup`), puis, avec les ids des fichiers `suivi-*.ids` :
+   `UPDATE facts SET expires_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id IN (SELECT value FROM json_each(:ids)) AND id IN (SELECT fact_id FROM fact_triage WHERE suivi IS NOT NULL);`
+3. Les colonnes de la migration 83 sont nullables et l'ancien code les ignore : revenir à une version
+   antérieure ne demande aucune migration inverse. Les thèmes ne sont pas touchés.

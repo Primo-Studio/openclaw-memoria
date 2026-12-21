@@ -9,12 +9,15 @@
  * lots (ticket #27). Les routes ne font que relayer.
  *
  * Contrats (corps en snake_case, options du moteur en camelCase) :
- *   POST   /v1/admin/triage/run      → 202 TriageRunStatus (dry-run : `estimate`)
+ *   POST   /v1/admin/triage/run      → 202 TriageRunStatus (dry-run : `estimate`) ;
+ *            avec `suivi_depuis_jours` (+ `max_calls`, `suivi_ids`) : passe du
+ *            suivi des dossiers au lieu du tri (bilan dans `suivi`)
  *   GET    /v1/admin/triage/run      → TriageRunStatus
  *   DELETE /v1/admin/triage/run      → { cancelled }
  *   GET    /v1/admin/triage          → { items, next_cursor } (curseur opaque)
  *   GET    /v1/admin/triage/stats    → TriageStats
- *   POST   /v1/admin/triage/promote  → TriagePromoteResult
+ *   POST   /v1/admin/triage/promote  → TriagePromoteResult (`{ suivi: true }` seul :
+ *            validation du suivi des dossiers, avec expiration ; 400 avec un filtre)
  *   POST   /v1/admin/triage/correct  → { updated } (404 si le fait est inconnu)
  *   POST   /v1/admin/triage/verdict  → { updated }
  *   POST|GET|DELETE /v1/admin/triage/messages → UserMessagesJobState
@@ -27,6 +30,7 @@ import {
   PORTEES,
   RUBRIQUES,
   SOUS_TYPES,
+  SUIVI_DEFAULT_MAX_CALLS,
   TriageRefusedError,
   nowISO,
   type ActiveContext,
@@ -343,6 +347,16 @@ export function triageRunOptionsFrom(body: Source): TriageRunOptions {
   if (batch !== undefined) o.batchSize = batch
   const resume = bool(body, 'resume')
   if (resume !== undefined) o.resume = resume
+  // Suivi des dossiers : `suivi_depuis_jours` lance la passe de rattrapage AU
+  // LIEU du tri. `max_calls` et `suivi_ids` n'ont de sens qu'avec lui (un
+  // plafond d'appels ignoré en silence laisserait croire à une limite).
+  const depuis = int(body, 'suivi_depuis_jours', 1, 365)
+  const maxCalls = int(body, 'max_calls', 1, 1000)
+  const ids = present(body, 'suivi_ids') ? stringIds(body['suivi_ids'], 'suivi_ids', 500) : undefined
+  if (depuis === undefined && (maxCalls !== undefined || ids !== undefined)) {
+    throw new HttpError(400, 'max_calls et suivi_ids ne valent que pour le suivi des dossiers (suivi_depuis_jours)')
+  }
+  if (depuis !== undefined) o.suivi = { depuisJours: depuis, maxCalls: maxCalls ?? SUIVI_DEFAULT_MAX_CALLS, ...(ids ? { ids } : {}) }
   return o
 }
 
@@ -370,6 +384,20 @@ function shareTarget(body: Source): boolean | 'user' | 'org' | undefined {
 /** Corps de POST /v1/admin/triage/promote. */
 export function triagePromoteFrom(body: Source): TriagePromoteOptions {
   const o: TriagePromoteOptions = {}
+  // Validation du suivi des dossiers : seule (elle choisit ses souvenirs, ne partage
+  // jamais). Lu AVANT « fact_ids ou filter requis » ; un daemon antérieur, qui ne la
+  // connaît pas, répond 400 sur ce même message : la CLI saute alors le suivi.
+  if (bool(body, 'suivi') === true) {
+    for (const k of ['fact_ids', 'filter', 'share', 'allow_sensitive']) {
+      if (present(body, k)) throw new HttpError(400, `suivi : ${k} interdit (la validation du suivi choisit seule ses souvenirs et ne partage jamais)`)
+    }
+    o.suivi = true
+    const max = int(body, 'max', 1, TRIAGE_LIST_MAX)
+    if (max !== undefined) o.max = max
+    const returnIds = bool(body, 'return_ids')
+    if (returnIds !== undefined) o.return_ids = returnIds
+    return o
+  }
   if (present(body, 'fact_ids')) o.fact_ids = stringIds(body['fact_ids'], 'fact_ids')
   if (present(body, 'filter')) {
     const raw = body['filter']
