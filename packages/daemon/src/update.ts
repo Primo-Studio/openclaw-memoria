@@ -100,10 +100,15 @@ export function resolveNpm(execPath: string = process.execPath): NpmLauncher | n
   return null
 }
 
-/** Message actionnable : `spawn npm ENOENT` n'aide personne, surtout pas un non-dev. */
+/**
+ * Message actionnable : `spawn npm ENOENT` n'aide personne, surtout pas un non-dev.
+ * `npm ci` et non `npm install` dans la commande conseillée : `install` peut
+ * réécrire le package-lock.json, et un clone ainsi modifié fait ensuite échouer
+ * le `git pull --ff-only` de la mise à jour suivante (et refuser l'installateur).
+ */
 export const NPM_MISSING_MESSAGE =
   'npm est introuvable depuis le service Memoria. Installe Node.js (nodejs.org), ' +
-  'ou mets à jour depuis le Terminal : `git pull && npm install && npm run build`.'
+  'ou mets à jour depuis le Terminal : `git pull --ff-only && npm ci && npm run build`.'
 
 async function npmRun(args: string[], opts: { timeout: number }): Promise<{ stdout: string }> {
   const npm = resolveNpm()

@@ -267,8 +267,6 @@ Moteur d’IA
 Un moteur d'extraction sans moteur de recherche par le sens est signalé de la même façon
 (« Aucun moteur d'embeddings »).
 
-> Note : `memoria doctor` démarre le service s'il était arrêté, pour mesurer sa réactivité.
-
 ### La preuve par l'usage
 
 `doctor` lit la configuration : il ne prouve pas que le fournisseur accepte la clé aujourd'hui (crédit

@@ -136,7 +136,7 @@ publiées. Pour suivre le développement au jour le jour, ajoutez `MEMORIA_BRANC
 4. Si l'étape 2 échoue, ou répond « Déjà à jour » alors que l'étape 3 n'affiche pas 5.0.0 :
 
    ```sh
-   cd ~/openclaw-memoria && git pull --ff-only && npm install && npm run build && memoria stop && memoria start
+   cd ~/openclaw-memoria && git pull --ff-only && npm ci && npm run build && memoria stop && memoria start
    ```
 
    puis refaites l'étape 3.
@@ -300,7 +300,7 @@ day-to-day development instead, put `MEMORIA_BRANCH=memoria-v1` before `sh` in t
 4. If step 2 fails, or answers "Already up to date" while step 3 does not print 5.0.0:
 
    ```sh
-   cd ~/openclaw-memoria && git pull --ff-only && npm install && npm run build && memoria stop && memoria start
+   cd ~/openclaw-memoria && git pull --ff-only && npm ci && npm run build && memoria stop && memoria start
    ```
 
    then do step 3 again.

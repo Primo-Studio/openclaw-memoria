@@ -149,7 +149,7 @@ describe('explainFailure', () => {
   it('traduit npm ENOENT en consigne actionnable', () => {
     const msg = explainFailure(new Error('spawn npm ENOENT'))
     expect(msg).toBe(NPM_MISSING_MESSAGE)
-    expect(msg).toContain('npm install')
+    expect(msg).toContain('npm ci')
     // Le message brut ne doit plus atterrir tel quel dans l’UI.
     expect(msg).not.toBe('spawn npm ENOENT')
   })
