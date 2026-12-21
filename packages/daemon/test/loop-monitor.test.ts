@@ -184,8 +184,9 @@ describe('détecteur de blocage', () => {
     const v = parse(lines[0]!)
     expect(v['retard']).toBeGreaterThanOrEqual(300)
     expect(v['cpu']).toBeLessThan(150)
-    // macOS ne compte pas les changements de contexte volontaires (toujours 0,
-    // mesuré) ; Linux, si. Le champ est là dans les deux cas.
+    // Un sommeil n'est pas compté sous macOS (vcsw 0, mesuré), qui ne compte
+    // que les attentes de lecture disque ; Linux compte toutes les attentes
+    // volontaires. Le champ est là dans les deux cas.
     expect(v['vcsw']).toBeGreaterThanOrEqual(0)
     expect(lines[0]).toContain('(attente)')
   })

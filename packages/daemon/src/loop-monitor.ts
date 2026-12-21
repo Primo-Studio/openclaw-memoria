@@ -45,13 +45,25 @@ export interface StallDetectorOptions {
  * (process.cpuUsage, utilisateur + système) et les changements de contexte
  * volontaires (process.resourceUsage). Quand elle se réveille avec plus de
  * 2 s de retard, une ligne part sur la sortie d'erreur :
- *   [memoria-daemon] boucle bloquée retard=30367 ms=30867 cpu=812 vcsw=27 (attente)
+ *   [memoria-daemon] boucle bloquée retard=30367 ms=30867 cpu=812 vcsw=2950 (attente)
  * `ms` = temps écoulé depuis le relevé précédent (le blocage compris), sur
  * lequel `cpu` (ms) et `vcsw` sont comptés. Processeur au moins égal à la
- * moitié de `ms` : « calcul » ; sinon « attente ». macOS ne remplit pas le
- * compteur de changements volontaires (0 mesuré, même après 300 ms
- * d'attente) : là, seul `cpu` départage ; Linux le remplit. Coût : trois
- * lectures de compteurs toutes les 500 ms.
+ * moitié de `ms` : « calcul » ; sinon « attente ».
+ *
+ * Lecture de vcsw sous macOS, qui compte les attentes de LECTURE DISQUE mais
+ * pas les sommeils ni les verrous : cpu bas et vcsw élevé, attente disque
+ * (pages froides) ; cpu bas et vcsw proche de 0, verrou SQLite, sommeil ou
+ * bridage du processus par l'ordonnanceur ; cpu proche de `ms`, calcul.
+ * Mesuré le 21/12/2026 (Node 22) : 3 000 lectures de 4 Ko hors du cache =
+ * 2 906 vcsw (371 à 382 ms, 44 à 53 ms de processeur) ; les mêmes en cache,
+ * Atomics.wait ou setTimeout de 300 ms, et 2 s d'attente d'un verrou SQLite
+ * tenu par un autre processus = 0. Linux compte TOUTES les attentes
+ * volontaires (sommeil, verrou, disque) : vcsw n'y départage pas.
+ * Pas d'étiquette « attente disque » écrite d'office : les compteurs couvrent
+ * tout l'intervalle depuis le relevé précédent, y compris le travail juste
+ * avant le blocage (un rappel à froid fait à lui seul environ 1 500 vcsw) ;
+ * un verrou de 5 s qui le suit serait mal nommé. Les chiffres bruts restent
+ * sur la ligne. Coût : trois lectures de compteurs toutes les 500 ms.
  */
 export function startStallDetector(opts: StallDetectorOptions = {}): { stop(): void } {
   const intervalMs = opts.intervalMs ?? LOOP_STALL_CHECK_MS

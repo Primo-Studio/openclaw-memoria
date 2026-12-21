@@ -1881,10 +1881,14 @@ export class Memoria {
   ): RecallResult {
     const startedAt = Date.now()
     // Processeur et changements de contexte VOLONTAIRES consommés pendant le
-    // rappel, notés à l'audit à côté de ms= : un rappel long avec peu de
-    // processeur et beaucoup d'attentes volontaires attendait (disque, verrou,
-    // bridage du système) ; avec un processeur proche de ms=, il calculait.
-    // macOS laisse vcsw à 0 (compteur non rempli, mesuré) : cpu= y suffit.
+    // rappel, notés à l'audit à côté de ms=. Lecture sous macOS, qui compte
+    // les attentes de lecture disque mais pas les sommeils ni les verrous :
+    // cpu bas et vcsw élevé, attente disque (pages froides) ; cpu bas et vcsw
+    // proche de 0, verrou SQLite, sommeil ou bridage du processus ; cpu
+    // proche de ms=, calcul. Mesuré le 21/12/2026 sur la plus grosse base :
+    // premier rappel à froid « ms=230 cpu=61 vcsw=1503 », le même à chaud
+    // « ms=13 cpu=11 vcsw=0 » ; 2 s d'attente d'un verrou SQLite, vcsw=0.
+    // Linux compte toutes les attentes volontaires, sommeils compris.
     // Coût de la mesure : quelques microsecondes.
     const cpuAtStart = process.cpuUsage()
     const vcswAtStart = process.resourceUsage().voluntaryContextSwitches

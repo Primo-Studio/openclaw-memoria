@@ -78,7 +78,8 @@ describe('doctor — activité', () => {
     m.recall({ instance, query: 'Mac fixe' })
     const reason = m.registry.auditTail(10).find(a => a.action === 'recall')!.reason!
     // cpu = processeur utilisateur + système consommé par le rappel, en ms ;
-    // vcsw = changements de contexte volontaires (0 sous macOS, qui ne les compte pas).
+    // vcsw = changements de contexte volontaires : sous macOS, les attentes de
+    // lecture disque (pages froides), pas les sommeils ni les verrous.
     expect(reason).toMatch(/^returned=\d+ tokens=\d+ ms=(\d+) cpu=(\d+) vcsw=\d+$/)
     const ms = Number(/ms=(\d+)/.exec(reason)![1])
     expect(m.doctor().activity.recall_ms_avg).toBe(ms)
