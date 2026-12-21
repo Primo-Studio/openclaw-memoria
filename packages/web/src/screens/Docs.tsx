@@ -144,7 +144,8 @@ function Bienvenue() {
   )
 }
 
-const INSTALL_COMMAND = 'curl -fsSL https://raw.githubusercontent.com/Primo-Studio/openclaw-memoria/memoria-v1/scripts/install-memoria.sh | sh'
+// Canal stable : la branche n'avance qu'à chaque version publiée (voir scripts/install-memoria.sh).
+const INSTALL_COMMAND = 'curl -fsSL https://raw.githubusercontent.com/Primo-Studio/openclaw-memoria/stable/scripts/install-memoria.sh | sh'
 
 function Demarrage() {
   const { t } = useT()

@@ -27,7 +27,9 @@ La règle est `AUTO_VALIDATE_RULES`, dans `packages/cli/src/commands/triage.ts`.
 
 ## Chaque nuit (`scripts/auto-import.sh`)
 
-Avec `MEMORIA_AUTO_VALIDATE=1` (variable du job launchd), un passage enchaîne trois étapes :
+Avec `MEMORIA_AUTO_VALIDATE=1` (variable du job launchd ; pour la poser à l'installation :
+`MEMORIA_AUTO_VALIDATE=1 sh ~/openclaw-memoria/scripts/install-launch-agents.sh --force`), un passage
+enchaîne trois étapes :
 
 1. l'import des conversations ;
 2. le tri des nouveaux souvenirs (`MEMORIA_AUTO_TRIAGE_MAX`, 2 000 par défaut) ;

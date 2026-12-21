@@ -91,8 +91,9 @@ le chat de l'agent. Il n'y a pas de commande « connect » : c'est le pairing.
 
 **Importer** récupère les souvenirs existants avec une barre de progression : les conversations
 (transcripts) arrivent **dormantes dans la Revue** ; une mémoire OpenClaw legacy est adoptée telle
-quelle. Sur le poste du propriétaire, un import automatique tourne toutes les 6 h (`scripts/auto-import.sh`
-+ plist launchd, chemins de ce poste — voir TODO pour la version portable) et remplit la Revue.
+quelle. Un import automatique peut tourner toutes les 6 h et remplir la Revue (`scripts/auto-import.sh`) :
+`sh ~/openclaw-memoria/scripts/install-launch-agents.sh` le met en place sur un Mac, avec les chemins
+de ce Mac (voir [`INSTALLER-ET-METTRE-A-JOUR.md`](INSTALLER-ET-METTRE-A-JOUR.md) § 6 bis).
 
 ## 2. Désigner le hub (la machine toujours allumée)
 

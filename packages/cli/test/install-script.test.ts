@@ -3,7 +3,7 @@
  * (modifications locales → refus du reset --hard), avertissement Node non-LTS,
  * canal suivi (stable par défaut, branche du clone gardée), npm ci, marqueur
  * de build. Le script lit MEMORIA_REPO_DIR / MEMORIA_HOME / HOME depuis
- * l'environnement (défauts inchangés pour l'utilisateur) — c'est ce qui le rend
+ * l'environnement (défauts inchangés pour l'utilisateur) : c'est ce qui le rend
  * testable ici sans toucher au vrai $HOME ni au réseau. Les cas de canal
  * tournent avec le VRAI git sur des dépôts locaux (file://) : c'est le
  * comportement de git (clone partiel, branche suivie, pull) qu'il faut prouver.
@@ -273,7 +273,7 @@ function envFor(dest: string, data: string, extra: Record<string, string> = {}):
   }
 }
 
-describe('install-memoria.sh — canal suivi, npm ci, marqueur de build', () => {
+describe('install-memoria.sh : canal suivi, npm ci, marqueur de build', () => {
   it('installation neuve : vérifie puis clone la branche stable, npm ci, marqueur au SHA court', () => {
     const { bin, data, gitCalls, npmCalls } = fakeTools('Darwin')
     const dest = join(home, 'repo')

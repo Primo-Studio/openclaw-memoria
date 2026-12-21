@@ -351,15 +351,12 @@ partout. **Effort** : S.
 # 🟡 P2 — Ensuite
 
 ### T18. Portabilité et confort de l'installation
-- [ ] `install-memoria.sh:73` fait `npm install` alors qu'un `package-lock.json` de 238 Ko est
-      versionné : le lock peut être réécrit et des versions différentes de celles sur lesquelles les
-      1 091 tests sont verts peuvent être résolues. → `npm ci`, avec repli sur `install` si le lock
-      est désynchronisé. Installation reproductible, et généralement plus rapide.
-- [ ] `install-memoria.sh:74-75` : le `npm run build` ne pose **jamais** le marqueur de build, donc
-      `/v1/health` renvoie `built_sha: null` après une installation neuve — on ne peut pas savoir à
-      distance quelle version tourne chez l'ami tant qu'il n'a pas lancé `memoria update`. →
-      `git -C $DEST rev-parse HEAD > .memoria-built-sha` à la fin du build, ou mieux : que le daemon
-      calcule `built_sha` depuis le HEAD git quand le marqueur est absent.
+- [x] ~~`install-memoria.sh` fait `npm install` alors qu'un `package-lock.json` est versionné~~ →
+      `npm ci` depuis la 5.0.0 (sans repli : un lock désynchronisé est un défaut à corriger dans le
+      dépôt, pas à masquer chez l'utilisateur ; un test vérifie que les numéros de version du lock
+      suivent les manifestes).
+- [x] ~~le `npm run build` de l'installateur ne pose jamais le marqueur de build~~ → posé après le
+      build depuis la 5.0.0, au SHA **court** que compare `memoria update`.
 - [ ] Prérequis Node : donner le lien direct du `.pkg` macOS Apple Silicon et une phrase simple
       (`install-memoria.sh:47`). Outils Apple : écrire **la commande complète à recopier** dans le
       message de relance (`:38`) — le `curl | sh` d'origine n'est plus sous les yeux après 5 min
@@ -368,15 +365,15 @@ partout. **Effort** : S.
       l'agent, tu as 10 minutes) » et, si possible, `pbcopy` avec confirmation « ✓ commande copiée ».
       La ligne fait ~200 caractères et commence par un chemin absolu : impossible à retaper.
       (`packages/cli/src/commands/pair.ts`)
-- [ ] Plist d'auto-import portable : `scripts/fr.primo-studio.memoria.autoimport.plist` code en dur
-      `/Users/primostudio/openclaw-memoria/…` et `auto-import.sh:16-17` code en dur
-      `/Users/primostudio/.nvm/versions/node/v22.22.2/bin/node`. **Sur toute autre machine, l'import
-      automatique ne tourne jamais, en silence.** Et aucune commande `memoria autoimport` n'existe
-      (grep vide) → la générer depuis la CLI avec `$HOME` et le node courant.
+- [x] ~~Plist d'auto-import et de surveillance aux chemins d'un seul poste~~ → depuis la 5.0.0, les
+      deux plists de `scripts/` sont des **modèles** (`__MEMORIA_REPO_DIR__`, `__HOME__`) remplis et
+      chargés par `scripts/install-launch-agents.sh`, et `auto-import.sh` tire tout de la machine
+      (dépôt = dossier du script, données et journal sous `$HOME`, node du service Memoria, puis du
+      PATH, puis des emplacements habituels). Reste : le proposer depuis la CLI ou l'installateur.
 - [ ] Service launchd et chemin Node en dur : `daemonProgramArguments()`
-      (`packages/daemon/src/client.ts:201`) inscrit `process.execPath`, soit
-      `/Users/primostudio/.nvm/versions/node/v22.22.2/bin/node` (vérifié par `ps` sur le service
-      réel). Six versions de Node cohabitent sous nvm sur ce Mac : le jour où celle-là est supprimée,
+      (`packages/daemon/src/client.ts:201`) inscrit `process.execPath`, soit un chemin du genre
+      `~/.nvm/versions/node/<version>/bin/node` (vérifié par `ps` sur un service réel). Plusieurs
+      versions de Node cohabitent souvent sous nvm : le jour où celle-là est supprimée,
       le service ne démarre plus au login — et `memoria update` ne répare pas, puisque son
       redémarrage passe par ce même Node. → vérifier l'existence du chemin au démarrage et le
       signaler dans `doctor` ; réécrire le plist si le chemin devient invalide.
@@ -460,8 +457,9 @@ la machine d'un ami.
 - [ ] `core/test/llm-profile-refresh.test.ts` émet un vrai `POST http://127.0.0.1:11434/api/chat`
       (trace mesurée).
 - [ ] `daemon/test/sync-http.test.ts` fixe le port LAN **47733** au lieu du port 0.
-- [ ] `cli/test/auto-import.test.ts:136` ne vérifie que le **suffixe** du chemin du plist : il ne
-      verra donc jamais les chemins codés en dur `/Users/primostudio/…` (T18).
+- [x] ~~`cli/test/auto-import.test.ts` ne vérifiait que le suffixe du chemin du plist~~ → il refuse
+      désormais tout chemin de machine dans le script et les modèles, et rejoue le lancement launchd
+      avec un HOME inventé (T18).
 - [ ] `daemon/test/killswitch-http.test.ts` vérifie le champ de réponse mais pas l'état en base.
 - [ ] `daemon/test/recall-dormant-guard.test.ts` passerait même si le correctif était absent.
 - [ ] `mcp/test/mcp.test.ts:445` lit des internes privés du SDK MCP (`_registeredTools`) : cassera à

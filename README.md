@@ -16,8 +16,10 @@
 One command in the Terminal. It needs [Node.js 20 or newer](https://nodejs.org) (22 LTS recommended) and Apple's free developer tools (the script asks macOS to install them if they are missing):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/Primo-Studio/openclaw-memoria/memoria-v1/scripts/install-memoria.sh | sh
+curl -fsSL https://raw.githubusercontent.com/Primo-Studio/openclaw-memoria/stable/scripts/install-memoria.sh | sh
 ```
+
+This installs the **stable** channel: the `stable` branch only moves when a version is released, so `memoria update` brings released versions only (release notes: [`CHANGELOG.md`](CHANGELOG.md)). To follow day-to-day development instead, use `memoria-v1` in the address and run `… | MEMORIA_BRANCH=memoria-v1 sh`.
 
 The script checks the prerequisites, installs and builds Memoria, starts the local service as a **launchd** agent (starts at login, restarted if it stops) and opens the web interface. It talks in English, or in French on a French system. On a fast connection it takes **under a minute** (measured: 43 s on 20/12/2026), with **no native compilation**: `better-sqlite3` and `sqlite-vec` ship prebuilt binaries.
 
@@ -41,7 +43,8 @@ Without an engine, Memoria records conversations but extracts **no memories**: t
 
 - `memoria ui` (or just `memoria`): open the interface.
 - `memoria doctor`: health report (storage, engines, extraction queue, 24 h activity, data sent to the cloud, cost).
-- `memoria update`: update and restart.
+- `memoria update`: update (along the channel the install follows) and restart.
+- `memoria --version`: the installed version.
 
 All the data lives in `~/.memoria/data`, and `memoria export` writes your memories to Markdown files. A one-click backup and restore, and a notice when a new version is out, are not there yet ([`docs/v3/TODO.md`](docs/v3/TODO.md)).
 
