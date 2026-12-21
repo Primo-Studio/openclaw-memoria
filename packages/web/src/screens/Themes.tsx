@@ -254,7 +254,7 @@ function ThemeGrid({
   onTidy: () => void
 }) {
   const { t } = useT()
-  // LISTE LONGUE (règle de Néto, 16/12) : recherche, puis les plus gros d'abord, par
+  // LISTE LONGUE (règle produit, 16/12) : recherche, puis les plus gros d'abord, par
   // paquets de PAGE. Avant : 2 000 cartes d'un bloc, une page de 69 000 px de haut.
   const [query, setQuery] = useState('')
   const [shown, setShown] = useState(PAGE)
