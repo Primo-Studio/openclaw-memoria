@@ -738,6 +738,7 @@ class DbPass {
         temperature: 0,
         maxTokens,
         timeoutMs: TRIAGE_LLM_TIMEOUT_MS,
+        task: 'tri',
       })
       this.ctx.budget.settleCompletion(reservation, res.usage, res.text.length)
       text = res.text
