@@ -52,6 +52,9 @@ const PAIRING_TTL_MS = 10 * 60 * 1000 // 10 minutes
 /** Marque d'un changement d'identifiant d'espace en cours (contenu déplacé, registre pas encore). */
 export const SCOPE_MOVE_KEY = 'sync.scope_move'
 
+/** Nom donné à l'organisation du propriétaire tant qu'il ne l'a pas renommée (ce n'est pas un nom déclaré). */
+export const DEFAULT_OWN_COMPANY_NAME = 'Mon organisation'
+
 /**
  * Déplace le contenu d'un espace partagé (sa base : facts.scope_id, etc.)
  * vers un nouvel identifiant, dans une transaction de cette base. Idempotent.
@@ -107,7 +110,7 @@ export class RegistryStore {
         | Organization
         | undefined
       if (!org) {
-        org = { id: newId(), name: 'Mon organisation', org_type: 'own_company', parent_org_id: null, created_at: nowISO() }
+        org = { id: newId(), name: DEFAULT_OWN_COMPANY_NAME, org_type: 'own_company', parent_org_id: null, created_at: nowISO() }
         this.db
           .prepare('INSERT INTO organizations (id, name, org_type, parent_org_id, created_at) VALUES (?, ?, ?, ?, ?)')
           .run(org.id, org.name, org.org_type, org.parent_org_id, org.created_at)

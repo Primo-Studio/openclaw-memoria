@@ -77,6 +77,22 @@ describe('suggestIdentityFacts', () => {
     expect(texts.some(t => t.includes('email'))).toBe(true)
     expect(texts.some(t => t.includes('make release-x'))).toBe(false)
   })
+
+  it('tire les noms de ce que l’utilisateur déclare, jamais du code', () => {
+    // Aucun mot générique ici : seul le nom de l'entreprise peut faire monter ce fait.
+    const f = m.storeFact({ instance: claude.assistant_instance_id, content: 'Atelier Brume livre les maquettes le jeudi', category: 'process' })
+    const ids = () => m.suggestIdentityFacts(claude.assistant_instance_id).map(c => c.id)
+    expect(ids()).not.toContain(f.id)
+
+    // Le contexte déclaré du propriétaire apporte le nom de l'entreprise (mots à majuscule seulement).
+    m.registry.setSetting('owner.display_name', 'Hélène Exemple')
+    m.registry.setSetting('owner.context', "Hélène dirige l'Atelier Brume, une petite agence.")
+    expect(ids()).toContain(f.id)
+
+    // Sans accent dans le fait, le nom déclaré avec accent le retrouve quand même.
+    const g = m.storeFact({ instance: claude.assistant_instance_id, content: 'Helene relit les devis le lundi', category: 'process' })
+    expect(ids()).toContain(g.id)
+  })
 })
 
 describe('listScopesWithAccess', () => {

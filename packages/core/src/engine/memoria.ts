@@ -20,7 +20,8 @@ import {
   type ResolveOptions,
   type ResolvedConfig,
 } from '../config.js'
-import { RegistryStore, SCOPE_MOVE_KEY } from '../storage/registry.js'
+import { DEFAULT_OWN_COMPANY_NAME, RegistryStore, SCOPE_MOVE_KEY } from '../storage/registry.js'
+import { identityCues, identityScore } from './identity-cues.js'
 import { isOnNetworkVolume } from '../storage/network-guard.js'
 import {
   ContentStore,
@@ -4803,23 +4804,20 @@ export class Memoria {
     // Actifs seulement : un fait dormant attend l'écran Revue, pas l'écran
     // Partage — le proposer ici court-circuitait la revue.
     const rows = store.db.prepare("SELECT * FROM facts WHERE superseded = 0 AND lifecycle_state = 'active'").all() as FactRow[]
-    const user = this.registry.bootstrap().user
-    const nameTokens = user.display_name.toLowerCase().split(/\s+/).filter(t => t.length > 2)
-    const cues = [
-      ...nameTokens,
-      'utilisateur', 'préfère', 'prefere', 'aime', 'déteste', 'deteste', 'veut', 'identité', 'identity',
-      'son nom', 'mon nom', 'email', 'courriel', 'téléphone', 'adresse', 'anniversaire', 'langue',
-      'pompeu', 'neto', 'primo',
-    ]
-    const identityCats = new Set(['identity', 'preference', 'profil', 'profile', 'user', 'savoir'])
+    // Indices tirés de ce que l'utilisateur a déclaré (son nom, celui de son
+    // organisation s'il l'a renommée, le réglage `owner.context`), jamais de
+    // noms écrits dans le code : le dépôt est public et sert à tout le monde.
+    const { user, ownCompany } = this.registry.bootstrap()
+    const cues = identityCues({
+      names: [
+        user.display_name,
+        this.registry.getSetting('owner.display_name'),
+        ownCompany.name === DEFAULT_OWN_COMPANY_NAME ? null : ownCompany.name,
+      ],
+      context: this.registry.getSetting('owner.context'),
+    })
     const scored = rows
-      .map(r => {
-        const text = r.fact.toLowerCase()
-        let score = 0
-        for (const cue of cues) if (text.includes(cue)) score += cue.length > 4 ? 2 : 1
-        if (identityCats.has(r.category.toLowerCase())) score += 1
-        return { id: r.id, content: r.fact, category: r.category, score }
-      })
+      .map(r => ({ id: r.id, content: r.fact, category: r.category, score: identityScore(r.fact, r.category, cues) }))
       .filter(c => c.score >= 2)
       .sort((a, b) => b.score - a.score)
       .slice(0, limit)
@@ -5720,7 +5718,7 @@ export class Memoria {
           system:
             'Name the SUBJECT shared by these memories as a short noun phrase of 2 to 5 words, in the same language as the memories. ' +
             'No leading article. Sentence case: capitalise only the first word, proper nouns and acronyms. ' +
-            'Keep the exact spelling, accents and capitalisation of names and acronyms (Néto, JamBoard, CLI). ' +
+            'Keep the exact spelling, accents and capitalisation of names and acronyms (Hélène, MacBook, CLI). ' +
             'A subject name, not a sentence fragment. Reply with the title ONLY, nothing else.',
           prompt: sample.map(s => `- ${s}`).join('\n'),
           maxTokens: 20,

@@ -769,7 +769,7 @@ export class TopicEngine {
             system:
               'Name the SUBJECT of this memory as a short noun phrase of 2 to 4 words, in the same language as the memory. ' +
               'No leading article. Sentence case: capitalise only the first word, proper nouns and acronyms. ' +
-              'Keep the exact spelling, accents and capitalisation of names and acronyms (Néto, JamBoard, CLI). ' +
+              'Keep the exact spelling, accents and capitalisation of names and acronyms (Hélène, MacBook, CLI). ' +
               'A subject name, not a sentence fragment. Reply with the title ONLY.',
             prompt: fact.fact,
             maxTokens: 16,
