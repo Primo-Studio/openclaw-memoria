@@ -7,7 +7,8 @@
  * 200 store_fact faisait 10 blocs de 0,4 à 0,5 s. Garanties prouvées ici :
  *  - les mots-clés sont lus une fois pour plusieurs faits, et les faits vont
  *    dans les mêmes thèmes qu'avec une relecture à chaque fait ;
- *  - un thème modifié ou supprimé ailleurs (autre moteur, autre code) est vu ;
+ *  - un thème modifié ou supprimé ailleurs (autre moteur, autre code) est vu,
+ *    même sur la même connexion et dans la même milliseconde ;
  *  - la passe de cognition rend la main entre deux faits.
  */
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -89,6 +90,29 @@ describe('TopicEngine.assignFact : mots-clés des thèmes en cache', () => {
     const next = store.insertFact({ fact: 'le tournage demande une camera et un micro pendant deux jours', scope_id: 's1' })
     await engine.assignFact(next.id)
     expect(engine.topicsForFact(next.id)[0]!.id).toBe(topicId)
+    store.close()
+  })
+
+  it('mots-clés changés ailleurs sur la même connexion SANS faire avancer updated_at : vus quand même', async () => {
+    const store = new ContentStore(join(dir, 'e.sqlite'))
+    const engine = new TopicEngine({ store })
+    const first = store.insertFact({ fact: 'la maquette du salon doit partir avant mars', scope_id: 's1' })
+    await engine.assignFact(first.id)
+    const topicId = engine.topicsForFact(first.id)[0]!.id
+    // Écriture dans la même milliseconde que la précédente (ou après un recul
+    // d'horloge) : nombre de lignes et MAX(updated_at) inchangés, la même
+    // connexion ne change pas data_version. L'ancienne empreinte ne voyait
+    // rien et gardait les anciens mots-clés.
+    store.db
+      .prepare('UPDATE topics SET keywords = ?, updated_at = (SELECT MAX(updated_at) FROM topics) WHERE id = ?')
+      .run(JSON.stringify(['tournage', 'camera', 'micro', 'jours']), topicId)
+    const next = store.insertFact({ fact: 'le tournage demande une camera et un micro pendant deux jours', scope_id: 's1' })
+    await engine.assignFact(next.id)
+    expect(engine.topicsForFact(next.id)[0]!.id).toBe(topicId)
+    // Même choix qu'un moteur neuf, qui relit tout.
+    const other = store.insertFact({ fact: 'le tournage prend une camera et un micro deux jours', scope_id: 's1' })
+    await new TopicEngine({ store }).assignFact(other.id)
+    expect(engine.topicsForFact(other.id)[0]!.id).toBe(topicId)
     store.close()
   })
 

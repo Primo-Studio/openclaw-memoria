@@ -419,6 +419,37 @@ function isLabelNoise(name: string): boolean {
 }
 
 /**
+ * Compteur des écritures de la table topics faites par UNE connexion, partagé
+ * par tous les moteurs de thèmes de cette connexion. Des déclencheurs TEMP
+ * (propres à la connexion, rien n'est écrit dans la base) appellent une
+ * fonction qui l'incrémente à chaque ligne insérée, supprimée, ou dont les
+ * mots-clés sont réécrits, quel que soit le code qui écrit. Un compteur en
+ * mémoire plutôt qu'une table TEMP : il ne recule pas quand une transaction
+ * est annulée, une empreinte déjà vue ne peut donc pas revenir.
+ */
+const topicWriteCounters = new WeakMap<Database, { written: number }>()
+
+function topicWriteCounter(db: Database): { written: number } {
+  const known = topicWriteCounters.get(db)
+  if (known) return known
+  const counter = { written: 0 }
+  db.function('memoria_topics_written', { deterministic: false }, () => {
+    counter.written++
+    return null
+  })
+  db.exec(`
+    CREATE TEMP TRIGGER IF NOT EXISTS memoria_topics_written_insert AFTER INSERT ON main.topics
+      BEGIN SELECT memoria_topics_written(); END;
+    CREATE TEMP TRIGGER IF NOT EXISTS memoria_topics_written_delete AFTER DELETE ON main.topics
+      BEGIN SELECT memoria_topics_written(); END;
+    CREATE TEMP TRIGGER IF NOT EXISTS memoria_topics_written_keywords AFTER UPDATE OF keywords ON main.topics
+      BEGIN SELECT memoria_topics_written(); END;
+  `)
+  topicWriteCounters.set(db, counter)
+  return counter
+}
+
+/**
  * Vrai si le nom n'apparaît dans le fait QU'EN TÊTE DE PHRASE : un mot courant
  * capitalisé par la ponctuation (« Environ 12 GB… », « Token expiré… ») que
  * l'heuristique d'entités prend pour un nom propre. On ne le retire pas — on le
@@ -478,13 +509,20 @@ export class TopicEngine {
   }
 
   /**
-   * Empreinte de la table topics : nombre de lignes, dernière mise à jour, et
-   * data_version (change quand une AUTRE connexion a écrit). 0,7 ms sur
-   * 13 178 thèmes, contre 16 ms pour relire et analyser les mots-clés.
+   * Empreinte de la table topics : data_version (change quand une AUTRE
+   * connexion a écrit) et le compteur d'écritures de CETTE connexion (voir
+   * topicWriteCounter), quelques microsecondes. Pourquoi pas COUNT(*) et
+   * MAX(updated_at) (0,7 ms) : une écriture de la même connexion hors de ce
+   * moteur (refreshTopicKeywords, recalcul des libellés, autre moteur de
+   * thèmes sur la même base) faite dans la même milliseconde que la
+   * précédente, ou après un recul d'horloge, ne les change pas ; le cache
+   * gardait alors d'anciens mots-clés (reproduit ; sur la plus grosse base
+   * mesurée, 569 valeurs de updated_at sont partagées par plusieurs thèmes).
+   * Le recalcul de l'empreinte à chaque fait coûtait aussi : passe de
+   * cognition de 200 faits 1 020 à 1 086 ms avant, 521 à 536 ms après.
    */
   private topicsSignature(): string {
-    const r = this.db.prepare('SELECT COUNT(*) AS n, MAX(updated_at) AS u FROM topics').get() as { n: number; u: string | null }
-    return `${String(this.db.pragma('data_version', { simple: true }))}|${r.n}|${r.u ?? ''}`
+    return `${String(this.db.pragma('data_version', { simple: true }))}|${topicWriteCounter(this.db).written}`
   }
 
   /**
@@ -514,7 +552,9 @@ export class TopicEngine {
     const cache = this.keywordCache
     const fresh = cache !== null && cache.signature === this.topicsSignature()
     write()
-    if (!cache || !fresh) {
+    // Dans une transaction, l'écriture peut encore être annulée, et le
+    // compteur ne recule pas : le cache est jeté plutôt que suivi.
+    if (!cache || !fresh || this.db.inTransaction) {
       this.keywordCache = null
       return
     }
