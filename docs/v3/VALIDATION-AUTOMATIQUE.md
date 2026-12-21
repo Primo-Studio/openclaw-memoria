@@ -94,7 +94,8 @@ propre plafond (`--max-suivi`, 200 par défaut) et sa trace (`--suivi-ids-log`).
 - un état plus récent du même dossier ramène l'ancien à sa date + 14 jours (+ 3 jours si le récent dit
   le dossier clos), dans les deux sens, même quand le récent n'est pas validé lui-même (un `clos` trop
   ancien pour être validé suffit à raccourcir l'état ouvert, ou à l'empêcher d'être validé) ; deux états
-  d'une même conversation sont départagés par l'ordre d'import ; rien n'est supersédé, et un souvenir
+  d'une même conversation sont départagés par l'ordre d'import (fenêtres extraites dans l'ordre de la
+  conversation ; une fenêtre reprise après un échec passe après) ; rien n'est supersédé, et un souvenir
   validé autrement (déclaré par un agent, validé à la main) n'est jamais raccourci ;
 - le texte reçoit un préfixe daté : `[suivi AAAA-MM-JJ · <dossier> · échéance AAAA-MM-JJ] ` ; un libellé
   de dossier sensible pour la base n'y entre pas (il ne sert qu'à relier les états), et le texte final

@@ -627,6 +627,8 @@ describe('relecture : confidentialité des libellés de dossiers', () => {
     expect(text).toBe(`[suivi ${localDay(at)}] Le cabinet du dossier Orme attend le fichier avant jeudi`)
     expect(isSensitive(text)).toBe(false)
     await env.m.indexEmbeddings(env.instance)
+    // Le texte validé est bien parti aux vecteurs, préfixé, sans le libellé.
+    expect(env.embedder!.texts.some(t => t.includes('cabinet du dossier Orme'))).toBe(true)
     expect(env.embedder!.texts.some(t => t.includes('URSSAF'))).toBe(false)
   })
 })
@@ -683,6 +685,14 @@ describe('relecture : reclassement, réglage relu, moteur principal', () => {
     expect(s.suivi).toMatchObject({ stopped: 'reserve', llm_calls: 0, provider: 'grok', model: 'secours-fictif' })
     expect(s.suivi!.note).toContain('codex')
     expect(triageRow(env.db(), id)).toMatchObject({ suivi_version: null })
+  })
+
+  it('moteur principal configuré présent : la passe tourne (le nom du moteur suffit, le modèle écrit peut différer)', async () => {
+    env = suiviEnv({ config: 'suivi_jours = 60\n[llm.extraction]\nprovider = "ollama"\nmodel = " autre-modele "\n' })
+    seedEphemere(env, 'Le dossier Orme doit être relancé demain')
+    const s = await run(env)
+    expect(llmOf(env).calls).toBe(1)
+    expect(s.suivi).toMatchObject({ llm_calls: 1, stopped: null, dossiers: 1 })
   })
 
   it('le bilan dit quel moteur a répondu', async () => {

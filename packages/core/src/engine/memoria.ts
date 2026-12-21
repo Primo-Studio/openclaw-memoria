@@ -407,7 +407,9 @@ interface SuiviPlan {
  * Un état de suivi d'une base, en attente ou actif, pour le remplacement.
  * `rid` : rowid du fait, dans l'ordre d'import. Deux états d'une même session
  * ont la même date de conversation (celle du début du fichier) : l'ordre
- * d'import, qui suit la conversation, dit lequel vient après.
+ * d'import dit lequel vient après. Il suit la conversation (fenêtres extraites
+ * une à une, dans l'ordre), sauf pour une fenêtre reprise plus tard après un
+ * échec ; il reste déterministe, à la différence de l'id (aléatoire).
  * `exp` (actif seulement) null : sans expiration (le propriétaire l'a rendu durable).
  */
 interface SuiviState {
@@ -6009,11 +6011,8 @@ export class Memoria {
       setSetting: (key, value) => this.registry.setSetting(key, value),
       config: () => this.resolved.config.triage ?? {},
       suiviJours: () => this.liveSuiviDays(),
-      primaryExtraction: () => {
-        // Config EN SERVICE (celle dont le profil est résolu), pas le fichier : c'est elle qu'on compare au moteur obtenu.
-        const pinned = this.resolved.config.llm?.extraction
-        return pinned?.provider ? { provider: pinned.provider, model: pinned.model ?? null } : null
-      },
+      // Config EN SERVICE (celle dont le profil est résolu), pas le fichier : c'est elle qu'on compare au moteur obtenu.
+      primaryExtraction: () => this.resolved.config.llm?.extraction?.provider || null,
       configDir: () => dirname(this.resolved.configPath),
       agentOf: id => this.agentOfInstance(id),
       persons: () => this.registry.listPersons().map(p => ({ id: p.id, display_name: p.display_name })),
@@ -6109,7 +6108,7 @@ export class Memoria {
    * quand même que le dossier est fini : l'état ouvert plus ancien ne doit pas
    * rester visible toute sa durée (cas du rattrapage, ou d'une validation
    * sautée plusieurs jours). « Plus récent » : date de conversation, puis
-   * ordre d'import (`rowid`) pour deux états d'une même session.
+   * ordre d'import (`rowid`) pour deux états d'une même session (voir SuiviState).
    *  - candidat : expiration = min(base, plafond des états plus récents) ;
    *    déjà passée (ou date illisible) : laissé en attente, compté, sans
    *    consommer le plafond `max` (il ne bloque pas les suivants) ;

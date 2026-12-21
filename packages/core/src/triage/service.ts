@@ -113,11 +113,11 @@ export interface TriageServiceHost {
   suiviJours?(): number
   /**
    * Moteur d'extraction épinglé dans la config en service (`[llm.extraction]
-   * provider`, `model`), ou null s'il n'y en a pas. Sert au suivi : quand ce
-   * moteur était indisponible au démarrage, la liste de secours se réduit aux
+   * provider`), ou null s'il n'y en a pas. Sert au suivi : quand ce moteur
+   * était indisponible au démarrage, la liste de secours se réduit aux
    * secours, et « le principal seul » serait en fait un secours.
    */
-  primaryExtraction?(): { provider: string; model: string | null } | null
+  primaryExtraction?(): string | null
   /** Dossier de config.toml (racine par défaut de l'archive des sessions). */
   configDir(): string
   agentOf(instanceId: string | null): string
@@ -585,17 +585,18 @@ export class TriageService implements TriageApi {
   }
 
   /**
-   * Moteur épinglé (`[llm.extraction]`) absent de la tête de liste : rendu
-   * lisible (« codex », « codex/modèle »), sinon null. Le principal
-   * indisponible au démarrage du daemon laisse une liste réduite aux secours,
-   * et « le principal seul » serait alors un moteur de secours. Rien d'épinglé
-   * (profil raccourci, moteur injecté) : pas de liste de secours, rien à comparer.
+   * Moteur épinglé (`[llm.extraction] provider`) absent de la tête de liste :
+   * son nom, sinon null. Le principal indisponible au démarrage du daemon
+   * laisse une liste réduite aux secours, et « le principal seul » serait
+   * alors un moteur de secours. Comparaison par NOM de moteur seulement : le
+   * modèle écrit dans la config peut être réécrit par le moteur (espaces
+   * retirés, valeur vide remplacée par le modèle par défaut), et un faux
+   * « indisponible » sauterait le suivi chaque nuit. Rien d'épinglé (profil
+   * raccourci, moteur injecté) : pas de liste de secours, rien à comparer.
    */
   private missingPrimary(engine: LlmProvider): string | null {
     const pinned = this.host.primaryExtraction?.() ?? null
-    if (!pinned) return null
-    if (engine.name === pinned.provider && (pinned.model === null || engine.model === pinned.model)) return null
-    return pinned.model ? `${pinned.provider}/${pinned.model}` : pinned.provider
+    return pinned && engine.name !== pinned ? pinned : null
   }
 
   /** Suivi sauté sans aucun appel : le moteur principal épinglé manque (arrêt `reserve`, comme une réserve atteinte). */
