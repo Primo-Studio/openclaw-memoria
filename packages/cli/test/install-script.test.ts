@@ -398,6 +398,36 @@ describe('install-memoria.sh : canal suivi, npm ci, marqueur de build', () => {
     expect(lines(npmCalls).length).toBe(before)
   }, CANAL_MS)
 
+  it('clone partiel (installation par défaut, vrai git) : relances propres acceptées, un commit local fait refuser la relance', () => {
+    const { bin, data, npmCalls } = fakeTools('Darwin', { git: 'real' })
+    const origin = makeOrigin()
+    const dest = join(home, 'repo')
+    // Comme l'installateur : clone partiel de stable.
+    git(null, 'clone', '-q', '--depth', '1', '--branch', 'stable', origin.url, dest)
+    const env = envFor(dest, data, { MEMORIA_REPO_URL: origin.url })
+    // Deux relances propres pendant que stable avance : aucune ne doit être
+    // prise pour du travail local (l'historique coupé ne doit pas tromper le calcul).
+    const v2 = origin.commit('stable', 'version-2')
+    expect(runScript(env, bin).status).toBe(0)
+    expect(git(dest, 'rev-parse', 'HEAD')).toBe(v2)
+    const v3 = origin.commit('stable', 'version-3')
+    expect(runScript(env, bin).status).toBe(0)
+    expect(git(dest, 'rev-parse', 'HEAD')).toBe(v3)
+    expect(git(dest, 'rev-parse', '--is-shallow-repository')).toBe('true')
+    // Un commit local sur le clone partiel : le reset --hard l'effacerait.
+    writeFileSync(join(dest, 'travail.txt'), 'en cours\n', 'utf8')
+    git(dest, 'add', 'travail.txt')
+    git(dest, 'commit', '-qm', 'travail local')
+    const local = git(dest, 'rev-parse', 'HEAD')
+    origin.commit('stable', 'version-4')
+    const before = lines(npmCalls).length
+    const { status, stderr } = runScript(env, bin)
+    expect(status).toBe(1)
+    expect(stderr).toContain('has commits that are not on the repository')
+    expect(git(dest, 'rev-parse', 'HEAD')).toBe(local)
+    expect(lines(npmCalls).length).toBe(before)
+  }, CANAL_MS)
+
   it('le dépôt ignore le marqueur de build (sinon une relance se croirait devant des modifications locales)', () => {
     const gitignore = readFileSync(fileURLToPath(new URL('../../../.gitignore', import.meta.url)), 'utf8')
     expect(gitignore.split('\n').map(l => l.trim())).toContain('.memoria-built-sha')

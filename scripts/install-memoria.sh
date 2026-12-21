@@ -130,6 +130,19 @@ if [ -d "$DEST/.git" ]; then
     [ -n "$BRANCH" ] || BRANCH="$DEFAULT_BRANCH"
   fi
   check_branch origin "$DEST"
+  # Des commits locaux pas encore publiés seraient effacés par le reset --hard
+  # plus bas, et la garde ci-dessus ne voit que les fichiers modifiés, pas les
+  # commits. Le contrôle se fait AVANT le fetch, contre l'origine déjà connue :
+  # sur un clone partiel (le cas de toute installation faite par ce script),
+  # la branche locale et origin/<branche> partagent alors la même limite
+  # d'historique et le calcul est juste. Après un fetch --depth 1, le nouveau
+  # commit d'origine n'aurait plus de parents connus et toute la branche
+  # locale passerait pour du travail non publié.
+  OLD_ORIGIN="$(git -C "$DEST" rev-parse -q --verify "refs/remotes/origin/$BRANCH" || true)"
+  if [ -n "$OLD_ORIGIN" ] && git -C "$DEST" show-ref --verify -q "refs/heads/$BRANCH" &&
+    [ "$(git -C "$DEST" rev-list --count "$OLD_ORIGIN..refs/heads/$BRANCH")" != 0 ]; then
+    err "$(t "La branche $BRANCH de $DEST contient des commits qui ne sont pas sur le dépôt : ce script les effacerait. Utilise plutôt : memoria update" "The $BRANCH branch in $DEST has commits that are not on the repository: this script would erase them. Use this instead: memoria update")"
+  fi
   say "$(t "Mise à jour du dépôt dans $DEST (branche $BRANCH)" "Updating the repository in $DEST (branch $BRANCH)")"
   # Un clone partiel ne suit qu'UNE branche (celle du clone) : pour changer de
   # canal, on ajoute la nouvelle à ce que suit origin. Sans cela origin/<branche>
@@ -145,15 +158,6 @@ if [ -d "$DEST/.git" ]; then
     git -C "$DEST" fetch --depth 1 origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
   else
     git -C "$DEST" fetch origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
-    # Clone complet = sans doute un poste de développement : des commits locaux
-    # pas encore publiés seraient effacés par le reset --hard ci-dessous. La
-    # garde ci-dessus ne voit que les fichiers modifiés, pas les commits. (Sur un
-    # clone partiel, l'historique coupé rendrait ce calcul faux, et l'installateur
-    # n'y laisse jamais de commit local.)
-    if git -C "$DEST" show-ref --verify -q "refs/heads/$BRANCH" &&
-      [ "$(git -C "$DEST" rev-list --count "origin/$BRANCH..refs/heads/$BRANCH")" != 0 ]; then
-      err "$(t "La branche $BRANCH de $DEST contient des commits qui ne sont pas sur le dépôt : ce script les effacerait. Utilise plutôt : memoria update" "The $BRANCH branch in $DEST has commits that are not on the repository: this script would erase them. Use this instead: memoria update")"
-    fi
   fi
   git -C "$DEST" checkout -q "$BRANCH"
   git -C "$DEST" reset -q --hard "origin/$BRANCH"
