@@ -36,7 +36,7 @@ function raw(id: string): { superseded: number; superseded_by: string | null; pi
 
 describe('correctFact', () => {
   it('crée la version corrigée et chaîne l’ancienne dessus', () => {
-    const old = m.storeFact({ instance, content: 'Le déploiement passe par Hello-Primo', category: 'process' })
+    const old = m.storeFact({ instance, content: 'Le déploiement passe par Hello-Azur', category: 'process' })
     const { replacement } = m.correctFact(instance, old.id, 'Le déploiement passe par Vercel')
 
     expect(replacement).toBeTruthy()
@@ -58,16 +58,16 @@ describe('correctFact', () => {
   })
 
   it('oublier la correction restaure l’original (pas de chaîne vers un id disparu)', () => {
-    const old = m.storeFact({ instance, content: 'Claire gère les retours PixConsent', category: 'process' })
-    const { replacement } = m.correctFact(instance, old.id, 'Claire gère les retours PixConsent et JamBoard')
-    expect(m.recall({ instance, query: 'Claire PixConsent' }).items.map(i => i.id)).toEqual([replacement!.id])
+    const old = m.storeFact({ instance, content: 'Claire gère les retours PhotoPact', category: 'process' })
+    const { replacement } = m.correctFact(instance, old.id, 'Claire gère les retours PhotoPact et SketchBox')
+    expect(m.recall({ instance, query: 'Claire PhotoPact' }).items.map(i => i.id)).toEqual([replacement!.id])
 
     m.forget({ ids: [replacement!.id] })
 
     const restored = raw(old.id)
     expect(restored.superseded).toBe(0)
     expect(restored.superseded_by).toBeNull()
-    expect(m.recall({ instance, query: 'Claire PixConsent' }).items.map(i => i.id)).toEqual([old.id])
+    expect(m.recall({ instance, query: 'Claire PhotoPact' }).items.map(i => i.id)).toEqual([old.id])
   })
 
   it('refuse un contenu vide et ignore un fait déjà supersédé', () => {

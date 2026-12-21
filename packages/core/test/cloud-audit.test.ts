@@ -11,7 +11,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { auditEmbeddings, auditExtraction, classifyLlmError, formatCloudSend, isCloudProvider, Memoria, type CloudSend } from '../src/index.js'
 
-const SECRET = 'Néto habite au 12 rue des Lilas et son mot de passe wifi est Hunter2Hunter2'
+const SECRET = 'Rémi habite au 12 rue des Lilas et son mot de passe wifi est Hunter2Hunter2'
 
 function fakeLlm(name: string) {
   return {

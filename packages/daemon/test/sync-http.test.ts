@@ -28,12 +28,12 @@ beforeEach(async () => {
   spoke = await startDaemon({ storageRoot: spokeRoot, configPath: join(dir, 'spoke.toml'), llm: { extraction: null } })
 
   // un fait partagé sur le hub (scope org)
-  const a = hub.memoria.pairAssistant({ type: 'openclaw', display_name: 'Koda' })
+  const a = hub.memoria.pairAssistant({ type: 'openclaw', display_name: 'Merlin' })
   const own = hub.memoria.registry.ownCompany()!
   const orgScope = hub.memoria.registry.getScopeByName(`org:${own.id}`)!
   orgScopeId = orgScope.id
   hub.memoria.setScopeAccess(a.assistant_id, orgScope.id, { can_read: true, can_write: true })
-  hub.memoria.storeFact({ instance: a.assistant_instance_id, scope: orgScope.id, content: 'Commande de déploiement bureau-primobot : git config user Hello-Primo' })
+  hub.memoria.storeFact({ instance: a.assistant_instance_id, scope: orgScope.id, content: 'Commande de déploiement bureau-azurbot : git config user Hello-Azur' })
   // laisser le listener LAN se lier
   await new Promise(r => setTimeout(r, 200))
 })
@@ -46,13 +46,13 @@ afterEach(async () => {
 
 describe('synchro sur HTTP réel', () => {
   it('le spoke s’appaire au hub sur le LAN et récupère le fait partagé', async () => {
-    const inv = hub.memoria.sync.invite('Luna (iMac)')
+    const inv = hub.memoria.sync.invite('Mira (iMac)')
     const report = await spoke.memoria.sync.join({ hub: `127.0.0.1:${LAN_PORT}`, code: inv.code })
     expect(report.facts).toBeGreaterThanOrEqual(1)
 
     const local = spoke.memoria.sharedContentStore(orgScopeId)!
     const rows = local.db.prepare('SELECT fact FROM facts WHERE scope_id = ?').all(orgScopeId) as Array<{ fact: string }>
-    expect(rows.some(r => /bureau-primobot/.test(r.fact))).toBe(true)
+    expect(rows.some(r => /bureau-azurbot/.test(r.fact))).toBe(true)
   })
 
   it('une nouveauté du hub est tirée ensuite par le spoke', async () => {

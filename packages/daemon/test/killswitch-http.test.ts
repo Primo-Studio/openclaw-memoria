@@ -54,8 +54,8 @@ const MEMORY_ROUTES: Array<[string, unknown]> = [
   ['/v1/memory/merge', { keep_fact_id: 'x', merge_fact_ids: ['y'] }],
   ['/v1/memory/pin', { fact_id: 'x', pinned: true }],
   ['/v1/memory/expiry', { fact_id: 'x', expires_at: null }],
-  ['/v1/memory/identify_interlocutor', { kind: 'phone', value: '+594' }],
-  ['/v1/memory/identify_or_create_interlocutor', { kind: 'phone', value: '+594' }],
+  ['/v1/memory/identify_interlocutor', { kind: 'phone', value: '+33' }],
+  ['/v1/memory/identify_or_create_interlocutor', { kind: 'phone', value: '+33' }],
 ]
 
 describe('Memoria en pause', () => {

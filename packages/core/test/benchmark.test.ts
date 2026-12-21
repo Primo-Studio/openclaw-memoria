@@ -57,11 +57,11 @@ beforeAll(() => {
   m.storeFact({ instance: inst, scope: scopeProjX.id, client_org_id: orgA.id, project_id: projX.id, content: 'Le projet X déploie sur le cluster kubernetes alpha-prod en région eu-west' })
   m.storeFact({ instance: inst, scope: scopeClientA.id, client_org_id: orgA.id, content: 'Le tarif négocié avec le client Alpha est de 950 euros par jour' })
   m.storeFact({ instance: inst, scope: scopeProjY.id, project_id: projY.id, category: 'procedure', content: 'La commande de build du projet Y interne est `npm run build:y`' })
-  m.storeFact({ instance: inst, scope: scopeUser.id, content: 'Néto préfère les réponses courtes et le tutoiement en français' })
+  m.storeFact({ instance: inst, scope: scopeUser.id, content: 'Rémi préfère les réponses courtes et le tutoiement en français' })
   m.storeFact({ instance: inst, content: 'Note privée Claude : brouillon de refacto du module scheduler' })
 
   // — fait dormant —
-  const dormant = m.storeFact({ instance: inst, scope: scopeUser.id, content: 'Ancienne préférence : Néto utilisait Sublime Text avant 2020' })
+  const dormant = m.storeFact({ instance: inst, scope: scopeUser.id, content: 'Ancienne préférence : Rémi utilisait Sublime Text avant 2020' })
   const userDbPath = m.registry.dbForScope(scopeUser.id)!.path
   m['openContent'](userDbPath).db.prepare("UPDATE facts SET lifecycle_state = 'dormant' WHERE id = ?").run(dormant.id)
 
@@ -134,7 +134,7 @@ describe('benchmark recall — ANTI-FUITE (cible : 0)', () => {
   it('les scopes globaux restent accessibles en contexte client (pas de sur-masquage)', () => {
     const r = m.recall({
       instance: claude.assistant_instance_id,
-      query: 'préférences de Néto réponses courtes',
+      query: 'préférences de Rémi réponses courtes',
       active_context: { client_org_id: orgB.id },
     })
     expect(r.items.some(i => i.content.includes('tutoiement'))).toBe(true)

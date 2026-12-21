@@ -89,7 +89,6 @@ const AI_NAMES: Record<string, string> = {
   gpt: 'ChatGPT',
   grok: 'Grok',
   openclaw: 'OpenClaw',
-  koda: 'Koda',
   cursor: 'Cursor',
 }
 

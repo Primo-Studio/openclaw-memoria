@@ -1,6 +1,6 @@
 # Changements du 28 juillet 2026
 
-Session de travail partie de deux retours d'agents bêta (« Luna » et un second
+Session de travail partie de deux retours d'agents bêta (« Mira » et un second
 agent), qui convergeaient sur : *« le prochain gain ne sera pas de stocker
 davantage, ce sera de rappeler moins, mieux classé, non obsolète et vérifiable »*.
 
@@ -257,7 +257,7 @@ async function searchMemoryCorpusSupplements(params) {
 Les suppléments sont interrogés **depuis un outil**. Le mode corpus est donc un
 mécanisme de **pull** : l'agent doit demander. Exactement le défaut du MCP.
 
-Confirmé en production. Après bascule de Koda en mode corpus :
+Confirmé en production. Après bascule de Merlin en mode corpus :
 
 ```
 3 captures, 8 faits créés, 0 recall
@@ -364,7 +364,7 @@ encodait le comportement bogué — il vérifie maintenant l'absence.
 
 ## Résultat en production
 
-Après déploiement sur les deux gateways de la machine (Koda et Primo Posts) :
+Après déploiement sur les deux gateways de la machine (Merlin et Azur Posts) :
 
 ```
 Activité (24 h)

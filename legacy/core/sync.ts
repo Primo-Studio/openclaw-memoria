@@ -152,7 +152,7 @@ export class MdSync {
             category,
             confidence: 0.7,
             source: "md-sync",
-            agent: "koda",
+            agent: "merlin",
           } as any);
           imported++;
         } catch (_e) { /* dedup or error */ }

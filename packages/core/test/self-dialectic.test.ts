@@ -150,10 +150,10 @@ describe('self-observation — record & upsert', () => {
 
   it('observations distinctes par instance_id (clé composite)', () => {
     const engine = new SelfObservationEngine({ store })
-    engine.record({ observation: 'Je suis lent', kind: 'weakness', instanceId: 'koda' })
-    engine.record({ observation: 'Je suis lent', kind: 'weakness', instanceId: 'luna' })
+    engine.record({ observation: 'Je suis lent', kind: 'weakness', instanceId: 'merlin' })
+    engine.record({ observation: 'Je suis lent', kind: 'weakness', instanceId: 'mira' })
     expect(engine.list()).toHaveLength(2)
-    expect(engine.list({ instanceId: 'koda' })).toHaveLength(1)
+    expect(engine.list({ instanceId: 'merlin' })).toHaveLength(1)
   })
 
   it('observation vide ou kind invalide → throw (jamais avalé)', () => {
@@ -240,7 +240,7 @@ describe('self-observation — deriveFromHistory (heuristique, 0 LLM)', () => {
 
   it('RÈGLE D’OR bucket C : aucun fait inséré/modifié/supprimé', () => {
     const engine = new SelfObservationEngine({ store })
-    const f1 = fact('Le client Rino fait du BTP')
+    const f1 = fact('Le client Ondine fait du BTP')
     const before = textOf(f1)
     const countBefore = activeFactCount()
     engine.record({ observation: 'Je suis fort en transport', kind: 'strength' })
@@ -301,8 +301,8 @@ describe('dialectic — répartition POUR/CONTRE/NUANCE', () => {
   })
 
   it('aucun souvenir pertinent → synthèse explicite, listes vides', async () => {
-    fact('Le client Rino fait du BTP')
-    const res = await dialectic(store, 'préférences couleur du logo JamBoard')
+    fact('Le client Ondine fait du BTP')
+    const res = await dialectic(store, 'préférences couleur du logo SketchBox')
     expect(res.pour).toHaveLength(0)
     expect(res.contre).toHaveLength(0)
     expect(res.nuance).toHaveLength(0)

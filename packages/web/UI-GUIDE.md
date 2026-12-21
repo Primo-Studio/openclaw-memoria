@@ -2,8 +2,8 @@
 
 Ce guide dit **comment écrire un écran** de `packages/web` depuis la refonte
 shadcn. Lecteur : un agent (Claude Code,
-Codex…) ou un humain qui touche à l'UI. Utilisateur final : Néto, non
-technicien — chaque décision ci-dessous sert la lisibilité, pas la technique.
+Codex…) ou un humain qui touche à l'UI. Utilisateur final : une personne non
+technicienne : chaque décision ci-dessous sert la lisibilité, pas la technique.
 
 ## 1. Pile et fichiers
 
@@ -120,7 +120,7 @@ technicien — chaque décision ci-dessous sert la lisibilité, pas la technique
 | `--background` / `--foreground` | fond et texte de page | `bg-background`, `text-foreground` |
 | `--card` / `--card-foreground` | cartes | `bg-card` |
 | `--popover` | menus, dialogues, tiroirs | `bg-popover` |
-| `--primary` / `--primary-foreground` | **accent orange Primo** (`#e85a1f` sombre, `#c04410` clair) : action principale, actif, marque | `bg-primary`, `text-primary`, `bg-primary/10` |
+| `--primary` / `--primary-foreground` | **accent orange de la marque** (`#e85a1f` sombre, `#c04410` clair) : action principale, actif, marque | `bg-primary`, `text-primary`, `bg-primary/10` |
 | `--secondary`, `--muted`, `--accent` | fonds neutres (boutons secondaires, zones atténuées, survol) | `bg-muted`, `hover:bg-accent` |
 | `--muted-foreground` | texte secondaire | `text-muted-foreground` |
 | `--destructive` | suppression, erreur | `text-destructive`, `bg-destructive/10` |

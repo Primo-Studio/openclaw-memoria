@@ -32,14 +32,14 @@ memoria stop && memoria start              # le daemon pointe sur packages/*/dis
 - Règle anti « mort silencieuse » : aucun catch muet ; tout chemin actif a un test qui le prouve.
   ~106 bugs legacy documentés dans `port-map.json` — ne pas les réintroduire.
 - Règle de session : **test rouge avant correctif**, puis vert ; on regarde l'écran (UI) avant de dire « fait ».
-- Auteur git = **Hello-Primo**. `.claude/`, `dist/`, `*.tsbuildinfo` gitignorés.
+- Auteur git = **Hello-Azur**. `.claude/`, `dist/`, `*.tsbuildinfo` gitignorés.
 - ⚠️ `npm test` sous un `HOME` temporaire fait échouer 2 fichiers (`core/test/secrets.test.ts` a besoin
   du Trousseau de la session ouverte, `daemon/test/lock-race.test.ts` est sensible à la charge) : ce
   n'est pas une régression.
 
 ---
 
-# ⛳ DÉCISIONS QUI N'APPARTIENNENT QU'À NÉTO
+# ⛳ DÉCISIONS QUI N'APPARTIENNENT QU'À RÉMI
 
 Rien de tout cela n'est du travail technique en attente : ce sont des choix. Tant qu'ils ne sont pas
 tranchés, les tâches qui en dépendent sont bloquées, et personne d'autre ne peut décider à sa place.
@@ -52,7 +52,7 @@ tranchés, les tâches qui en dépendent sont bloquées, et personne d'autre ne 
 | D4 | **Renommer le dépôt** `openclaw-memoria` → `memoria` | La cohérence du nom public | Le produit n'est plus un plugin OpenClaw. Attention : le nom du dépôt est écrit en dur dans `install-memoria.sh` et dans toutes les docs ; GitHub redirige, mais il faudra repasser dessus. |
 | D5 | **Adaptateur PUSH pour Claude Code** (hooks) : on le fait ou on assume le pull ? | Que la mémoire serve vraiment au quotidien | C'est **le manque qui pèse le plus sur la valeur ressentie**. Aujourd'hui Claude Code et Codex sont en *pull* pur : l'agent doit décider d'appeler `memoria_recall`. Résultat rapporté : ~12 recalls depuis juin pour 11 000+ souvenirs stockés. Les hooks existent déjà… mais **uniquement pour OpenClaw** (`packages/core/src/agents/register.ts:219-268`). |
 | D6 | **Ré-extraction payante** (~0,30 $) pour nettoyer les corrélations | Un graphe moins bruité | ⚠️ **Ne pas dire oui tout de suite** : l'outil n'existe pas (aucune commande ni route de ré-extraction, grep vide) et, tant que `reinforceCooccurrence` tourne sans condition, une ré-extraction ajouterait de bonnes relations **par-dessus** le bruit sans le retirer. Il faut d'abord décider du sort des arêtes `related_to` existantes. Voir T13. |
-| D7 | **Confirmer les décisions produit du 27/08** (implémentées, réversibles) | Rien — elles tournent déjà | Les agents **écrivent** dans le scope partagé `user` par défaut ; OpenClaw reste en **lecture seule** sur `user` (bot de canal exposé à des tiers) ; « Revue d'abord » et « Pause » s'appliquent aussi aux faits déclarés ; un fait déclaré n'est dédoublonné qu'en exact. Si Néto ne confirme pas : revenir à `can_write=false` par défaut (`grantDefaultUserWrite` + `pairAssistant`, `memoria.ts`). |
+| D7 | **Confirmer les décisions produit du 27/08** (implémentées, réversibles) | Rien : elles tournent déjà | Les agents **écrivent** dans le scope partagé `user` par défaut ; OpenClaw reste en **lecture seule** sur `user` (bot de canal exposé à des tiers) ; « Revue d'abord » et « Pause » s'appliquent aussi aux faits déclarés ; un fait déclaré n'est dédoublonné qu'en exact. Si Rémi ne confirme pas : revenir à `can_write=false` par défaut (`grantDefaultUserWrite` + `pairAssistant`, `memoria.ts`). |
 
 ---
 
@@ -64,7 +64,7 @@ tranchés, les tâches qui en dépendent sont bloquées, et personne d'autre ne 
 strictement rien d'unique, c'est un **fast-forward pur, sans rien à perdre**. Le README de `main`
 décrit l'ancien plugin OpenClaw v3.22.3 (« 21 memory layers ») et `main` n'a même pas `docs/v3/`.
 
-**Pourquoi ça compte** : quiconque ouvre la page du dépôt (un ami, un collègue, Néto sur une autre
+**Pourquoi ça compte** : quiconque ouvre la page du dépôt (un ami, un collègue, Rémi sur une autre
 machine) lit la description d'un produit qui n'existe plus ; un `git clone` sans `--branch memoria-v1`
 récupère du code de mars qui ne compile pas. Le script d'installation s'en sort (il force la branche,
 `install-memoria.sh:19`), mais toute lecture humaine du dépôt est trompeuse.
@@ -81,9 +81,9 @@ revenir en arrière si une mise à jour casse quelque chose — `memoria update`
 de la branche. **Dépend de D1.** **Effort** : S.
 
 ### T3. `Memoria.app` n'est pas notarisée
-Voir **D3**. Signée Developer ID (4QB44XVHNL), hardened runtime, mais aucun ticket. Aucune config de
+Voir **D3**. Signée Developer ID (<TEAM_ID>), hardened runtime, mais aucun ticket. Aucune config de
 notarisation dans `tauri.conf.json`, aucune variable `APPLE_ID`/`APPLE_PASSWORD`/`APPLE_TEAM_ID`,
-aucun job en CI. **Effort** : M (process Igara déjà connu).
+aucun job en CI. **Effort** : M (process Ostara déjà connu).
 
 ### T4. Publication npm impossible en l'état
 Voir **D2**. 4 paquets prêts (`files:[dist]` + `publishConfig.access=public` déjà posés, web reste
@@ -133,12 +133,12 @@ Please commit your changes or stash them before you merge. Aborting
 aujourd'hui que « npm introuvable » et « git introuvable »), ajouter un cas
 `would be overwritten by merge` / `Please commit your changes` → texte français actionnable
 (« Ce dossier contient des modifications locales (fichiers : …). Memoria ne les écrase pas. Tape
-`cd ~/openclaw-memoria && git stash` puis relance la mise à jour — ou demande à Néto. »), plus un cas
+`cd ~/openclaw-memoria && git stash` puis relance la mise à jour, ou demande à Rémi. »), plus un cas
 « Not possible to fast-forward » (branche divergente). Faire remonter la liste des fichiers en cause
 pour que l'UI l'affiche proprement. **Effort** : S.
 
 ### T7. Mise à jour à distance : rien n'existe
-**C'est la moitié de la demande de Néto, et elle n'a aucune réponse produit aujourd'hui.**
+**C'est la moitié de la demande de Rémi, et elle n'a aucune réponse produit aujourd'hui.**
 
 **Vérifié** : le serveur d'admin écoute en dur sur la boucle locale
 (`server.listen(opts.port ?? 0, '127.0.0.1', …)`, `packages/daemon/src/server.ts:1246`) avec en plus
@@ -319,7 +319,7 @@ porte `allowConversationAccess: true`, `allowPromptInjection: true`. Mais **aucu
 tourne** (`ps aux | grep -i openclaw` → rien) ; aucun service launchd OpenClaw dans
 `~/Library/LaunchAgents` (seuls les deux plists Memoria y sont).
 
-La branche OpenClaw/Koda du réseau d'agents est donc morte depuis 4 jours : rien n'est capturé côté
+La branche OpenClaw/Merlin du réseau d'agents est donc morte depuis 4 jours : rien n'est capturé côté
 WhatsApp/Telegram, la décision produit du 27/08 (OpenClaw en lecture seule sur `user`) n'est plus
 exercée par personne, et le code de l'adaptateur n'est plus testé en conditions réelles.
 **Effort** : S.
@@ -369,13 +369,13 @@ partout. **Effort** : S.
       La ligne fait ~200 caractères et commence par un chemin absolu : impossible à retaper.
       (`packages/cli/src/commands/pair.ts`)
 - [ ] Plist d'auto-import portable : `scripts/fr.primo-studio.memoria.autoimport.plist` code en dur
-      `/Users/primostudio/openclaw-memoria/…` et `auto-import.sh:16-17` code en dur
-      `/Users/primostudio/.nvm/versions/node/v22.22.2/bin/node`. **Sur toute autre machine, l'import
+      `~/openclaw-memoria/…` et `auto-import.sh:16-17` code en dur
+      `~/.nvm/versions/node/v22.22.2/bin/node`. **Sur toute autre machine, l'import
       automatique ne tourne jamais, en silence.** Et aucune commande `memoria autoimport` n'existe
       (grep vide) → la générer depuis la CLI avec `$HOME` et le node courant.
 - [ ] Service launchd et chemin Node en dur : `daemonProgramArguments()`
       (`packages/daemon/src/client.ts:201`) inscrit `process.execPath`, soit
-      `/Users/primostudio/.nvm/versions/node/v22.22.2/bin/node` (vérifié par `ps` sur le service
+      `~/.nvm/versions/node/v22.22.2/bin/node` (vérifié par `ps` sur le service
       réel). Six versions de Node cohabitent sous nvm sur ce Mac : le jour où celle-là est supprimée,
       le service ne démarre plus au login — et `memoria update` ne répare pas, puisque son
       redémarrage passe par ce même Node. → vérifier l'existence du chemin au démarrage et le
@@ -461,7 +461,7 @@ la machine d'un ami.
       (trace mesurée).
 - [ ] `daemon/test/sync-http.test.ts` fixe le port LAN **47733** au lieu du port 0.
 - [ ] `cli/test/auto-import.test.ts:136` ne vérifie que le **suffixe** du chemin du plist : il ne
-      verra donc jamais les chemins codés en dur `/Users/primostudio/…` (T18).
+      verra donc jamais les chemins codés en dur `~/…` (T18).
 - [ ] `daemon/test/killswitch-http.test.ts` vérifie le champ de réponse mais pas l'état en base.
 - [ ] `daemon/test/recall-dormant-guard.test.ts` passerait même si le correctif était absent.
 - [ ] `mcp/test/mcp.test.ts:445` lit des internes privés du SDK MCP (`_registeredTools`) : cassera à
@@ -489,7 +489,7 @@ ancien CSS de 1 406 lignes supprimé), il reste :
       Récurrences).
 - [ ] **Écran Organisations & projets** (créer une org cliente, un projet, des scopes) : n'existe pas
       alors que la logique core est prête. Sans lui, toute structuration multi-clients passe par la
-      CLI — ce que Néto ne fera pas.
+      CLI, ce que Rémi ne fera pas.
 
 ### T26. Textes personnels et français en dur dans l'interface livrée
 Le dépôt et l'app sont publics (Apache-2.0, README anglais).
@@ -647,7 +647,7 @@ synchro ne nettoient ni thèmes ni graphe ; `patterns.ts` ne filtre pas les fait
 réelle a 100 faits dont `superseded_by` pointe vers un id absent (antérieur). Sur les bases réelles,
 en rappel hybride, la plupart des voisins du graphe sont déjà trouvés par le sens ; les 0 à 4 qui
 restent par question passent sans seuil mais le seuil par défaut les écarte (score du lien divisé
-par deux) : à revoir avec le classement. Un agent dont la base parle peu d'un sujet (Koda) reçoit
+par deux) : à revoir avec le classement. Un agent dont la base parle peu d'un sujet (Merlin) reçoit
 surtout des faits partagés : ses propres faits sont moins bien notés, ce n'est pas le budget.
 
 **Demande du 08/11** : l'information doit arriver à l'agent structurée (sens, temps, confiance, liens entre
@@ -757,7 +757,7 @@ Lu dans la configuration, sans essai réel :
 
 **Effort** : S pour l'essai, M pour l'import claude.ai.
 
-## ⛔ Hors périmètre (Néto, 24/08 ; amendé le 08/11)
+## ⛔ Hors périmètre (Rémi, 24/08 ; amendé le 08/11)
 ~~Carte 3D UMAP~~ (levée le 08/11 par le propriétaire du produit → **T28**, à faire après le chantier
 daemon), continuous-learning OpenClaw (`llm_output`), **et toute nouvelle feature avant la
 distribution** (T28 est l'exception décidée le 08/11).
@@ -769,7 +769,7 @@ en 5 langues **refondus sur shadcn/ui**, 12 outils MCP, 27 commandes CLI, adapta
 synchro hub-and-spoke incréments 1-5, Personnes, install 1 commande, `memoria update`, onboarding
 moteur, détection/connexion/import d'agents, consommation par modèle + journal cloud, launchd d'abord,
 icône M, app signée, import auto launchd, `fact_cognition`, index vectoriel (dims, modèle).
-Import des mémoires : Koda (3 515 faits + graphe), transcripts Claude Code/Codex (1 523 fichiers le
+Import des mémoires : Merlin (3 515 faits + graphe), transcripts Claude Code/Codex (1 523 fichiers le
 27/08), quarantaine triée le 24/08 (re-remplie depuis, cf. T14).
 
 ## Pièges connus

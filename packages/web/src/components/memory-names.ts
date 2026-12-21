@@ -70,7 +70,7 @@ export function useDirectory(t: Translate): Directory {
 
   const build = useCallback(async () => {
     const [agents, scopes] = await Promise.all([getAgents(), getScopes()])
-    // assistant_id → nom affiché (« Claude Code », « Koda »).
+    // assistant_id → nom affiché (« Claude Code », « Merlin »).
     const names = new Map(scopes.assistants.map(a => [a.id, a.display_name]))
     // instance.id → nom, avec repli sur le type d'agent quand l'assistant a disparu.
     const byInstance = new Map<string, string>()

@@ -3,7 +3,7 @@
 > ⚠️ **Snapshot du 24/08.** État courant mesuré : `STATUS.md` ; dernière session : `JOURNAL-2026-08-27.md`.
 > Les encarts « 27/08 » ci-dessous datent ce qui a bougé depuis.
 
-> **Demande de Néto** : analyser ce que Memoria fait et ce qui manque pour qu'elle soit
+> **Demande de Rémi** : analyser ce que Memoria fait et ce qui manque pour qu'elle soit
 > **déjà très bien fonctionnelle**, AVANT de se lancer sur de nouvelles features.
 > Conclusion en une phrase : **le code est mûr (~90 % du plan, 682 tests verts au 04/08) ;
 > ce qui manque n'est PAS des features, c'est le « dernier kilomètre » — faire tourner
@@ -25,8 +25,8 @@ Mémoire long terme partagée pour agents IA (Claude Code, Codex, OpenClaw), loc
 > déjà rattacher un **identifiant Telegram/WhatsApp à une personne**. C'est exactement le socle visé.
 
 ## B. État réel aujourd'hui (mesuré sur ce poste)
-> **Machine = MacBook Pro « MacBook-Pro-de-Primo.local », 192.168.1.23.** Ce n'est NI la Machine A
-> (Mac Studio (poste A), `.98`, dev dans `~/Documents/dev-a/`) NI la Machine B (iMac, `~/Documents/
+> **Machine = MacBook Pro « poste-principal.local ».** Ce n'est NI la Machine A
+> (Mac Studio (poste A), dev dans `~/Documents/dev-a/`) NI la Machine B (iMac, `~/Documents/
 > dev-b/`) de la passation : **c'est un 3ᵉ poste**, sans copie dev — seulement le runtime
 > `~/openclaw-memoria`. (Rappel règle projet : toujours nommer la machine quand on rapporte une mesure.)
 > Ce doc est écrit dans la **copie runtime** — à reporter dans la copie dev le cas échéant.
@@ -56,8 +56,8 @@ Mémoire long terme partagée pour agents IA (Claude Code, Codex, OpenClaw), loc
   enfin). (Le port a changé 52999→59062 ; MCP/adaptateur le redécouvrent via `daemon.json`.)
 - 📊 **Mémoire réelle en base (mesurée)** : **5787 faits**, 7 bases, 6 instances. Détail dormants
   (quarantaine à trier) : **Codex 1245 + Claude Code 1021 = 2266 dormants** (identique à août → rien
-  n'a été trié depuis) ; **Koda (openclaw) 3515 actifs** (déjà adoptés). 3 bases vides. NB : ces
-  instances ont `machine_id = MacBook-Pro-de-Primo.local` → **c'est ce poste qui héberge la mémoire
+  n'a été trié depuis) ; **Merlin (openclaw) 3515 actifs** (déjà adoptés). 3 bases vides. NB : ces
+  instances ont `machine_id = poste-principal.local` → **c'est ce poste qui héberge la mémoire
   principale**, pas seulement un client.
 
 ## C. Ce qui manque pour être « très bien fonctionnelle » (= consolidation, PAS features)
@@ -86,15 +86,15 @@ Règle : **le code de sortie de launchctl/npm ne prouve rien** — vérifier l'�
 
 ### P1 — Activer la mémoire déjà capturée (elle est là mais dormante)
 - **Trier la quarantaine** : **2266 faits dormants confirmés live aujourd'hui** (Claude Code 1021 +
-  Codex 1245 ; rien trié depuis août). Décision Néto : « Tout approuver » par agent (rapide, un peu de
+  Codex 1245 ; rien trié depuis août). Décision Rémi : « Tout approuver » par agent (rapide, un peu de
   bruit mais ranké) vs tri sélectif.
   > ✅ Fait le 24/08 (23 lots → 0 dormant, `JOURNAL-CONSOLIDATION` §3). ⚠️ **27/08 : l'auto-import launchd (toutes les 6 h)
   > re-remplit la Revue à chaque passage** (1 523 fichiers le 27/08 → des milliers de dormants) → tri récurrent à prévoir :
   > bouton « Tout approuver » par agent et compteur `review_pending` dans `/stats` (TODO).
-- **Partager les faits sur Néto** : écran Partage → `suggestIdentityFacts` (≈50 candidats/agent) →
+- **Partager les faits sur Rémi** : écran Partage → `suggestIdentityFacts` (≈50 candidats/agent) →
   cocher → `shareFacts` vers `user`. Sans ça, chaque agent re-découvre les mêmes préférences.
   > ✅ 24/08 : 10 faits semés dans `user`. Depuis le 27/08, les agents (sauf bots OpenClaw) **écrivent aussi directement**
-  > dans `user` via `memoria_store_fact scope:'user'` (décision à confirmer par Néto, `TODO.md`).
+  > dans `user` via `memoria_store_fact scope:'user'` (décision à confirmer par Rémi, `TODO.md`).
 
 ### P2 — Enlever les pièges structurels (temps perdu récurrent)
 - **Deux copies du dépôt par machine** (dev `~/Documents/…` vs runtime `~/openclaw-memoria`) :
@@ -110,7 +110,7 @@ Règle : **le code de sortie de launchctl/npm ne prouve rien** — vérifier l'�
 ### P2 — Distribution (condition pour installer ailleurs, ex. chez l'ami)
 - **Publier npm** (`@primo-studio/memoria`) : tant que non publié, tout passe par des chemins locaux
   `node ~/openclaw-memoria/...` → install fragile et non distribuable à un tiers.
-- **Signer/notariser `Memoria.app`** (process Igara) + Node embarqué → app installable proprement.
+- **Signer/notariser `Memoria.app`** (process Ostara) + Node embarqué → app installable proprement.
   > 27/08 : **signée** Developer ID (`tauri.conf.json` `signingIdentity`), installée dans `/Applications` — reste la **notarisation**.
 
 ### P3 — Finitions du plan initial encore ⚪ (petits blocs, pas des features neuves)

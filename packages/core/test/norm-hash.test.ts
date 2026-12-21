@@ -40,9 +40,9 @@ describe('facts.norm_hash', () => {
   })
 
   it('un fait supersédé n’est pas un doublon', () => {
-    const fact = store.insertFact({ fact: 'Le taux horaire est de 94 euros.', scope_id: SCOPE })
+    const fact = store.insertFact({ fact: 'Le taux horaire est de 70 euros.', scope_id: SCOPE })
     store.db.prepare('UPDATE facts SET superseded = 1 WHERE id = ?').run(fact.id)
-    expect(findDuplicate(store, SCOPE, 'Le taux horaire est de 94 euros.', { nearDup: false })).toBeNull()
+    expect(findDuplicate(store, SCOPE, 'Le taux horaire est de 70 euros.', { nearDup: false })).toBeNull()
   })
 
   it('ligne SANS hash (écrite par un autre chemin) : toujours trouvée, puis complétée', () => {

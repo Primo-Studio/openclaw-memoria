@@ -87,7 +87,7 @@ describe('storeFact & recall', () => {
 
   it('le recall incrémente recall_count (compteurs vivants, pas morts)', async () => {
     const a = m.pairAssistant({ type: 'claude-code' })
-    const fact = m.storeFact({ instance: a.assistant_instance_id, content: 'Néto préfère le café sans sucre' })
+    const fact = m.storeFact({ instance: a.assistant_instance_id, content: 'Rémi préfère le café sans sucre' })
     m.recall({ instance: a.assistant_instance_id, query: 'café sucre' })
     const store = m['openContent'](m.paths.assistantDb(a.assistant_instance_id))
     // Écrits après la réponse, au tour suivant de la boucle d'événements.
@@ -116,8 +116,8 @@ describe('storeFact & recall', () => {
 describe('storeFact — hygiène (audit 27/08)', () => {
   it('deux storeFact quasi identiques → une seule ligne, le second renvoie l’existant', () => {
     const a = m.pairAssistant({ type: 'claude-code' })
-    const first = m.storeFact({ instance: a.assistant_instance_id, content: 'Néto préfère les réponses courtes', category: 'Preference' })
-    const second = m.storeFact({ instance: a.assistant_instance_id, content: 'Néto préfère les réponses courtes.', category: 'preference' })
+    const first = m.storeFact({ instance: a.assistant_instance_id, content: 'Rémi préfère les réponses courtes', category: 'Preference' })
+    const second = m.storeFact({ instance: a.assistant_instance_id, content: 'Rémi préfère les réponses courtes.', category: 'preference' })
     expect(second.id).toBe(first.id)
     const store = m['openContent'](m.paths.assistantDb(a.assistant_instance_id))
     expect(store.countFacts()).toBe(1)
@@ -132,7 +132,7 @@ describe('storeFact — hygiène (audit 27/08)', () => {
     // ≥ 13 tokens, tout changement d'UN mot (date, montant, négation) était perdu.
     const a = m.pairAssistant({ type: 'claude-code' })
     const inst = a.assistant_instance_id
-    const base = 'La plénière annuelle du GIREM est fixée au 4 novembre 2026 à Cayenne avec option vidéo pour Hélène Rey'
+    const base = 'La plénière annuelle du CIDOR est fixée au 4 novembre 2026 à Rennes avec option vidéo pour Hélène Vidal'
     const first = m.storeFact({ instance: inst, content: base })
     const date = m.storeFact({ instance: inst, content: base.replace('4 novembre', '5 novembre') })
     const negation = m.storeFact({ instance: inst, content: base.replace('avec option', 'sans option') })
@@ -166,7 +166,7 @@ describe('storeFact — hygiène (audit 27/08)', () => {
     const inst = a.assistant_instance_id
     const store = m['openContent'](m.paths.assistantDb(inst))
     const scope = m.registry.getScopeByName(`private:${inst}`)!
-    const base = 'Néto préfère les messages courts avec le détail dans un fichier du dépôt pour chaque projet'
+    const base = 'Rémi préfère les messages courts avec le détail dans un fichier du dépôt pour chaque projet'
     const dormant = store.insertFact({ fact: base, scope_id: scope.id, lifecycle_state: 'dormant' })
     // Redite quasi identique (un token de plus) : near-dup → l'existant, PAS activé
     // (une capture ne valide pas une revue en attente : seul l'humain ou une
@@ -187,8 +187,8 @@ describe('storeFact — hygiène (audit 27/08)', () => {
     const a = m.pairAssistant({ type: 'claude-code' })
     const store = m['openContent'](m.paths.assistantDb(a.assistant_instance_id))
     const scope = m.registry.getScopeByName(`private:${a.assistant_instance_id}`)!
-    const dormant = store.insertFact({ fact: 'Néto travaille sur Memoria', scope_id: scope.id, lifecycle_state: 'dormant' })
-    const declared = m.storeFact({ instance: a.assistant_instance_id, content: 'Néto travaille sur Memoria.' })
+    const dormant = store.insertFact({ fact: 'Rémi travaille sur Memoria', scope_id: scope.id, lifecycle_state: 'dormant' })
+    const declared = m.storeFact({ instance: a.assistant_instance_id, content: 'Rémi travaille sur Memoria.' })
     expect(declared.id).toBe(dormant.id)
     expect(store.countFacts()).toBe(1)
     expect(m.recall({ instance: a.assistant_instance_id, query: 'Memoria travaille' }).items).toHaveLength(1)
@@ -291,7 +291,7 @@ describe('forget par requête', () => {
     const inst = a.assistant_instance_id
     const stripe = m.storeFact({ instance: inst, content: 'La clé API Stripe de test a expiré en mars' })
     const bureau = m.storeFact({ instance: inst, content: 'La clé du bureau est chez Claire' })
-    const courtes = m.storeFact({ instance: inst, content: 'Néto préfère les réponses courtes' })
+    const courtes = m.storeFact({ instance: inst, content: 'Rémi préfère les réponses courtes' })
     const store = m['openContent'](m.paths.assistantDb(inst))
 
     // sans confirm_bulk : refus (la CLI l'exigeait déjà, pas le moteur)

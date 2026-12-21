@@ -5,7 +5,7 @@
  * POURQUOI résoudre « Système » côté JS plutôt qu'avec `prefers-color-scheme`
  * en CSS : les jetons (styles/tokens.css) et la variante `dark:` de Tailwind
  * sont pilotés par cet attribut ; avoir DEUX mécanismes (media query + attribut)
- * donnait des écrans mi-clairs mi-sombres (capture Néto 27/08). Ici, une
+ * donnait des écrans mi-clairs mi-sombres (capture du propriétaire, 27/08). Ici, une
  * préférence (`system` | `light` | `dark`) est lue, résolue avec matchMedia,
  * écrite sur <html>, et le mode système suit les changements de l'OS.
  *

@@ -27,7 +27,7 @@
       },
       "defaultAgent": {
         "type": "string",
-        "default": "koda"
+        "default": "merlin"
       },
       "contextWindow": {
         "type": "number",

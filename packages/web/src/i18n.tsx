@@ -30,8 +30,8 @@ const CATALOGS: Record<Lang, Messages> = { fr, en, es, pt, de }
 const STORAGE_KEY = 'memoria.lang'
 
 /**
- * Locale BCP 47 par langue, pour Intl (dates, nombres). Marchés cibles de
- * Primo (règle « 5 langues dès la V1 ») : es-MX et pt-BR, pas es-ES/pt-PT.
+ * Locale BCP 47 par langue, pour Intl (dates, nombres). Marchés cibles du
+ * projet (règle « 5 langues dès la V1 ») : es-MX et pt-BR, pas es-ES/pt-PT.
  * Avant, tout était figé sur 'fr-FR' : un utilisateur anglais voyait des
  * dates JJ/MM et des « 1 234 » à espace fine.
  */

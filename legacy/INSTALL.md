@@ -68,7 +68,7 @@ npm install
       "autoCapture": true,
       "recallLimit": 12,
       "captureMaxFacts": 8,
-      "defaultAgent": "koda",
+      "defaultAgent": "merlin",
       "contextWindow": 200000,
       "syncMd": true,
       "llm": {

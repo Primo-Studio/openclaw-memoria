@@ -80,7 +80,7 @@ describe('codes OTP / 2FA', () => {
     const samples = [
       'le code postal est 75011',
       'code erreur 50032 au déploiement',
-      'code NAF 6201Z pour Primo',
+      'code NAF 6201Z pour Azur',
       'on passe au code de la route demain',
     ]
     for (const s of samples) {

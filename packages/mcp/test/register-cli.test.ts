@@ -53,11 +53,11 @@ function spyCli(opts: { present?: boolean; failOn?: (bin: string, args: string[]
 describe('registerOpenClaw — CLI injectée, jamais le vrai binaire', () => {
   it('enregistre le serveur MCP via « openclaw mcp set memoria <json> » + installe les hooks', () => {
     const cli = spyCli()
-    const r = registerOpenClaw('koda-1', { ...cli, token: 'tok', openclawDir: oc, srcDir: src })
+    const r = registerOpenClaw('merlin-1', { ...cli, token: 'tok', openclawDir: oc, srcDir: src })
 
     expect(cli.hasCli).toHaveBeenCalledWith('openclaw')
     expect(cli.calls).toEqual([
-      { bin: 'openclaw', args: ['mcp', 'set', 'memoria', JSON.stringify(serveInvocation('koda-1'))] },
+      { bin: 'openclaw', args: ['mcp', 'set', 'memoria', JSON.stringify(serveInvocation('merlin-1'))] },
     ])
     expect(r.registered).toBe(true)
     expect(r.detail).toMatch(/enregistré dans OpenClaw/)
@@ -67,7 +67,7 @@ describe('registerOpenClaw — CLI injectée, jamais le vrai binaire', () => {
 
   it('CLI absente → aucune exécution, instruction manuelle dans detail, hooks quand même installés', () => {
     const cli = spyCli({ present: false })
-    const r = registerOpenClaw('koda-1', { ...cli, token: 'tok', openclawDir: oc, srcDir: src })
+    const r = registerOpenClaw('merlin-1', { ...cli, token: 'tok', openclawDir: oc, srcDir: src })
     expect(cli.exec).not.toHaveBeenCalled()
     expect(r.detail).toMatch(/CLI openclaw absente — MCP manuel : openclaw mcp set memoria/)
     expect(r.registered).toBe(true) // les hooks (le vrai cœur) suffisent
@@ -77,7 +77,7 @@ describe('registerOpenClaw — CLI injectée, jamais le vrai binaire', () => {
     // Avant, `registered: mcpOk || hooks.ok` pouvait masquer un échec CLI ; ici
     // rien ne réussit et le résultat doit le dire, jamais de mort silencieuse.
     const cli = spyCli({ failOn: (_bin, args) => args[1] === 'set' })
-    const r = registerOpenClaw('koda-1', { ...cli, openclawDir: oc, srcDir: src })
+    const r = registerOpenClaw('merlin-1', { ...cli, openclawDir: oc, srcDir: src })
     expect(r.registered).toBe(false)
     expect(r.detail).toMatch(/openclaw mcp set échoué \(exit 1/)
     expect(r.detail).toMatch(/hooks non installés : pas de token/)

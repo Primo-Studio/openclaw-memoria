@@ -79,7 +79,7 @@ describe('installOpenClawHooks — plugins.allow', () => {
 describe('installOpenClawHooks — reste de la config', () => {
   it('pose allowConversationAccess sans écraser le voisinage', () => {
     writeConfig({
-      channels: { telegram: { enabled: true, name: 'Primo Posts' } },
+      channels: { telegram: { enabled: true, name: 'Azur Posts' } },
       plugins: { entries: { 'memory-core': {} } },
     })
     install()
@@ -88,7 +88,7 @@ describe('installOpenClawHooks — reste de la config', () => {
     expect(e.enabled).toBe(true)
     expect(e.hooks['allowConversationAccess']).toBe(true)
     // Le reste de la config est intact.
-    expect((cfg as never as { channels: { telegram: { name: string } } }).channels.telegram.name).toBe('Primo Posts')
+    expect((cfg as never as { channels: { telegram: { name: string } } }).channels.telegram.name).toBe('Azur Posts')
   })
 
   it('sans token : refus explicite, aucune écriture', () => {

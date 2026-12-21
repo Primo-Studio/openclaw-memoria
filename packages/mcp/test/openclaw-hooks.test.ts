@@ -32,7 +32,7 @@ describe('installOpenClawHooks', () => {
   })
 
   it('pose allowConversationAccess=true + lie le plugin + écrit la config', () => {
-    const r = installOpenClawHooks({ instanceId: 'koda-1', token: 'tok-abc', storageRoot: '/data/memo', openclawDir: oc, srcDir: src })
+    const r = installOpenClawHooks({ instanceId: 'merlin-1', token: 'tok-abc', storageRoot: '/data/memo', openclawDir: oc, srcDir: src })
     expect(r.ok).toBe(true)
 
     // plugin lié dans extensions/memoria
@@ -48,7 +48,7 @@ describe('installOpenClawHooks', () => {
     expect(cfg.plugins.entries.memoria.enabled).toBe(true)
     expect(cfg.plugins.entries.memoria.hooks.allowConversationAccess).toBe(true) // ← LE point critique
     expect(cfg.plugins.entries.memoria.hooks.allowPromptInjection).toBe(true)
-    expect(cfg.plugins.entries.memoria.config).toMatchObject({ token: 'tok-abc', instance: 'koda-1', storageRoot: '/data/memo' })
+    expect(cfg.plugins.entries.memoria.config).toMatchObject({ token: 'tok-abc', instance: 'merlin-1', storageRoot: '/data/memo' })
   })
 
   it('préserve le reste de la config existante (merge, pas écrasement)', () => {

@@ -9,16 +9,16 @@
 | **1 — Fondation** | core compile+tourne, migration sans perte, daemon singleton, contrat core testé | ✅ |
 | **2 — Sécurité & WAL** | crash/restart 0 perte, WAL borné, secret jamais retourné en clair | ✅ |
 | **3 — MCP + UI** | connecter un agent, capturer, retrouver, 2ᵉ agent isolé, pause, **benchmark anti-fuite = 0** | ✅ |
-| **4 — Import + vectoriel** | import réel sans doublon, recall hybride > FTS, garde de dimension | ✅ (Koda + transcripts, sqlite-vec) |
+| **4 : Import + vectoriel** | import réel sans doublon, recall hybride > FTS, garde de dimension | ✅ (Merlin + transcripts, sqlite-vec) |
 | **5 — Partage gouverné** | user partagé visible 2 agents, client A invisible en client B, forget partout, audit neutre | ✅ — sauf **backup/restore** ⚪ |
-| **6 — Couches avancées** | couches B/C/D **activables**, coût LLM sous budget, **carte 3D**, benchmark complet | ✅ couches, ✅ activation des options (écrans Système/Récurrences/Procédures), ✅ **adaptateur OpenClaw** (11/06, `packages/adapter-openclaw`), **3D** ⚪ (⛔ hors périmètre, Néto 24/08) |
+| **6 : Couches avancées** | couches B/C/D **activables**, coût LLM sous budget, **carte 3D**, benchmark complet | ✅ couches, ✅ activation des options (écrans Système/Récurrences/Procédures), ✅ **adaptateur OpenClaw** (11/06, `packages/adapter-openclaw`), **3D** ⚪ (⛔ hors périmètre, Rémi 24/08) |
 
 ## Ce qui reste vraiment du plan initial
 
 > Re-daté le 2026-08-27 : seuls 2, 4 et 6 restent ouverts.
 
 1. **Activation des options** (Phase 6 DoD « couches B/C/D activables ») — ✅ (juin, `COUCHES-ETAT.md`).
-2. **Carte 3D** (visualisation UMAP du graphe, §10/§13) — ⚪ (⛔ hors périmètre, décision Néto 24/08 ; aucun `umap` dans le code).
+2. **Carte 3D** (visualisation UMAP du graphe, §10/§13) : ⚪ (⛔ hors périmètre, décision Rémi 24/08 ; aucun `umap` dans le code).
 3. **Adaptateur OpenClaw** (Phase 6) — ✅ 11/06 (`packages/adapter-openclaw`, `memoria-plugin` 4.0.0, symlink `~/.openclaw/extensions/memoria`, 12 commits lane mcp le 27/08).
 4. **Backup / restore** (Phase 5, §11) — ⚪ (le backup de migration existe, aucune commande `backup`).
 5. **Wizard de téléchargement des modèles** (Ollama, §14 install) avec barres de progression — ✅ 11/06 + 24/08 (`ollama_pull` / `ollama_pull_status`, bouton « Installer le modèle local (1 clic) » dans `EmbeddingsChooser`).

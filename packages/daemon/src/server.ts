@@ -19,6 +19,8 @@ import { fileURLToPath } from 'node:url'
 import {
   AUTOSTART_LABEL,
   Memoria,
+  OWNER_CONTEXT_MAX,
+  OWNER_NAME_MAX,
   OPENCLAW_RECALL_DEFAULTS,
   clampRecallQuery,
   compactRecall,
@@ -488,7 +490,28 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<RunningDaem
       case 'GET /v1/admin/identity_candidates': {
         const instance = url.searchParams.get('instance')
         if (!instance) throw new HttpError(400, 'instance requise')
-        sendJson(res, 200, { candidates: memoria.suggestIdentityFacts(instance) })
+        // owner_declared : sans nom déclaré, seuls les mots génériques comptent ;
+        // l'écran Partage le dit au lieu de proposer moins sans explication.
+        sendJson(res, 200, { candidates: memoria.suggestIdentityFacts(instance), owner_declared: memoria.ownerProfile().declared })
+        return
+      }
+      case 'GET /v1/admin/owner': {
+        sendJson(res, 200, memoria.ownerProfile())
+        return
+      }
+      case 'POST /v1/admin/owner': {
+        // Un champ absent (ou null) n'est pas touché ; une chaîne vide l'efface.
+        // Bornes vérifiées ICI pour répondre 400 avec le champ en cause, pas 500.
+        const body = await readJson(req)
+        const patch: { display_name?: string; context?: string } = {}
+        for (const [field, max] of [['display_name', OWNER_NAME_MAX], ['context', OWNER_CONTEXT_MAX]] as const) {
+          const value = optionalString(body, field)
+          if (value === undefined) continue
+          if (value.trim().length > max) throw new HttpError(400, `${field} : ${max} caractères au plus`)
+          patch[field] = value
+        }
+        if (Object.keys(patch).length === 0) throw new HttpError(400, 'display_name ou context requis')
+        sendJson(res, 200, memoria.setOwnerProfile(patch))
         return
       }
       case 'GET /v1/admin/topics': {
@@ -1445,7 +1468,7 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<RunningDaem
         const hub = String(body['hub'] ?? '').trim()
         const code = String(body['code'] ?? '').trim()
         if (!hub || !code) throw new HttpError(400, 'hub et code requis')
-        if (!isHostPort(hub)) throw new HttpError(400, `hub invalide : « ${hub} » (hôte:port attendu, ex. 192.168.1.20:47600)`)
+        if (!isHostPort(hub)) throw new HttpError(400, `hub invalide : « ${hub} » (hôte:port attendu, ex. 192.168.0.10:47600)`)
         // Le cas le plus courant (mauvaise IP/port, hub pas démarré, pare-feu)
         // remontait « fetch failed » en 500 avec une stack : ici 502 avec
         // l'adresse essayée et la piste ; code refusé → 400 (pas une panne).

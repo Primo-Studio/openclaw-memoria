@@ -69,7 +69,7 @@ describe('daemon', () => {
     const done = await new DaemonClient(daemon.state).completePairing(paired.pairing_code)
     const agent = new DaemonClient(daemon.state, done.instance_token)
 
-    await agent.storeFact({ content: 'Néto préfère le local-first pour Primo', category: 'preference' })
+    await agent.storeFact({ content: 'Rémi préfère le local-first pour Azur', category: 'preference' })
     const recall = await agent.recall({ query: 'local-first' })
     const factId = recall.items[0]?.id
     expect(factId).toBeTruthy()
@@ -105,7 +105,7 @@ describe('daemon', () => {
     const agent = new DaemonClient(daemon.state, done.instance_token)
     const instance = paired.assistant_instance_id
 
-    await agent.storeFact({ content: 'Le déploiement du studio passe par Hello-Primo', category: 'process' })
+    await agent.storeFact({ content: 'Le déploiement du studio passe par Hello-Azur', category: 'process' })
     const recall = await agent.recall({ query: 'déploiement studio' })
     const factId = recall.items[0]!.id
 

@@ -79,14 +79,14 @@ describe('recallSemantic', () => {
     // Régression : le RRF pur classait par rang et enterrait les faits très
     // couvrants derrière des faits génériques fréquents. La couverture lexicale
     // ré-injectée dans hybrid.ts doit remonter le fait spécifique.
-    const generic = m.storeFact({ instance, content: 'Quand Neto demande une facture Indy, la télécharger depuis Indy', category: 'general', confidence: 0.7 })
-    const specific = m.storeFact({ instance, content: 'Sur Indy, fermer la modale pop-up promo avec la croix avant toute action', category: 'procedure', confidence: 0.9 })
+    const generic = m.storeFact({ instance, content: 'Quand Remi demande une facture Facturo, la télécharger depuis Facturo', category: 'general', confidence: 0.7 })
+    const specific = m.storeFact({ instance, content: 'Sur Facturo, fermer la modale pop-up promo avec la croix avant toute action', category: 'procedure', confidence: 0.9 })
     // Le générique est « chaud » et souvent rappelé (avantage d'ancienneté) :
     // malgré ça, le spécifique doit gagner sur la pertinence lexicale.
-    m.recall({ instance, query: 'facture Indy' }) // touchFacts → chauffe le générique
+    m.recall({ instance, query: 'facture Facturo' }) // touchFacts → chauffe le générique
     await m.indexEmbeddings(instance)
 
-    const r = await m.recallSemantic({ instance, query: 'modale pop-up Indy fermer croix' })
+    const r = await m.recallSemantic({ instance, query: 'modale pop-up Facturo fermer croix' })
     const ids = r.items.map(i => i.id)
     expect(ids).toContain(specific.id)
     expect(ids.indexOf(specific.id)).toBeLessThan(ids.indexOf(generic.id))
@@ -95,7 +95,7 @@ describe('recallSemantic', () => {
   it('requête impérative : une procédure prime sur un fait général équivalent', async () => {
     // Deux faits au TEXTE identique (même couverture, même vecteur) : seul le
     // type diffère. Sur une requête impérative, la procédure doit passer devant.
-    const text = 'Sur Indy, fermer la modale avant toute action'
+    const text = 'Sur Facturo, fermer la modale avant toute action'
     const general = m.storeFact({ instance, content: text, category: 'general', confidence: 0.8 })
     // Même texte inséré DIRECTEMENT (storeFact dédoublonne désormais par scope).
     const procedure = m['openContent'](m.paths.assistantDb(instance)).insertFact({
@@ -107,7 +107,7 @@ describe('recallSemantic', () => {
     })
     await m.indexEmbeddings(instance)
 
-    const r = await m.recallSemantic({ instance, query: 'comment fermer la modale sur Indy' })
+    const r = await m.recallSemantic({ instance, query: 'comment fermer la modale sur Facturo' })
     const ids = r.items.map(i => i.id)
     expect(ids).toContain(procedure.id)
     expect(ids.indexOf(procedure.id)).toBeLessThan(ids.indexOf(general.id))
@@ -151,7 +151,7 @@ describe('recallSemantic', () => {
  */
 describe('embeddings des scopes partagés', () => {
   it('indexEmbeddings(instance) couvre les DB partagées lisibles → le synonyme retrouve le fait `user`', async () => {
-    m.storeFact({ instance, scope: 'user', content: 'La voiture de Néto est garée au parking' })
+    m.storeFact({ instance, scope: 'user', content: 'La voiture de Rémi est garée au parking' })
     const r = await m.indexEmbeddings(instance)
     expect(r.indexed).toBe(1)
     const userDb = m['openContent'](m.paths.sharedDb('user'))
@@ -163,8 +163,8 @@ describe('embeddings des scopes partagés', () => {
   })
 
   it('storeFact planifie l’indexation sans attendre une capture ni un redémarrage', async () => {
-    m.storeFact({ instance, scope: 'user', content: 'La voiture de Néto est garée au parking' })
-    m.storeFact({ instance, content: 'Le vélo de Néto est dans le garage' })
+    m.storeFact({ instance, scope: 'user', content: 'La voiture de Rémi est garée au parking' })
+    m.storeFact({ instance, content: 'Le vélo de Rémi est dans le garage' })
     await new Promise(r => setTimeout(r, 600))
     expect(await m.embeddingsPending()).toBe(0)
   })

@@ -20,7 +20,7 @@ sur l'autre.** Les deux ont un dépôt, un daemon et une base, dans des états d
 | Dossier de dev | `~/Documents/dev-a/openclaw-memoria` | `~/Documents/dev-b/openclaw-memoria` |
 | Dépôt runtime | `~/openclaw-memoria` | `~/openclaw-memoria` |
 | Vecteurs en base | `text-embedding-3-small` · 1536d · 2424 | `nomic-embed-text` · 768d · 1256 |
-| `orgId` OpenClaw | **non configuré** | `7155dfef-88c4-4687-8307-58bceea0bd38` |
+| `orgId` OpenClaw | **non configuré** | `<uuid de l’organisation>` |
 
 Un brief rédigé depuis A a affirmé « la base ne contient qu'un modèle, aucune réindexation
 nécessaire » ; l'agent sur B a mesuré l'inverse et cru le brief faux. Les deux mesures étaient

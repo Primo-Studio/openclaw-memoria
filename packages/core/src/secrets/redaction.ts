@@ -49,12 +49,12 @@ const PATTERNS: ReadonlyArray<SecretPattern> = [
   { kind: 'google-oauth', regex: /\bya29\.[A-Za-z0-9_-]{20,}/gd },
   { kind: 'slack', regex: /\bxox[baprs]-[A-Za-z0-9-]{10,}(?![A-Za-z0-9-])/gd },
   { kind: 'slack-webhook', regex: /\bhttps:\/\/hooks\.slack\.com\/services\/[A-Za-z0-9/]{20,}/gd },
-  // Stripe (écosystème Primo) : clés secrètes/restreintes/webhook + sessions live.
+  // Stripe (paiement courant des apps) : clés secrètes/restreintes/webhook + sessions live.
   { kind: 'stripe', regex: /\b(?:sk|rk)_(?:live|test)_[A-Za-z0-9]{16,}/gd },
   { kind: 'stripe-webhook', regex: /\bwhsec_[A-Za-z0-9]{20,}/gd },
   { kind: 'stripe-session', regex: /\bcs_(?:live|test)_[A-Za-z0-9]{20,}/gd },
   // Canaux d'agent (Memoria identifie des interlocuteurs Telegram/WhatsApp) et
-  // services couramment câblés côté Primo : un token de bot donne le contrôle
+  // services couramment câblés aux agents : un token de bot donne le contrôle
   // total du canal, il ne doit jamais transiter vers l'extraction cloud.
   { kind: 'telegram-bot', regex: /\b\d{8,10}:[A-Za-z0-9_-]{35}(?![A-Za-z0-9_-])/gd },
   { kind: 'twilio', regex: /\b(?:AC|SK)[0-9a-f]{32}(?![0-9a-f])/gd },

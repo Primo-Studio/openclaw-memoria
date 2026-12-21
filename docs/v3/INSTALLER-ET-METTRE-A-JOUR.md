@@ -1,6 +1,6 @@
 # Installer Memoria sur une autre machine, et la mettre à jour
 
-> **Pour qui** : Néto, ou n'importe qui devant un Mac où Memoria n'est pas encore installé (le Mac
+> **Pour qui** : Rémi, ou n'importe qui devant un Mac où Memoria n'est pas encore installé (le Mac
 > Studio, l'iMac, le Mac d'un ami). Aucune connaissance de développement n'est nécessaire.
 >
 > **Ce document est un compte rendu de test, pas une brochure.** Chaque commande ci-dessous a été
@@ -58,7 +58,7 @@ n'en tire rien. Une installation « réussie » peut donc ne rien mémoriser pen
 
 Deux options, à préparer **avant** de s'asseoir devant la machine de l'ami :
 
-- **Clé API OpenAI** (recommandé) — à créer sur le compte OpenAI, coût réel mesuré chez Néto :
+- **Clé API OpenAI** (recommandé) : à créer sur le compte OpenAI, coût réel mesuré chez Rémi :
   environ **0,12 $ pour 24 h d'usage intensif** (590 appels, dont un import de 1 523 fichiers).
 - **Ollama** (100 % local et gratuit) — à installer sur la machine, mais il faut un Mac assez
   puissant ; l'écran d'accueil de Memoria le détecte et propose l'installation du modèle en un clic.
@@ -259,7 +259,7 @@ taper simplement `memoria`, l'adresse complète s'affiche.
 > 1. Après une **installation neuve**, `built_sha` vaut **`null`** : le marqueur de build n'est écrit
 >    que par `memoria update`, jamais par l'installation. Contournement : lancer `memoria update` une
 >    fois, même s'il n'y a rien de neuf — cela pose le marqueur.
-> 2. Sur la machine de Néto, le marqueur contient la révision **longue** (40 caractères) alors que le
+> 2. Sur la machine de Rémi, le marqueur contient la révision **longue** (40 caractères) alors que le
 >    code compare avec la révision **courte** (7 caractères) : la comparaison automatique ne tombe
 >    jamais juste, et chaque `memoria update` reconstruit inutilement. Détail et correctif dans
 >    [`TODO.md`](TODO.md).
@@ -268,7 +268,7 @@ taper simplement `memoria`, l'adresse complète s'affiche.
 
 ## 10. Mettre à jour « à distance » : ce qui n'existe pas encore
 
-C'est la demande explicite de Néto, et il faut être franc : **il n'y a pas de bouton « mettre à jour
+C'est la demande explicite de Rémi, et il faut être franc : **il n'y a pas de bouton « mettre à jour
 les autres machines »**, ni aujourd'hui ni bientôt sans un développement dédié.
 
 **Pourquoi** (vérifié dans le code) : le serveur d'administration écoute uniquement sur la boucle
@@ -324,7 +324,7 @@ de tourner normalement, le service ne redémarre pas, l'interface reste celle d'
 cd ~/openclaw-memoria && git stash
 ```
 
-…puis relancer la mise à jour. En cas de doute, demander à Néto plutôt que d'insister.
+…puis relancer la mise à jour. En cas de doute, demander à Rémi plutôt que d'insister.
 
 > Le texte brut en anglais est un défaut connu : la traduction de ce cas d'échec est le premier point
 > de la section « travail à faire » du [`TODO.md`](TODO.md).
@@ -355,7 +355,7 @@ Trois points, et seulement trois :
 1. **Le démarrage automatique au login sur un Mac neuf** (`memoria autostart on`). C'est pourtant le
    mécanisme réel de démarrage sur la machine d'un ami. Il n'a pas pu être exercé : l'identifiant du
    service est le même pour toutes les installations, et le simuler aurait coupé le service de
-   production de Néto. **À valider une fois sur une machine jetable (ou un second compte macOS) avant
+   production de Rémi. **À valider une fois sur une machine jetable (ou un second compte macOS) avant
    d'installer chez quelqu'un.**
 2. **L'écran d'accueil au navigateur** sur une installation neuve (§ 5).
 3. **L'app `Memoria.app`** (l'icône **M** dans la barre de menus) : elle est signée mais **pas encore
@@ -397,6 +397,7 @@ memoria move --to /chemin/du/nouveau/dossier
 | `memoria pair claude-code` | Génère un code pour connecter un agent (valable 10 min) |
 | `memoria agents` | Liste les agents connectés |
 | `memoria stats` | Chiffres de la mémoire |
+| `memoria owner set --name "…" --context "…"` | Dit à Memoria qui vous êtes (aussi dans Partage) : sans nom déclaré, l'écran Partage ne repère que les mots génériques |
 | `memoria stop` / `memoria start` | Arrête / relance le service |
 | `memoria autostart on` | (Re)met en place le démarrage au login |
 | `memoria export` | Exporte les souvenirs en fichiers Markdown |

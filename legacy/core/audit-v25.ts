@@ -69,7 +69,7 @@ async function run() {
   // Create two mock facts: same but different access counts
   const baseFact: Fact = {
     id: "test_1", fact: "Test fact", category: "savoir", confidence: 0.9,
-    source: "test", tags: "[]", agent: "koda",
+    source: "test", tags: "[]", agent: "merlin",
     created_at: Date.now() - 3600000, updated_at: Date.now() - 3600000,
     access_count: 0, last_accessed_at: null, superseded: 0,
     superseded_by: null, superseded_at: null, md_file: null, md_line: null,
@@ -205,13 +205,13 @@ async function run() {
   // ─── 13. Version sync ───
   console.log("\n▸ Layer 13: Version Sync");
   const fs = await import("fs");
-  const pkg = JSON.parse(fs.readFileSync("/Users/primostudio/.openclaw/extensions/memoria/package.json", "utf-8"));
-  const manifest = JSON.parse(fs.readFileSync("/Users/primostudio/.openclaw/extensions/memoria/openclaw.plugin.json", "utf-8"));
+  const pkg = JSON.parse(fs.readFileSync("~/.openclaw/extensions/memoria/package.json", "utf-8"));
+  const manifest = JSON.parse(fs.readFileSync("~/.openclaw/extensions/memoria/openclaw.plugin.json", "utf-8"));
   ok("package.json version", pkg.version === "2.5.0", pkg.version);
   ok("manifest version", manifest.version === "2.5.0", manifest.version);
   
   // Check index.ts header
-  const indexSrc = fs.readFileSync("/Users/primostudio/.openclaw/extensions/memoria/index.ts", "utf-8");
+  const indexSrc = fs.readFileSync("~/.openclaw/extensions/memoria/index.ts", "utf-8");
   ok("index.ts header v2.5.0", indexSrc.includes("v2.5.0"), indexSrc.match(/v[\d.]+/)?.[0] || "?");
   ok("index.ts boot log v2.5.0", indexSrc.includes("memoria: v2.5.0"), "log line");
   ok("Default recallLimit in code = 12", indexSrc.includes("|| 12"), "parseConfig");

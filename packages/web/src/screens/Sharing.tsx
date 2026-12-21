@@ -15,20 +15,23 @@
  * colonne « écriture » mentirait. Elle attend une évolution du daemon.
  */
 import { useCallback, useEffect, useState } from 'react'
-import { ChevronDown, ChevronRight, Share2, Users, X } from 'lucide-react'
+import { ChevronDown, ChevronRight, Loader2, Save, Share2, TriangleAlert, Users, X } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   ApiError,
   getAgents,
   getIdentityCandidates,
+  getOwnerProfile,
   getScopeFacts,
   getScopes,
+  setOwnerProfile,
   setPolicy,
   shareFacts,
   type AdminFact,
   type AgentEntry,
   type AssistantInfo,
   type IdentityCandidate,
+  type OwnerProfile,
   type ScopeAccess,
 } from '../api'
 import {
@@ -56,15 +59,22 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from '../components/ui/alert-dialog'
+import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
 import { Checkbox } from '../components/ui/checkbox'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../components/ui/collapsible'
+import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
 import { Skeleton } from '../components/ui/skeleton'
 import { Switch } from '../components/ui/switch'
+import { Textarea } from '../components/ui/textarea'
 import { useT } from '../i18n'
 import { cn } from '../lib/utils'
+
+/** Bornes du daemon (OWNER_NAME_MAX, OWNER_CONTEXT_MAX dans @memoria/core) : le champ arrête la saisie au lieu d'un refus à l'envoi. */
+const OWNER_NAME_MAX = 200
+const OWNER_CONTEXT_MAX = 2000
 
 /** Bascule en attente de confirmation (accorder ou retirer la lecture). */
 interface PendingToggle {
@@ -82,6 +92,8 @@ export function Sharing() {
   const [busy, setBusy] = useState(false)
   const [exploring, setExploring] = useState<string | null>(null)
   const [pending, setPending] = useState<PendingToggle | null>(null)
+  // Change quand le profil déclaré change : les panneaux se rechargent (leurs propositions en dépendent).
+  const [profileVersion, setProfileVersion] = useState(0)
 
   const refresh = useCallback(async () => {
     try {
@@ -143,7 +155,7 @@ export function Sharing() {
       id: `assistant:${a.id}`,
       align: 'center',
       // UNE seule chaîne d'identité, la même que partout ailleurs dans l'app :
-      // « Koda (OpenClaw) ». Sur deux lignes, « Koda » se lisait comme un
+      // « Merlin (OpenClaw) ». Sur deux lignes, « Merlin » se lisait comme un
       // quatrième agent que l'utilisateur ne retrouvait sur aucun autre écran.
       header: <span className="leading-tight">{agentFullName(a.display_name, a.type)}</span>,
       cell: scope => (
@@ -246,6 +258,7 @@ export function Sharing() {
       </SectionCard>
 
       <SectionCard title={t('sharing.identity_title')} description={t('sharing.identity_lead')}>
+        <OwnerProfileForm onSaved={() => setProfileVersion(v => v + 1)} />
         {phase === 'loading' && <Skeleton className="h-16 w-full rounded-lg" />}
         {phase !== 'loading' && phase !== 'failed' && identityAgents.length === 0 && (
           <EmptyState icon={<Users className="size-5" />} title={t('sharing.identity_no_agents')} />
@@ -254,7 +267,7 @@ export function Sharing() {
           <div className="flex flex-col gap-2">
             {identityAgents.map(a => (
               <IdentityPanel
-                key={a.instance.id}
+                key={`${a.instance.id}:${profileVersion}`}
                 agent={a}
                 name={agentFullName(assistants.find(x => x.id === a.instance.assistant_id)?.display_name, a.assistant_type)}
                 onShared={() => void refresh()}
@@ -339,6 +352,107 @@ function ScopeContent({ scope, onClose }: { scope: ScopeAccess; onClose: () => v
             </li>
           ))}
         </ul>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Qui est l'utilisateur : son nom et son contexte servent d'indices pour
+ * repérer les souvenirs sur lui (et aux passes de tri). Aucun nom n'est
+ * écrit dans le code : sans déclaration, seuls des mots génériques comptent.
+ * L'écran le DIT, au lieu de proposer moins sans explication, et met de quoi
+ * corriger juste sous l'avis. Espace dessous (20 px) plus grand qu'entre les
+ * panneaux d'agents (8 px) : le formulaire n'est pas une ligne de cette liste.
+ */
+function OwnerProfileForm({ onSaved }: { onSaved: () => void }) {
+  const { t } = useT()
+  const [profile, setProfile] = useState<OwnerProfile | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [name, setName] = useState('')
+  const [context, setContext] = useState('')
+  const [saving, setSaving] = useState(false)
+
+  const apply = useCallback((p: OwnerProfile) => {
+    setProfile(p)
+    setName(p.display_name ?? '')
+    setContext(p.context ?? '')
+  }, [])
+
+  const load = useCallback(async () => {
+    setError(null)
+    try {
+      apply(await getOwnerProfile())
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : t('sharing.error_load'))
+    }
+  }, [apply, t])
+
+  useEffect(() => {
+    void load()
+  }, [load])
+
+  const save = useCallback(async () => {
+    setSaving(true)
+    try {
+      apply(await setOwnerProfile({ display_name: name.trim(), context: context.trim() }))
+      toast.success(t('sharing.owner_saved_toast'))
+      onSaved()
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('sharing.owner_error_save'))
+    } finally {
+      setSaving(false)
+    }
+  }, [apply, context, name, onSaved, t])
+
+  if (error) return <ErrorBanner message={error} onRetry={() => void load()} className="mt-0 mb-5" />
+  if (!profile) return <Skeleton className="mb-5 h-24 w-full rounded-lg" />
+
+  const dirty = name.trim() !== (profile.display_name ?? '') || context.trim() !== (profile.context ?? '')
+  return (
+    <div className="mb-5 flex flex-col gap-3">
+      {!profile.declared && (
+        <Alert className="text-warning">
+          <TriangleAlert aria-hidden="true" />
+          <AlertTitle>{t('sharing.owner_notice_title')}</AlertTitle>
+          <AlertDescription>{t('sharing.owner_notice_body')}</AlertDescription>
+        </Alert>
+      )}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="owner-name">{t('sharing.owner_name_label')}</Label>
+          <Input
+            id="owner-name"
+            value={name}
+            onChange={e => setName(e.target.value)}
+            placeholder={t('sharing.owner_name_placeholder')}
+            autoComplete="name"
+            maxLength={OWNER_NAME_MAX}
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="owner-context">{t('sharing.owner_context_label')}</Label>
+          <Textarea
+            id="owner-context"
+            value={context}
+            onChange={e => setContext(e.target.value)}
+            placeholder={t('sharing.owner_context_placeholder')}
+            rows={2}
+            className="min-h-8"
+            maxLength={OWNER_CONTEXT_MAX}
+          />
+        </div>
+      </div>
+      {dirty && (
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" disabled={saving} onClick={() => void save()}>
+            {saving ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Save aria-hidden="true" />}
+            {t('sharing.owner_save')}
+          </Button>
+          <Button size="sm" variant="ghost" disabled={saving} onClick={() => apply(profile)}>
+            {t('common.cancel')}
+          </Button>
+        </div>
       )}
     </div>
   )

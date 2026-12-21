@@ -61,7 +61,7 @@ n'existe** (API d'admin verrouillée sur 127.0.0.1, aucun signal de nouvelle ver
 | P3 — MCP + UI | pairing (code TTL→token), 12 outils MCP, UI 16 écrans + Onboarding, benchmark anti-fuite | ✅ |
 | P4 — Import + vectoriel | importeur OpenClaw legacy, transcripts Claude Code/Codex (job daemon, reprise, état `interrupted`), sqlite-vec + recall hybride RRF, index nommé (dimensions, modèle), auto-import launchd toutes les 6 h | ✅ |
 | P5 — Partage gouverné | review-first, partage par référence, matrice Partage, **écriture directe des agents dans `user`** (27/08), hard-delete | ✅ |
-| P6 — Couches avancées | graphe/entités/relations/observations, thèmes, récurrences, clusters, auto-skill, révisions, dialectique, adaptateur OpenClaw | ✅ (3D UMAP hors périmètre — ⛔ Néto) |
+| P6 : Couches avancées | graphe/entités/relations/observations, thèmes, récurrences, clusters, auto-skill, révisions, dialectique, adaptateur OpenClaw | ✅ (3D UMAP hors périmètre : ⛔ Rémi) |
 | Tauri | `Memoria.app` signée Developer ID, icône M (vert/rouge/gris), launchd d'abord, 19 tests Rust | 🟢 (reste notarisation) |
 
 **Benchmark recall (juge du produit)** : ✅ vert — anti-fuite inter-clients = 0, défaut sûr sans contexte,
@@ -136,14 +136,14 @@ dormant jamais rappelé, cap tokens. `packages/core/test/benchmark.test.ts`.
 - Identifiants projet/client/org normalisés en slug côté MCP + adaptateur ; `memoria_store_fact`
   hérite du contexte actif.
 
-## 🟢 INSTALLATION RÉELLE (MacBook Pro de Néto, état mesuré le 28/08)
+## 🟢 INSTALLATION RÉELLE (MacBook Pro de Rémi, état mesuré le 28/08)
 
 `GET /v1/health` du service de production, relevé aujourd'hui :
 
 ```json
 { "ok": true, "version": "0.1.0", "pid": 27415, "supervisor": "launchd",
   "built_sha": "973dedf8460c4898472a553bf0c08de87266a2ff",
-  "storage_root": "/Users/primostudio/.memoria/data" }
+  "storage_root": "~/.memoria/data" }
 ```
 
 - Daemon **sous launchd** sur le build `973dedf` (= `origin/memoria-v1`, la refonte UI est donc bien
@@ -213,5 +213,5 @@ validé E2E.
 ### 2026-06-10 — Sessions 1-2 (kickoff + cognition + partage) — 179 tests
 Clone, cartographie legacy (`port-map.json`, 106 bugs), scaffolding, core P1, daemon P1, benchmark
 recall, vague 2 (secrets, LLM, capture/WAL, MCP, CLI, web, migration), review-first, recall hybride
-sqlite-vec, lanceur Tauri, mémoire de Koda récupérée (3 515 faits + graphe), partage gouverné,
+sqlite-vec, lanceur Tauri, mémoire de Merlin récupérée (3 515 faits + graphe), partage gouverné,
 couches cognitives bucket B, onboarding + réglages.

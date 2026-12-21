@@ -7,7 +7,7 @@
  * système qui garantit la persistance, pas nous.
  *
  * Linux (systemd --user) et Windows seront ajoutés au besoin ; ici on cible
- * la machine de dev/prod Primo (macOS). On échoue PROPREMENT ailleurs plutôt
+ * la machine de dev/prod (macOS). On échoue PROPREMENT ailleurs plutôt
  * que d'écrire un plist inutile.
  */
 import { execFileSync } from 'node:child_process'

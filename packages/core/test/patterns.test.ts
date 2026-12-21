@@ -73,8 +73,8 @@ describe('patternMigrations (schéma)', () => {
 
 describe('heuristiques pures', () => {
   it('significantTokens normalise (minuscules, sans diacritiques, mots > 3 car.)', () => {
-    const t = significantTokens('Néto PRÉFÈRE les commits signés en français')
-    expect(t.has('neto')).toBe(true)
+    const t = significantTokens('Rémi PRÉFÈRE les commits signés en français')
+    expect(t.has('remi')).toBe(true)
     expect(t.has('prefere')).toBe(true)
     expect(t.has('commits')).toBe(true)
     expect(t.has('signes')).toBe(true)
@@ -103,11 +103,11 @@ describe('heuristiques pures', () => {
 
 describe('PatternEngine.detect (proposition, bucket D)', () => {
   it('5 faits qui disent la MÊME préférence formulée différemment → 1 pattern occurrences=5', () => {
-    fact('Néto préfère les commits signés en français')
-    fact('Néto préfère des commits français bien signés')
-    fact('Préférence de Néto : commits signés français toujours')
-    fact('Néto veut ses commits signés et en français de préférence')
-    fact('Pour Néto, préférence claire : commits français signés')
+    fact('Rémi préfère les commits signés en français')
+    fact('Rémi préfère des commits français bien signés')
+    fact('Préférence de Rémi : commits signés français toujours')
+    fact('Rémi veut ses commits signés et en français de préférence')
+    fact('Pour Rémi, préférence claire : commits français signés')
 
     const engine = new PatternEngine({ store })
     const res = engine.detect({ minOccurrences: 3 })
@@ -122,12 +122,12 @@ describe('PatternEngine.detect (proposition, bucket D)', () => {
     expect(p.confidence).toBeGreaterThan(0)
     // label = thème commun (mots récurrents) — contient le cœur du sujet.
     expect(p.label.length).toBeGreaterThan(0)
-    expect(p.label).toMatch(/commits|francais|neto|signes|preference/)
+    expect(p.label).toMatch(/commits|francais|remi|signes|preference/)
   })
 
   it('2 faits similaires seulement → SOUS le seuil → AUCUN pattern', () => {
-    fact('Néto préfère les commits signés en français')
-    fact('Néto préfère des commits français bien signés')
+    fact('Rémi préfère les commits signés en français')
+    fact('Rémi préfère des commits français bien signés')
 
     const engine = new PatternEngine({ store })
     const res = engine.detect({ minOccurrences: 3 })
@@ -136,12 +136,12 @@ describe('PatternEngine.detect (proposition, bucket D)', () => {
   })
 
   it('ne regroupe PAS des faits sans rapport (pas de faux pattern)', () => {
-    fact('Néto préfère les commits signés en français')
-    fact('Néto préfère des commits français bien signés')
-    fact('Néto préfère ses commits signés français toujours')
+    fact('Rémi préfère les commits signés en français')
+    fact('Rémi préfère des commits français bien signés')
+    fact('Rémi préfère ses commits signés français toujours')
     // 3 faits hors-sujet, deux à deux dissemblables :
     fact('Le NAS QNAP héberge les sauvegardes vidéo')
-    fact('AutoCare cible le marché brésilien mobile')
+    fact('CarNote cible le marché brésilien mobile')
     fact('Réunion lundi prochain salle bleue matin')
 
     const engine = new PatternEngine({ store })
@@ -168,11 +168,11 @@ describe('PatternEngine.detect (proposition, bucket D)', () => {
   })
 
   it('RÈGLE D’OR : detect() ne superseder/supprime AUCUN fait (compteurs avant/après)', () => {
-    fact('Néto préfère les commits signés en français')
-    fact('Néto préfère des commits français bien signés')
-    fact('Préférence de Néto : commits signés français toujours')
-    fact('Néto veut ses commits signés et en français de préférence')
-    fact('Pour Néto, préférence claire : commits français signés')
+    fact('Rémi préfère les commits signés en français')
+    fact('Rémi préfère des commits français bien signés')
+    fact('Préférence de Rémi : commits signés français toujours')
+    fact('Rémi veut ses commits signés et en français de préférence')
+    fact('Pour Rémi, préférence claire : commits français signés')
     const activeBefore = activeFactCount()
     const supersededBefore = supersededCount()
     const totalBefore = store.countFacts()
@@ -191,10 +191,10 @@ describe('PatternEngine.detect (proposition, bucket D)', () => {
 
 describe('PatternEngine.detect (idempotence)', () => {
   it('re-détecter ne DUPLIQUE pas le pattern (mise à jour, pas insert)', () => {
-    fact('Néto préfère les commits signés en français')
-    fact('Néto préfère des commits français bien signés')
-    fact('Préférence de Néto : commits signés français toujours')
-    fact('Néto veut ses commits signés et en français de préférence')
+    fact('Rémi préfère les commits signés en français')
+    fact('Rémi préfère des commits français bien signés')
+    fact('Préférence de Rémi : commits signés français toujours')
+    fact('Rémi veut ses commits signés et en français de préférence')
 
     const engine = new PatternEngine({ store })
     const first = engine.detect({ minOccurrences: 3 })
@@ -210,17 +210,17 @@ describe('PatternEngine.detect (idempotence)', () => {
   })
 
   it('un nouveau fait récurrent fait grossir le MÊME pattern (pas de doublon)', () => {
-    fact('Néto préfère les commits signés en français')
-    fact('Néto préfère des commits français bien signés')
-    fact('Préférence de Néto : commits signés français toujours')
+    fact('Rémi préfère les commits signés en français')
+    fact('Rémi préfère des commits français bien signés')
+    fact('Préférence de Rémi : commits signés français toujours')
 
     const engine = new PatternEngine({ store })
     const first = engine.detect({ minOccurrences: 3 })
     expect(first.proposed[0]!.occurrences).toBe(3)
     const id = first.proposed[0]!.id
 
-    fact('Néto veut ses commits signés et en français de préférence')
-    fact('Pour Néto, préférence claire : commits français signés')
+    fact('Rémi veut ses commits signés et en français de préférence')
+    fact('Pour Rémi, préférence claire : commits français signés')
     const second = engine.detect({ minOccurrences: 3 })
 
     expect((store.db.prepare('SELECT COUNT(*) AS c FROM patterns').get() as { c: number }).c).toBe(1)
@@ -232,9 +232,9 @@ describe('PatternEngine.detect (idempotence)', () => {
 
 describe('PatternEngine.dismiss / accept', () => {
   it('dismiss → plus jamais reproposé par detect()', () => {
-    fact('Néto préfère les commits signés en français')
-    fact('Néto préfère des commits français bien signés')
-    fact('Préférence de Néto : commits signés français toujours')
+    fact('Rémi préfère les commits signés en français')
+    fact('Rémi préfère des commits français bien signés')
+    fact('Préférence de Rémi : commits signés français toujours')
 
     const engine = new PatternEngine({ store })
     const first = engine.detect({ minOccurrences: 3 })
@@ -255,9 +255,9 @@ describe('PatternEngine.dismiss / accept', () => {
   })
 
   it('accept → status accepted + reviewed_at, NE consolide RIEN', () => {
-    fact('Néto préfère les commits signés en français')
-    fact('Néto préfère des commits français bien signés')
-    fact('Préférence de Néto : commits signés français toujours')
+    fact('Rémi préfère les commits signés en français')
+    fact('Rémi préfère des commits français bien signés')
+    fact('Préférence de Rémi : commits signés français toujours')
 
     const engine = new PatternEngine({ store })
     const id = engine.detect({ minOccurrences: 3 }).proposed[0]!.id
@@ -280,9 +280,9 @@ describe('PatternEngine.dismiss / accept', () => {
 describe('PatternEngine.consolidate (explicite, réversible)', () => {
   it('consolide UNIQUEMENT un pattern accepté → superseded les membres actifs', () => {
     const ids = [
-      fact('Néto préfère les commits signés en français'),
-      fact('Néto préfère des commits français bien signés'),
-      fact('Préférence de Néto : commits signés français toujours'),
+      fact('Rémi préfère les commits signés en français'),
+      fact('Rémi préfère des commits français bien signés'),
+      fact('Préférence de Rémi : commits signés français toujours'),
     ]
     const engine = new PatternEngine({ store })
     const pid = engine.detect({ minOccurrences: 3 }).proposed[0]!.id
@@ -305,10 +305,10 @@ describe('PatternEngine.consolidate (explicite, réversible)', () => {
 describe('PatternEngine.onForget', () => {
   it('retire un membre et RECOMPTE quand le pattern reste au-dessus du seuil', () => {
     const ids = [
-      fact('Néto préfère les commits signés en français'),
-      fact('Néto préfère des commits français bien signés'),
-      fact('Préférence de Néto : commits signés français toujours'),
-      fact('Néto veut ses commits signés et en français de préférence'),
+      fact('Rémi préfère les commits signés en français'),
+      fact('Rémi préfère des commits français bien signés'),
+      fact('Préférence de Rémi : commits signés français toujours'),
+      fact('Rémi veut ses commits signés et en français de préférence'),
     ]
     const engine = new PatternEngine({ store })
     const pid = engine.detect({ minOccurrences: 3 }).proposed[0]!.id
@@ -325,9 +325,9 @@ describe('PatternEngine.onForget', () => {
 
   it('DISSOUT le pattern quand il retombe SOUS le seuil', () => {
     const ids = [
-      fact('Néto préfère les commits signés en français'),
-      fact('Néto préfère des commits français bien signés'),
-      fact('Préférence de Néto : commits signés français toujours'),
+      fact('Rémi préfère les commits signés en français'),
+      fact('Rémi préfère des commits français bien signés'),
+      fact('Préférence de Rémi : commits signés français toujours'),
     ]
     const engine = new PatternEngine({ store })
     const pid = engine.detect({ minOccurrences: 3 }).proposed[0]!.id
@@ -340,9 +340,9 @@ describe('PatternEngine.onForget', () => {
   })
 
   it('no-op si aucun fait concerné', () => {
-    fact('Néto préfère les commits signés en français')
-    fact('Néto préfère des commits français bien signés')
-    fact('Préférence de Néto : commits signés français toujours')
+    fact('Rémi préfère les commits signés en français')
+    fact('Rémi préfère des commits français bien signés')
+    fact('Préférence de Rémi : commits signés français toujours')
     const engine = new PatternEngine({ store })
     engine.detect({ minOccurrences: 3 })
     const r = engine.onForget(['fait-inconnu'], { minOccurrences: 3 })

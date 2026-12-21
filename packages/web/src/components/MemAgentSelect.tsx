@@ -5,7 +5,7 @@
  * POURQUOI un composant : chaque écran listait les agents à sa façon — l'un
  * affichait le type brut (« claude-code »), l'autre l'identifiant de machine
  * en plus du nom. Ici un seul libellé lisible : le nom affiché de l'agent
- * (lib/agent-name, « Koda (OpenClaw) »), complété de l'identifiant de machine
+ * (lib/agent-name, « Merlin (OpenClaw) »), complété de l'identifiant de machine
  * SEULEMENT s'il faut distinguer deux agents du même type, et le suffixe
  * « (déconnecté) » quand l'écran garde les agents révoqués.
  */

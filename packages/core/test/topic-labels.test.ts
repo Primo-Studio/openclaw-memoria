@@ -1,7 +1,7 @@
 /**
  * LIBELLÉS DE THÈMES — ce que l'utilisateur lit dans « Thèmes ».
  *
- * Sur la mémoire réelle, les thèmes s'appelaient « Prefere Appelle Neto »,
+ * Sur la mémoire réelle, les thèmes s'appelaient « Prefere Appelle Remi »,
  * « Le Memoria CLI », « Part Tarif Horaire », « Nouveau Boitier » : accents
  * perdus, article de tête gardé, chaque mot re-capitalisé (un prénom devient
  * indistinct d'un mot commun), et un extrait de phrase à la place d'un nom de
@@ -27,7 +27,7 @@ describe('topicKeywordSurfaces (mots du fait, TELS QU’ÉCRITS)', () => {
 
   it('écarte les mots-outils qui font des noms de sujet bancals', () => {
     // « part », « chez », « depuis » : jamais le début d'un nom de sujet.
-    expect(topicKeywordSurfaces('Il part du tarif horaire de 80 euros.')).not.toContain('part')
+    expect(topicKeywordSurfaces('Il part du tarif horaire de 65 euros.')).not.toContain('part')
     expect(topicKeywordSurfaces('Le boîtier est chez le client depuis mardi.')).toEqual(['boîtier', 'client', 'mardi'])
   })
 
@@ -39,8 +39,8 @@ describe('topicKeywordSurfaces (mots du fait, TELS QU’ÉCRITS)', () => {
 describe('cleanTopicLabel (mise en forme d’un libellé)', () => {
   it('retire l’article de tête — « Le Memoria CLI » → « Memoria CLI »', () => {
     expect(cleanTopicLabel('Le Memoria CLI')).toBe('Memoria CLI')
-    expect(cleanTopicLabel('Les devis GIREM')).toBe('Devis GIREM')
-    expect(cleanTopicLabel('L’application PixConsent')).toBe('Application PixConsent')
+    expect(cleanTopicLabel('Les devis CIDOR')).toBe('Devis CIDOR')
+    expect(cleanTopicLabel('L’application PhotoPact')).toBe('Application PhotoPact')
     expect(cleanTopicLabel('The Vercel deployment')).toBe('Vercel deployment')
     expect(cleanTopicLabel('De la mairie de Sainte-Colombe')).toBe('Mairie de Sainte-Colombe')
   })
@@ -55,36 +55,36 @@ describe('cleanTopicLabel (mise en forme d’un libellé)', () => {
   })
 
   it('retire aussi une préposition de tête — un sujet ne commence pas par « Sur »', () => {
-    expect(cleanTopicLabel('Sur Hello-Primo Vercel')).toBe('Hello-Primo Vercel')
+    expect(cleanTopicLabel('Sur Hello-Azur Vercel')).toBe('Hello-Azur Vercel')
     expect(cleanTopicLabel('Au tarif horaire')).toBe('Tarif horaire')
-    expect(cleanTopicLabel('En Guyane')).toBe('Guyane')
+    expect(cleanTopicLabel('En Bretagne')).toBe('Bretagne')
     // Deux passes au plus : préposition + article.
-    expect(cleanTopicLabel('Pour le client Velmar')).toBe('Client Velmar')
+    expect(cleanTopicLabel('Pour le client Brivane')).toBe('Client Brivane')
     // Un mot COMPOSÉ n'est pas un mot-outil : « Sous-traitance » reste entier.
-    expect(cleanTopicLabel('Sous-traitance Awara')).toBe('Sous-traitance Awara')
+    expect(cleanTopicLabel('Sous-traitance Brivane')).toBe('Sous-traitance Brivane')
   })
 
-  it('garde les sigles et la casse interne (CLI, API, MCP, CIRAM, JamBoard, macOS)', () => {
+  it('garde les sigles et la casse interne (CLI, API, MCP, FENOR, SketchBox, macOS)', () => {
     expect(cleanTopicLabel('Le serveur MCP')).toBe('Serveur MCP')
     expect(cleanTopicLabel('API Directus')).toBe('API Directus')
-    expect(cleanTopicLabel('Gala CIRAM 2026')).toBe('Gala CIRAM 2026')
-    expect(cleanTopicLabel('JamBoard TestFlight')).toBe('JamBoard TestFlight')
+    expect(cleanTopicLabel('Gala FENOR 2026')).toBe('Gala FENOR 2026')
+    expect(cleanTopicLabel('SketchBox TestFlight')).toBe('SketchBox TestFlight')
     expect(cleanTopicLabel('macOS Tahoe')).toBe('macOS Tahoe')
   })
 
   it('casse de PHRASE et non Title Case, quand le fait écrit le mot en minuscules', () => {
     // « Part Tarif Horaire » : le fait dit « tarif horaire », donc minuscules.
-    expect(cleanTopicLabel('Tarif Horaire', { source: 'Il part du tarif horaire de 80 euros.' })).toBe('Tarif horaire')
+    expect(cleanTopicLabel('Tarif Horaire', { source: 'Il part du tarif horaire de 65 euros.' })).toBe('Tarif horaire')
     expect(cleanTopicLabel('Nouveau Boitier', { source: 'Nouveau boitier installé.' })).toBe('Nouveau boitier')
   })
 
   it('ne démajuscule JAMAIS un nom propre absent du fait en minuscules', () => {
     // Le fait n'écrit jamais « hélène » ni « rey » : ce sont des noms.
-    expect(cleanTopicLabel('Devis Hélène Rey', { source: 'Devis envoyé à Hélène Rey pour la plénière.' })).toBe(
-      'Devis Hélène Rey',
+    expect(cleanTopicLabel('Devis Hélène Vidal', { source: 'Devis envoyé à Hélène Vidal pour la plénière.' })).toBe(
+      'Devis Hélène Vidal',
     )
-    expect(cleanTopicLabel('Site Primo Studio', { source: 'Le site Primo Studio est hébergé sur Vercel.' })).toBe(
-      'Site Primo Studio',
+    expect(cleanTopicLabel('Site Azur Studio', { source: 'Le site Azur Studio est hébergé sur Vercel.' })).toBe(
+      'Site Azur Studio',
     )
   })
 
@@ -92,7 +92,7 @@ describe('cleanTopicLabel (mise en forme d’un libellé)', () => {
     expect(cleanTopicLabel('un très long libellé de thème qui raconte toute une histoire')).toBe(
       'Très long libellé de',
     )
-    expect(cleanTopicLabel('Néto préfère le café serré', { maxWords: 2 })).toBe('Néto préfère')
+    expect(cleanTopicLabel('Rémi préfère le café serré', { maxWords: 2 })).toBe('Rémi préfère')
   })
 
   it('nettoie ce que rend un LLM bavard (guillemets, point final, dièse)', () => {
@@ -137,13 +137,13 @@ describe('TopicEngine — les 4 libellés réels, avant → après', () => {
     return topics.topicsForFact(f.id)[0]?.name ?? ''
   }
 
-  it('« Prefere Appelle Neto » → le NOM, avec son accent', async () => {
-    const label = await labelOf('Préfère qu’on l’appelle Néto.')
-    expect(label).toBe('Néto')
+  it('« Prefere Appelle Remi » → le NOM, avec son accent', async () => {
+    const label = await labelOf('Préfère qu’on l’appelle Rémi.')
+    expect(label).toBe('Rémi')
   })
 
   it('« Part Tarif Horaire » → « Tarif horaire » (sans le mot-outil, sans Title Case)', async () => {
-    const label = await labelOf('Il part du tarif horaire de 80 euros pour le développement.')
+    const label = await labelOf('Il part du tarif horaire de 65 euros pour le développement.')
     expect(label).toBe('Tarif horaire')
   })
 
@@ -160,8 +160,8 @@ describe('TopicEngine — les 4 libellés réels, avant → après', () => {
 
   it('aucun libellé ne perd d’accent ni ne re-capitalise mot à mot', async () => {
     const labels = [
-      await labelOf('Préfère qu’on l’appelle Néto.'),
-      await labelOf('Il part du tarif horaire de 80 euros pour le développement.'),
+      await labelOf('Préfère qu’on l’appelle Rémi.'),
+      await labelOf('Il part du tarif horaire de 65 euros pour le développement.'),
       await labelOf('Nouveau boîtier installé dans le local technique.', { entities: false }),
     ]
     for (const label of labels) {
@@ -175,7 +175,7 @@ describe('TopicEngine — les 4 libellés réels, avant → après', () => {
       expect(recapitalised).toEqual([])
     }
     // L'accent survit au passage par les mots-clés normalisés.
-    expect(labels.join(' ')).toContain('Néto')
+    expect(labels.join(' ')).toContain('Rémi')
     expect(labels.join(' ')).toContain('boîtier')
   })
 })

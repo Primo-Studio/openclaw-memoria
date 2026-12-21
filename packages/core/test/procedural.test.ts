@@ -90,15 +90,15 @@ describe('helpers purs', () => {
 describe('ProceduralEngine.storeProcedure', () => {
   it('crée une procédure hydratée + alimente la FTS', () => {
     const p = engine.storeProcedure({
-      name: 'Déployer le site Primo sur Vercel',
-      description: 'Commit en Nieto42 puis push pour relancer le déploiement',
+      name: 'Déployer le site Azur sur Vercel',
+      description: 'Commit en remi42 puis push pour relancer le déploiement',
       steps: ['git config user', 'git commit', 'git push'],
-      trigger_patterns: ['deploiement vercel', 'publier site primo'],
+      trigger_patterns: ['deploiement vercel', 'publier site azur'],
       scope_id: 's1',
     })
     expect(p.id).toBeTruthy()
     expect(p.steps).toEqual(['git config user', 'git commit', 'git push'])
-    expect(p.trigger_patterns).toEqual(['deploiement vercel', 'publier site primo'])
+    expect(p.trigger_patterns).toEqual(['deploiement vercel', 'publier site azur'])
     expect(p.success_count).toBe(0)
     expect(p.failure_count).toBe(0)
     expect(p.failure_reasons).toEqual([])

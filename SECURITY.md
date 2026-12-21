@@ -12,7 +12,8 @@
 
 If you discover a security vulnerability in Memoria, please **do not open a public issue**.
 
-Instead, email us at: **contact@primo-studio.fr**
+Instead, report it privately through GitHub: open the repository's **Security** tab and choose
+**Report a vulnerability** (private vulnerability reporting).
 
 Include:
 - Description of the vulnerability

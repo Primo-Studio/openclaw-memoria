@@ -1,7 +1,7 @@
 # Moteur Memoria par ABONNEMENT (sans clé API) + industrialisation de l'install
 
-> **Date** : 2026-09-03. **Contexte** : réparation + installation de Memoria chez un ami de Néto
-> (Lucien), PC **Windows 11**, à distance en SSH. Objectif produit : Memoria doit **fonctionner avec
+> **Date** : 2026-09-03. **Contexte** : réparation + installation de Memoria chez un ami de Rémi
+> (Gaspard), PC **Windows 11**, à distance en SSH. Objectif produit : Memoria doit **fonctionner avec
 > un abonnement existant** (Claude ou ChatGPT), **jamais** une clé API payante en plus, et **pas** de
 > modèle local (machine trop faible). Ce document sert de base pour une **meilleure implémentation**
 > et vaut pour **Windows ET macOS**.
@@ -55,9 +55,9 @@ base_url = "http://127.0.0.1:11435/v1"
 Plus une **clé factice** `~/.openai/api_key` = `sk-local-bridge-dummy` (le provider `openai` de
 Memoria refuse de démarrer si `apiKey === null` ; le pont ignore l'auth).
 
-**Preuve (03/09, machine de Lucien)** : requête d'extraction envoyée au pont →
-`{"faits":["L'utilisateur s'appelle Lucien.","Il travaille dans le secteur du bâtiment.","Il est
-basé à Cayenne."]}`. `memoria doctor` affiche désormais **« extraction : openai · subscription-bridge »**.
+**Preuve (03/09, machine de Gaspard)** : requête d'extraction envoyée au pont →
+`{"faits":["L'utilisateur s'appelle Gaspard.","Il travaille à son compte.","Il est
+basé en France."]}`. `memoria doctor` affiche désormais **« extraction : openai · subscription-bridge »**.
 
 **Limites du pont (assumées)** : process supplémentaire à garder actif (tâche planifiée), démarrage
 à froid de quelques secondes par appel, pas d'embeddings (le CLI ne vectorise pas), qualité = celle
@@ -70,7 +70,7 @@ du modèle par défaut de l'abonnement.
 Le pont est un **PoC**. La version propre = **un provider natif « abonnement » dans le core**, pas un
 process séparé.
 
-### 3.1 Provider `claude-cli` (prioritaire — Lucien a Claude Code 2.1.259 + abonnement)
+### 3.1 Provider `claude-cli` (prioritaire : Gaspard a Claude Code 2.1.259 + abonnement)
 - Nouveau fichier `packages/core/src/llm/claude-cli.ts` implémentant l'interface `LlmProvider`.
 - `complete()` = `spawn('claude', ['-p','--output-format','json'])`, prompt sur stdin, parse la sortie.
 - `isAvailable()` = binaire `claude` présent + une petite requête témoin réussie.
@@ -78,7 +78,7 @@ process séparé.
   Claude. Enregistré comme option de moteur dans l'UI (« Utiliser mon abonnement Claude »).
 
 ### 3.2 Provider `codex-cli` (ChatGPT, secondaire)
-- Idem via `codex exec`/print (Lucien a aussi l'abonnement ChatGPT, déjà utilisé par OpenClaw).
+- Idem via `codex exec`/print (Gaspard a aussi l'abonnement ChatGPT, déjà utilisé par OpenClaw).
 - Utile pour offrir le choix **« Claude » ou « ChatGPT »** selon l'abonnement de la personne.
 
 ### 3.3 Détection automatique
@@ -100,7 +100,7 @@ industrialiser :
 
 ### 4.1 Installateur Windows `scripts/install-memoria.ps1` (à écrire, miroir du .sh)
 Étapes vécues et validées ce jour :
-1. Vérifier **Node ≥ 20** (Lucien : Node 24 OK).
+1. Vérifier **Node ≥ 20** (Gaspard : Node 24 OK).
 2. `git clone --branch memoria-v1 --depth 1 https://github.com/Primo-Studio/openclaw-memoria.git`.
 3. `npm install` → **les modules natifs se compilent bien sous Windows** (`better-sqlite3`,
    `sqlite-vec-windows-x64` — vérifié). `npm run build`.
@@ -142,14 +142,14 @@ dessus). **Toujours écrire en UTF-8 sans BOM** :
 
 ---
 
-## 6. État laissé chez Lucien (03/09)
+## 6. État laissé chez Gaspard (03/09)
 
-- Memoria V3 installé (`C:\Users\CCOG\openclaw-memoria`), daemon en tâche planifiée « Memoria Daemon ».
-- Pont abonnement (`C:\Users\CCOG\memoria-claude-bridge\bridge.mjs`) en tâche planifiée
+- Memoria V3 installé (`C:\Users\<compte>\openclaw-memoria`), daemon en tâche planifiée « Memoria Daemon ».
+- Pont abonnement (`C:\Users\<compte>\memoria-claude-bridge\bridge.mjs`) en tâche planifiée
   « Memoria Subscription Bridge », sur `127.0.0.1:11435`, via `claude -p` (**abonnement Claude**).
 - Extraction Memoria branchée sur le pont (`config.toml` + clé factice). `doctor` : moteur reconnu.
 - Branché à OpenClaw en MCP (12 tools).
-- **RESTE / à surveiller** : que l'abonnement Claude de Lucien reste connecté (`claude` login) ;
+- **RESTE / à surveiller** : que l'abonnement Claude de Gaspard reste connecté (`claude` login) ;
   qualité/latence de l'extraction via le pont sur des vrais imports ; embeddings absents (mots-clés).
 
 ---
@@ -166,7 +166,7 @@ passait PAS `baseUrl`** au `OpenAiProvider` (alors que `ollama`, `lmstudio` et l
 le passent). Conséquence : `[llm.extraction] base_url` était **ignoré**, la requête partait vers
 `api.openai.com` et échouait en **401** avec la clé factice. **Corrigé** : ajout de
 `...(baseUrl ? { baseUrl } : {})` aux cas `openai` et `openrouter`. **À committer** (fait dans la
-source ; chez Lucien, le `dist` compilé a été patché à la main + `.bak`).
+source ; chez Gaspard, le `dist` compilé a été patché à la main + `.bak`).
 
 ### Embeddings
 La clé factice `~/.openai/api_key` faisait aussi tenter des embeddings OpenAI → 401 en boucle. On a
@@ -180,9 +180,9 @@ Aujourd'hui l'agent doit **décider** d'appeler `memoria_capture_turn`/`memoria_
 mémoire passive (apprendre de chaque échange), il faut soit rendre le **plugin 4.0.0 compatible**,
 soit un **hook OpenClaw** qui appelle l'outil de capture après chaque tour. → Feature #4/#7.
 
-### Recette config finale posée chez Lucien (`~/.memoria/config.toml`)
+### Recette config finale posée chez Gaspard (`~/.memoria/config.toml`)
 ```toml
-storage_path = 'C:\Users\CCOG\.memoria\data'
+storage_path = 'C:\Users\<compte>\.memoria\data'
 enabled = true
 [llm]
 profile = "custom"
@@ -201,16 +201,16 @@ provider = "ollama"
 
 ### 8.1 Présence visible (manque à combler)
 Sur Windows, Memoria tourne **en tâche de fond** (daemon + pont, tâches planifiées) : **aucune
-icône dans la barre des tâches, aucune fenêtre**. Néto l'a remarqué (« il n'y a pas Memoria là ? »).
-- **Interim livré** : bouton **`Memoire-Verifier-Reconnecter.bat`** sur le Bureau de Lucien +
+icône dans la barre des tâches, aucune fenêtre**. Rémi l'a remarqué (« il n'y a pas Memoria là ? »).
+- **Interim livré** : bouton **`Memoire-Verifier-Reconnecter.bat`** sur le Bureau de Gaspard +
   ouverture de l'UI via `memoria ui`.
 - **Futures versions** : donner à Memoria une **présence tray Windows** (icône + menu : Ouvrir,
   État, Reconnecter, Pause) et un **vrai service** (au lieu de deux tâches planifiées séparées).
   Idéalement, l'app desktop (`apps/desktop`) packagée pour Windows.
 
-### 8.2 Reconnexion par l'utilisateur (demande explicite de Néto)
+### 8.2 Reconnexion par l'utilisateur (demande explicite de Rémi)
 Le moteur dépend de l'abonnement Claude connecté (`claude`). S'il se déconnecte, l'extraction
-s'arrête. Lucien doit pouvoir **se reconnecter seul**, sans Néto.
+s'arrête. Gaspard doit pouvoir **se reconnecter seul**, sans Rémi.
 - Vérifier : `claude auth status` (ou un `echo ping | claude -p` témoin).
 - Reconnecter : **`claude auth login`** (ouvre une page de connexion).
 - **Interim livré** : le bouton `Memoire-Verifier-Reconnecter` : relance daemon+pont si arrêtés,
@@ -218,7 +218,7 @@ s'arrête. Lucien doit pouvoir **se reconnecter seul**, sans Néto.
 - **Futures versions** : intégrer « Reconnecter mon abonnement » dans l'UI Memoria et dans le tray ;
   détecter la déconnexion et **prévenir** (notification) au lieu d'échouer en silence.
 
-### 8.3 Fonctions dégradées ASSUMÉES (décision Néto : « pas grave, manuel »)
+### 8.3 Fonctions dégradées ASSUMÉES (décision Rémi : « pas grave, manuel »)
 Sans clé API et sans local costaud, deux fonctions passent en mode réduit — **acceptable** :
 1. **Recherche par le sens (embeddings)** → **OFF**. Reste la **recherche par mots-clés** (FTS).
    Suffisant pour retrouver un souvenir. *(Amélioration future : embedder local léger, §3.4.)*
@@ -228,7 +228,7 @@ Sans clé API et sans local costaud, deux fonctions passent en mode réduit — 
 Ces limites ne cassent rien : Memoria enregistre, extrait (via l'abonnement) et restitue par
 mots-clés. Le reste est du confort à ajouter.
 
-### 8.4 Fichiers livrés côté client (Windows, Bureau de Lucien)
+### 8.4 Fichiers livrés côté client (Windows, Bureau de Gaspard)
 - `Verifier-Reparer-OpenClaw.bat` — santé/réparation OpenClaw.
 - `Memoire-Verifier-Reconnecter.bat` — santé/reconnexion Memoria (**nouveau**).
 - Tâches planifiées : `Memoria Daemon`, `Memoria Subscription Bridge` (autostart au login).
@@ -241,7 +241,7 @@ mots-clés. Le reste est du confort à ajouter.
 
 Règles communes durcies le 03/09 :
 - **« Service pas démarré » ≠ « moteur cassé »** : on démarre le service, on ne déclenche PAS de
-  mise à jour. (Sans ça, le bouton aurait mis à jour l'OpenClaw du Mac de Néto sans raison.)
+  mise à jour. (Sans ça, le bouton aurait mis à jour l'OpenClaw du Mac de Rémi sans raison.)
 - Le bouton Memoria **détecte le moteur** : abonnement (pont) ou clé API, et n'affiche la
   reconnexion Claude que dans le cas abonnement.
 - ⚠️ macOS : charger `nvm` puis n'ajouter `/usr/local/bin` qu'en **fin** de PATH (un Node 18 périmé
@@ -251,24 +251,24 @@ Règles communes durcies le 03/09 :
 
 ## 9. Assistance à distance : ce qu'on peut faire une fois parti
 
-⚠️ **Point dur** : aujourd'hui l'accès se fait en **SSH sur le WiFi local** (`CCOG@192.168.1.24`).
-**Dès qu'on quitte les lieux, cet accès disparaît.** L'IP publique du site (82.123.158.238) n'est pas
+⚠️ **Point dur** : aujourd'hui l'accès se fait en **SSH sur le WiFi local** (`<compte>@<adresse locale du PC>`).
+**Dès qu'on quitte les lieux, cet accès disparaît.** L'IP publique du site (`<IP publique>`) n'est pas
 exploitable sans ouverture de ports (à éviter). Les options, de la meilleure à la plus limitée :
 
 | Option | Ce qu'on peut faire | Ce qu'il faut | État |
 |---|---|---|---|
-| **Tailscale** (recommandé) | **Tout** : SSH complet de n'importe où, diagnostic + réparation comme sur place | Compte Tailscale de Néto + **clé d'auth** (`tailscale up --authkey tskey-…`) + **accord de Lucien** | **Client installé le 03/09**, PAS connecté à un réseau |
-| **Bot Telegram d'OpenClaw** | Parler à son agent depuis un téléphone, lui faire faire des choses (selon les outils autorisés) | Que Lucien partage/autorise le bot | Déjà en place et fonctionnel |
-| **Les 3 boutons** | Lucien se dépanne **seul** : réparer, reconnecter, mettre à jour | Rien | Livrés sur son Bureau |
+| **Tailscale** (recommandé) | **Tout** : SSH complet de n'importe où, diagnostic + réparation comme sur place | Compte Tailscale de Rémi + **clé d'auth** (`tailscale up --authkey tskey-…`) + **accord de Gaspard** | **Client installé le 03/09**, PAS connecté à un réseau |
+| **Bot Telegram d'OpenClaw** | Parler à son agent depuis un téléphone, lui faire faire des choses (selon les outils autorisés) | Que Gaspard partage/autorise le bot | Déjà en place et fonctionnel |
+| **Les 3 boutons** | Gaspard se dépanne **seul** : réparer, reconnecter, mettre à jour | Rien | Livrés sur son Bureau |
 | **RustDesk** | Voir son écran, manips graphiques | Installation + accord | Non installé |
 
 **Recommandation** : installer le client Tailscale **pendant qu'on est sur place** (fait), puis le
-connecter au tailnet de Néto avec une clé d'auth. Sans cette étape, toute intervention future
-dépend de Lucien devant sa machine.
+connecter au tailnet de Rémi avec une clé d'auth. Sans cette étape, toute intervention future
+dépend de Gaspard devant sa machine.
 
-⚠️ **Consentement** : rejoindre le tailnet de Néto donne à Néto un accès permanent à la machine de
-Lucien. **Lucien doit être d'accord.** Révocation : retirer la machine depuis l'admin Tailscale, et
-retirer la clé SSH `primo-mac-openclaw` de `C:\ProgramData\ssh\administrators_authorized_keys`.
+⚠️ **Consentement** : rejoindre le tailnet de Rémi donne à Rémi un accès permanent à la machine de
+Gaspard. **Gaspard doit être d'accord.** Révocation : retirer la machine depuis l'admin Tailscale, et
+retirer la clé SSH `azur-mac-openclaw` de `C:\ProgramData\ssh\administrators_authorized_keys`.
 
 ---
 
@@ -318,7 +318,7 @@ mourait avec la session). Dernier résultat de tâche = 0.
 
 ## 12. Ce que la mise à jour OpenClaw a cassé (essai réel 03/09, 2026.7.1-2 → 2026.9.1)
 
-Le bouton `Mettre-A-Jour` a été **exécuté pour de vrai** sur la machine de Lucien, volontairement
+Le bouton `Mettre-A-Jour` a été **exécuté pour de vrai** sur la machine de Gaspard, volontairement
 pendant qu'on avait encore l'accès. Résultats :
 
 ### 12.1 🔴 La mise à jour DÉSACTIVE la tâche planifiée de la passerelle
@@ -407,7 +407,7 @@ et n'atteint jamais `ready` (« timed out waiting for /healthz and /readyz »).
 En 2026.7.1-2 le même branchement MCP fonctionnait (probe = 12 tools). **C'est donc une régression
 de 2026.9.1** : le démarrage attend la connexion MCP au lieu de la faire en tâche de fond.
 
-**Conséquence sur la machine de Lucien** : pour rendre l'assistant fonctionnel, la clé `mcp` a été
+**Conséquence sur la machine de Gaspard** : pour rendre l'assistant fonctionnel, la clé `mcp` a été
 **retirée** (sauvegarde : `~/.openclaw/openclaw.json.avec-mcp`). Donc **l'agent n'a plus les outils
 Memoria**. Memoria fonctionne toujours seule (interface, extraction), mais l'assistant ne s'en sert
 plus.
@@ -415,7 +415,7 @@ plus.
 **À faire** : rendre la connexion MCP **non bloquante au démarrage** (connexion paresseuse + délai),
 ou attendre un correctif OpenClaw. C'est le point n°1 pour rebrancher mémoire et assistant.
 
-## 14. ⚠️ État réellement laissé chez Lucien le 03/09 (vérification finale NON faite)
+## 14. ⚠️ État réellement laissé chez Gaspard le 03/09 (vérification finale NON faite)
 
 La session SSH a été coupée au départ des lieux : **le dernier test de l'agent n'a jamais abouti**.
 Ce qui est établi, et ce qui ne l'est pas :
@@ -429,7 +429,7 @@ Ce qui est établi, et ce qui ne l'est pas :
 | Memoria ↔ agent (MCP) | **débranché** (voir §13) | ✅ volontaire |
 | Boutons sur le Bureau | 4 boutons déployés | ✅ |
 
-**Signalement de Lucien le 05/09 au soir : « ça ne marche plus »**, sans détail et sans accès
+**Signalement de Gaspard le 05/09 au soir : « ça ne marche plus »**, sans détail et sans accès
 possible. Hypothèses, par ordre de vraisemblance :
 1. **Limite d'abonnement atteinte** (le plus probable : le quota OpenClaw était déjà à 98–99 % le
    03/09 ; l'abonnement Claude alimente en plus l'extraction Memoria). Les boutons affichent le quota.
@@ -438,11 +438,11 @@ possible. Hypothèses, par ordre de vraisemblance :
 3. **Redémarrage du PC** : les tâches doivent repartir à l'ouverture de session ; à confirmer.
 4. Séquelle de la montée en 2026.9.1.
 
-→ Marche à suivre remise à Lucien : `OpenClaw-Helper/MESSAGE-POUR-LUCIEN.txt`.
+→ Marche à suivre remise à Gaspard : `OpenClaw-Helper/MESSAGE-POUR-GASPARD.txt`.
 
 ## 15. Demande produit : thèmes, sujets et relations entre sujets
 
-Lucien **travaille sur ses projets avec ces IA**. L'intérêt de Memoria pour lui n'est pas seulement
+Gaspard **travaille sur ses projets avec ces IA**. L'intérêt de Memoria pour lui n'est pas seulement
 de retenir des faits isolés, mais de **structurer** : quels **thèmes**, quels **sujets**, et
 **comment les sujets se relient entre eux**. L'export existe déjà « un fichier Markdown par thème » ;
 il manque la **relation** entre sujets.

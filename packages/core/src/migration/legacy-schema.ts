@@ -13,7 +13,7 @@
  *  - embeddings BLOB Float32 sans colonne dimensions → 768d et 1536d mélangés.
  *
  * `createSyntheticLegacyDb` fabrique une DB de test réaliste (la vraie DB
- * « Koda » vit sur une autre machine et ne doit jamais être requise en CI).
+ * d'un agent vit sur une autre machine et ne doit jamais être requise en CI).
  */
 import Database from 'better-sqlite3'
 import { mkdirSync } from 'node:fs'
@@ -35,7 +35,7 @@ const LEGACY_BASE_SCHEMA = `
     confidence REAL NOT NULL DEFAULT 0.8,
     source TEXT DEFAULT 'auto-capture',
     tags TEXT DEFAULT '[]',
-    agent TEXT DEFAULT 'koda',
+    agent TEXT DEFAULT 'merlin',
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     access_count INTEGER DEFAULT 0,
@@ -277,21 +277,23 @@ export interface SyntheticLegacySummary {
   sentinelFactIds: string[]
 }
 
+// Données INVENTÉES (personnes, entreprises, produits, montants) : le dépôt est
+// public. Seule la forme compte : français, noms propres, sigles, chiffres.
 const FR_FACT_TEMPLATES = [
-  'Néto préfère les commits signés Hello-Primo pour déclencher le déploiement Vercel',
+  'Rémi préfère les commits signés Hello-Azur pour déclencher le déploiement Vercel',
   'Le serveur Directus est derrière Cloudflare qui bloque python urllib avec une erreur 1010',
   'La clé API Anthropic est stockée dans le fichier api_key avec chmod 600',
-  'Le projet JamBoard utilise Firebase jamboard-primo sur le compte hello',
+  'Le projet SketchBox utilise Firebase sketchbox-azur sur le compte hello',
   'Erreur récurrente : le build échoue quand le cache npm est corrompu sur la CI',
   "L'outil Maestro sert aux tests UI iOS avant chaque upload App Store",
-  'Le client Transports Riva veut des bons de livraison numériques pour le BTP',
+  'Le client Transports Ondine veut des bons de livraison numériques pour le BTP',
   'Préférence : toujours répondre en français dans les rapports de session',
-  "L'app PixConsent gère les consentements droit à l'image pour les photographes",
-  'Le pricing AutoCare est fixé à dix-neuf euros via achat intégré annuel',
-  'Réunion hebdo équipe Primo le lundi matin à neuf heures heure de Cayenne',
-  'Le NAS QNAP héberge les sauvegardes vidéo du studio',
+  "L'app PhotoPact gère les consentements droit à l'image pour les photographes",
+  'Le pricing CarNote est fixé à neuf euros via achat intégré annuel',
+  'Réunion hebdo équipe Azur le mardi matin à dix heures heure de Rennes',
+  'Le NAS du bureau héberge les sauvegardes vidéo du studio',
   'Astuce SQLite : VACUUM INTO ne modifie jamais la base source',
-  "Le bundle identifier d'Igara est fr.primo-studio.igara depuis le renommage",
+  "Le bundle identifier d'Ostara est com.exemple.ostara depuis le renommage",
   'Bug connu : la colonne synced_to_md manque sur les bases jamais synchronisées',
 ]
 
@@ -380,7 +382,7 @@ export function createSyntheticLegacyDb(path: string, options: SyntheticLegacyOp
         }
         const nullSource = i % 11 === 4
         const invalidTags = i % 13 === 6
-        const tags = nullSource ? null : invalidTags ? 'pas-du-json{' : JSON.stringify(['primo', category])
+        const tags = nullSource ? null : invalidTags ? 'pas-du-json{' : JSON.stringify(['azur', category])
         const entityIds = i % 3 === 0 ? JSON.stringify([`ent_${i % 5}`]) : '[]'
 
         insertFact.run(
@@ -390,7 +392,7 @@ export function createSyntheticLegacyDb(path: string, options: SyntheticLegacyOp
           0.6 + (i % 5) * 0.08,
           nullSource ? null : 'auto-capture',
           tags,
-          'koda',
+          'merlin',
           createdAt,
           createdAt + 30_000,
           i % 6, // access_count (jeté en V3, fusionné via MAX)
@@ -440,7 +442,7 @@ export function createSyntheticLegacyDb(path: string, options: SyntheticLegacyOp
           p % 2,
           base + p * 3_600_000,
           '[]',
-          p % 2 === 0 ? 'contexte CI Primo' : null,
+          p % 2 === 0 ? 'contexte CI Azur' : null,
         ]
         if (withProcedureExtensions) baseArgs.push(0.5 + p * 0.1, p % 2 === 0 ? 'penser au cache npm' : null)
         insertProc.run(...baseArgs)

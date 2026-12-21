@@ -9,7 +9,7 @@
 >
 > **Date** : 2026-06-11 · **Auteur** : Claude (Opus 4.8) · suite de `docs/v3/DIAG-OPENCLAW.md`.
 >
-> `$OC` = `/Users/primostudio/.nvm/versions/node/v22.22.2/lib/node_modules/openclaw`.
+> `$OC` = `~/.nvm/versions/node/v22.22.2/lib/node_modules/openclaw`.
 > Toutes les affirmations sont sourcées par un chemin (+ ligne) dans `$OC/dist` ou par une sortie CLI.
 
 ---
@@ -185,19 +185,19 @@ Fichier principal : `$OC/dist/types-C_nat0ED.d.ts`.
 
 ```bash
 # variante stdio (recommandée pour V1 — même binaire que Claude Code / Cursor) :
-openclaw mcp set memoria '{"command":"node","args":["/Users/primostudio/openclaw-memoria/packages/mcp/dist/bin.js","serve","--instance","koda"]}'
+openclaw mcp set memoria '{"command":"node","args":["~/openclaw-memoria/packages/mcp/dist/bin.js","serve","--instance","merlin"]}'
 
 # OU forme « add » (probe avant de sauver, refuse si le serveur ne répond pas) :
 openclaw mcp add memoria \
   --command node \
-  --arg /Users/primostudio/openclaw-memoria/packages/mcp/dist/bin.js \
-  --arg serve --arg --instance --arg koda
+  --arg ~/openclaw-memoria/packages/mcp/dist/bin.js \
+  --arg serve --arg --instance --arg merlin
 ```
 
 ### 4.2 Fichier config résultant (`~/.openclaw/openclaw.json`)
 
 Le CLI écrit **`~/.openclaw/openclaw.json`** (confirmé par le message :
-« No MCP servers configured in `/Users/primostudio/.openclaw/openclaw.json` »). Bloc produit :
+« No MCP servers configured in `~/.openclaw/openclaw.json` »). Bloc produit :
 
 ```json
 {
@@ -206,8 +206,8 @@ Le CLI écrit **`~/.openclaw/openclaw.json`** (confirmé par le message :
       "memoria": {
         "command": "node",
         "args": [
-          "/Users/primostudio/openclaw-memoria/packages/mcp/dist/bin.js",
-          "serve", "--instance", "koda"
+          "~/openclaw-memoria/packages/mcp/dist/bin.js",
+          "serve", "--instance", "merlin"
         ]
       }
     }
@@ -260,7 +260,7 @@ Memoria** (127.0.0.1 + token).
     "properties": {
       "daemonUrl":   { "type": "string", "default": "http://127.0.0.1:7077" },
       "token":       { "type": "string" },
-      "instance":    { "type": "string", "default": "koda" },
+      "instance":    { "type": "string", "default": "merlin" },
       "autoRecall":  { "type": "boolean", "default": true },
       "autoCapture": { "type": "boolean", "default": true },
       "recallLimit": { "type": "number", "default": 12, "minimum": 1, "maximum": 20 }
@@ -335,7 +335,7 @@ silencieusement (§2.1). Dans `~/.openclaw/openclaw.json` :
           "allowConversationAccess": true,   // ← OBLIGATOIRE pour agent_end + llm_output
           "allowPromptInjection": true       // (optionnel : défaut déjà permissif, mais explicite = robuste)
         },
-        "config": { "daemonUrl": "http://127.0.0.1:7077", "token": "…", "instance": "koda" }
+        "config": { "daemonUrl": "http://127.0.0.1:7077", "token": "…", "instance": "merlin" }
       }
     }
   }

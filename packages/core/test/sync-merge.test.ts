@@ -136,7 +136,7 @@ describe('provenance posée par storeFact', () => {
     const own = m.registry.ownCompany()!
     const orgScope = m.registry.getScopeByName(`org:${own.id}`)!
     m.setScopeAccess(a.assistant_id, orgScope.id, { can_read: true, can_write: true })
-    const f1 = m.storeFact({ instance: a.assistant_instance_id, scope: orgScope.id, content: 'ligne de commande de déploiement bureau-primobot' })
+    const f1 = m.storeFact({ instance: a.assistant_instance_id, scope: orgScope.id, content: 'ligne de commande de déploiement bureau-azurbot' })
     const f2 = m.storeFact({ instance: a.assistant_instance_id, scope: orgScope.id, content: 'autre fait partagé' })
     expect(f1.origin_machine_id).toBeTruthy()
     expect(f1.content_hash).toBeTruthy()

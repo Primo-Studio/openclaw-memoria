@@ -44,7 +44,7 @@ export interface Assistant {
   created_at: string
 }
 
-/** Instance réelle = unité de DB et de pairing (ex. `codex@macbook-primo`). */
+/** Instance réelle = unité de DB et de pairing (ex. `codex@macbook-azur`). */
 export interface AssistantInstance {
   id: string
   assistant_id: string
@@ -60,10 +60,10 @@ export interface Person {
   id: string
   display_name: string
   notes: string | null
-  /** Relation à Primo : « collaboratrice », « stagiaire », « client », « owner »… */
+  /** Relation à l'entreprise du propriétaire : « collaboratrice », « stagiaire », « client », « owner »… */
   relation: string | null
   org_id: string | null
-  /** Lié au human_user propriétaire si cette personne EST l'utilisateur (Néto). */
+  /** Lié au human_user propriétaire si cette personne EST l'utilisateur (le propriétaire). */
   user_id: string | null
   created_at: string
   updated_at: string | null
@@ -283,7 +283,7 @@ export interface ActiveContext {
   client_org_id?: string | null
   repo_path?: string | null
   topic?: string | null
-  /** Qui parle à l'agent en ce moment (id de personne). null/absent = l'owner (Néto). */
+  /** Qui parle à l'agent en ce moment (id de personne). null/absent = l'owner. */
   interlocutor_person_id?: string | null
 }
 
@@ -723,7 +723,7 @@ export interface RevisionFactDetail {
   category: string
   created_at: string
   /**
-   * Instance de l'assistant d'origine (id brut, ex. `claude-code@macbook-primo`)
+   * Instance de l'assistant d'origine (id brut, ex. `claude-code@macbook-azur`)
    * ou null pour un fait sans provenance. Le core ne traduit PAS en nom d'agent :
    * seul l'appelant (daemon/UI) a le registre sous la main.
    */

@@ -120,8 +120,8 @@ const STOPWORDS_LEADING = new Set([
 /**
  * Heuristique d'extraction — PAS de LLM. Détecte :
  *  - les noms propres capitalisés (y compris séquences « Mac Studio ») ;
- *  - les termes techniques : CamelCase (PixConsent), identifiants à point/tiret
- *    (fr.primo-studio.igara, qwen2.5:3b), ALLCAPS (NAS, QNAP).
+ *  - les termes techniques : CamelCase (PhotoPact), identifiants à point/tiret
+ *    (com.exemple.ostara, qwen2.5:3b), ALLCAPS (NAS, QNAP).
  * Aucune relation typée inférée (sans LLM, on ne devine pas la sémantique) —
  * les relations naissent de la CO-OCCURRENCE dans le graphe (graph.ts).
  */

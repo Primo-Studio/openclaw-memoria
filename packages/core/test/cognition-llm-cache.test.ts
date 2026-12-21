@@ -25,14 +25,14 @@ class CountingLlm implements LlmProvider {
     const sys = opts.system ?? ''
     if (sys.includes('knowledge graph')) {
       this.graph++
-      return Promise.resolve('{"entities":[{"name":"Vercel","type":"tool"},{"name":"Primo","type":"company"}],"relations":[{"from":"Primo","to":"Vercel","type":"deployed_on"}]}')
+      return Promise.resolve('{"entities":[{"name":"Vercel","type":"tool"},{"name":"Azur","type":"company"}],"relations":[{"from":"Azur","to":"Vercel","type":"deployed_on"}]}')
     }
     if (sys.includes('Name the SUBJECT')) {
       this.titles++
-      return Promise.resolve('Déploiement Primo')
+      return Promise.resolve('Déploiement Azur')
     }
     this.facts++
-    return Promise.resolve(JSON.stringify([{ fact: 'Néto déploie le site Primo sur Vercel', category: 'config', confidence: 0.9 }]))
+    return Promise.resolve(JSON.stringify([{ fact: 'Rémi déploie le site Azur sur Vercel', category: 'config', confidence: 0.9 }]))
   }
 }
 
@@ -64,7 +64,7 @@ describe('cache des moteurs cognitifs', () => {
       instance: a.assistant_instance_id,
       messages: [
         { role: 'user', content: 'On déploie le site sur quoi déjà ?' },
-        { role: 'assistant', content: 'Sur Vercel, avec le compte dédié Primo.' },
+        { role: 'assistant', content: 'Sur Vercel, avec le compte dédié Azur.' },
       ],
     })
     await m.processCognition(a.assistant_instance_id)
@@ -79,11 +79,11 @@ describe('cache des moteurs cognitifs', () => {
     m.decayCognition() // maintenance avant capture : moteur créé avec llm=null
     await m.captureTurn({
       instance: a.assistant_instance_id,
-      messages: [{ role: 'user', content: 'Le site Primo est déployé sur Vercel.' }],
+      messages: [{ role: 'user', content: 'Le site Azur est déployé sur Vercel.' }],
     })
     await m.processCognition(a.assistant_instance_id)
-    // Le recall par entité (expandEntities) retrouve le fait via « Vercel » ↔ « Primo ».
-    const r = m.recall({ instance: a.assistant_instance_id, query: 'Primo' })
+    // Le recall par entité (expandEntities) retrouve le fait via « Vercel » ↔ « Azur ».
+    const r = m.recall({ instance: a.assistant_instance_id, query: 'Azur' })
     expect(r.items.some(i => i.content.includes('Vercel'))).toBe(true)
   })
 })

@@ -79,7 +79,7 @@ Nouveau fait:
 Réponds UNIQUEMENT avec le texte de l'observation mise à jour (pas de JSON, pas de préfixe).`;
 
 const TOPIC_EXTRACT_PROMPT = `Quel est le sujet principal de ce fait ? Réponds en 2-4 mots maximum (le topic).
-Exemples: "Sol infrastructure", "Memoria config", "Bureau CRM", "Neto préférences", "API Twitter"
+Exemples: "Capella infrastructure", "Memoria config", "Bureau CRM", "Remi préférences", "API Twitter"
 
 Fait: "{FACT}"
 

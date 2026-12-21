@@ -31,9 +31,9 @@ const db = () => m['openContent'](m.paths.assistantDb(instance)).db
 describe('decidePattern(accept) consolide réellement', () => {
   it('un seul fait canonique reste actif, les autres membres pointent dessus, aucun fait perdu', () => {
     const ids = [
-      m.storeFact({ instance, content: 'Néto préfère les commits signés en français', category: 'preference' }),
-      m.storeFact({ instance, content: 'Néto préfère des commits français bien signés', category: 'preference' }),
-      m.storeFact({ instance, content: 'Préférence de Néto : commits signés français toujours', category: 'preference' }),
+      m.storeFact({ instance, content: 'Rémi préfère les commits signés en français', category: 'preference' }),
+      m.storeFact({ instance, content: 'Rémi préfère des commits français bien signés', category: 'preference' }),
+      m.storeFact({ instance, content: 'Préférence de Rémi : commits signés français toujours', category: 'preference' }),
     ].map(f => f.id)
     expect(m.detectPatterns(instance, 3).proposed).toBe(1)
     const pattern = m.listPatterns(instance)[0]!
@@ -55,7 +55,7 @@ describe('decidePattern(accept) consolide réellement', () => {
   })
 
   it('écarter (dismiss) ne touche à aucun fait', () => {
-    for (const t of ['Néto préfère les commits signés en français', 'Néto préfère des commits français bien signés', 'Préférence de Néto : commits signés français toujours']) {
+    for (const t of ['Rémi préfère les commits signés en français', 'Rémi préfère des commits français bien signés', 'Préférence de Rémi : commits signés français toujours']) {
       m.storeFact({ instance, content: t, category: 'preference' })
     }
     m.detectPatterns(instance, 3)

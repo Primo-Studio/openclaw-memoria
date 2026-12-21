@@ -191,7 +191,7 @@ describe('hard-delete — purge de TOUS les index vectoriels', () => {
 
 describe('hybridSearchFacts', () => {
   it('trouve par similarité sémantique ce que le FTS rate (synonyme)', async () => {
-    store.insertFact({ fact: 'L’automobile de Néto est garée au parking couvert', scope_id: 's1' })
+    store.insertFact({ fact: 'L’automobile de Rémi est garée au parking couvert', scope_id: 's1' })
     store.insertFact({ fact: 'La recette de cuisine du dimanche utilise du curcuma', scope_id: 's1' })
     await indexer.runAll()
     if (!vecOk()) return // mode dégradé couvert par le dernier test

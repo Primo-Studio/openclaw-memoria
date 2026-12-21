@@ -19,7 +19,7 @@ class FakeExtraction implements LlmProvider {
   readonly name = 'fake'
   readonly model = 'fake'
   facts: Array<{ fact: string; category: string; confidence: number }> = [
-    { fact: 'Neto Pompeu préfère le café serré', category: 'preference', confidence: 0.9 },
+    { fact: 'Remi Exemple préfère le café serré', category: 'preference', confidence: 0.9 },
   ]
   isAvailable(): Promise<boolean> {
     return Promise.resolve(true)
@@ -54,7 +54,7 @@ const privateDb = (a: PairAssistantResult) => m['openContent'](m.paths.assistant
 describe('partage d’un fait dormant (review-first)', () => {
   it('suggestIdentityFacts ne propose pas un fait encore en revue', async () => {
     m.setCaptureMode('review-first')
-    const cap = await m.captureTurn({ instance: codex.assistant_instance_id, messages: [{ role: 'assistant', content: 'Neto préfère le café serré.' }] })
+    const cap = await m.captureTurn({ instance: codex.assistant_instance_id, messages: [{ role: 'assistant', content: 'Remi préfère le café serré.' }] })
     expect(cap.facts_created).toBe(1)
     expect(m.listReview()).toHaveLength(1)
 
@@ -64,7 +64,7 @@ describe('partage d’un fait dormant (review-first)', () => {
 
   it('partager un dormant = le valider : visible des deux agents, revue vidée, aucun item orphelin', async () => {
     m.setCaptureMode('review-first')
-    await m.captureTurn({ instance: codex.assistant_instance_id, messages: [{ role: 'assistant', content: 'Neto préfère le café serré.' }] })
+    await m.captureTurn({ instance: codex.assistant_instance_id, messages: [{ role: 'assistant', content: 'Remi préfère le café serré.' }] })
     const pending = m.listReview()
     expect(pending).toHaveLength(1)
 
@@ -93,9 +93,9 @@ describe('partage d’un fait dormant (review-first)', () => {
  */
 describe('écriture directe dans `user`', () => {
   it('un fait posé par Codex dans `user` est rappelé par Claude, sans jamais toucher son privé', () => {
-    const f = m.storeFact({ instance: codex.assistant_instance_id, scope: 'user', content: 'Néto travaille depuis Saint-Laurent-du-Maroni', category: 'identity' })
+    const f = m.storeFact({ instance: codex.assistant_instance_id, scope: 'user', content: 'Rémi travaille depuis Saint-Malo', category: 'identity' })
     expect(f.visibility).toBe('shared')
-    const seen = m.recall({ instance: claude.assistant_instance_id, query: 'Néto travaille Saint-Laurent-du-Maroni' }).items
+    const seen = m.recall({ instance: claude.assistant_instance_id, query: 'Rémi travaille Saint-Malo' }).items
     expect(seen).toHaveLength(1)
     expect(seen[0]!.source_db).toBe('shared/user.sqlite')
     expect(privateDb(claude).getFact(f.id)).toBeNull()
@@ -137,7 +137,7 @@ describe('écriture directe dans `user`', () => {
  * partagée ne s'améliorait jamais par l'usage.
  */
 describe('opérations sur un fait partagé', () => {
-  const shareOne = (content = 'Néto préfère les réponses en français') => {
+  const shareOne = (content = 'Rémi préfère les réponses en français') => {
     const f = m.storeFact({ instance: codex.assistant_instance_id, content, category: 'preference' })
     m.shareFacts([f.id], 'user')
     return f.id
@@ -171,7 +171,7 @@ describe('opérations sur un fait partagé', () => {
 
   it('corriger un fait partagé : le remplaçant vit dans user.sqlite et l’autre agent le voit', () => {
     const id = shareOne()
-    const { replacement } = m.correctFact(claude.assistant_instance_id, id, 'Néto préfère les réponses en français, courtes')
+    const { replacement } = m.correctFact(claude.assistant_instance_id, id, 'Rémi préfère les réponses en français, courtes')
     expect(replacement).not.toBeNull()
     expect(userDb().getFact(replacement!.id)).not.toBeNull()
     expect(privateDb(claude).getFact(replacement!.id)).toBeNull()
@@ -183,8 +183,8 @@ describe('opérations sur un fait partagé', () => {
   })
 
   it('fusionner deux faits partagés', () => {
-    const a = shareOne('Néto écrit ses commits en français')
-    const b = shareOne('Néto rédige ses messages de commit en français')
+    const a = shareOne('Rémi écrit ses commits en français')
+    const b = shareOne('Rémi rédige ses messages de commit en français')
     expect(m.mergeFacts(claude.assistant_instance_id, a, [b]).merged).toEqual([b])
     const row = userDb().db.prepare('SELECT superseded_by FROM facts WHERE id = ?').get(b) as { superseded_by: string }
     expect(row.superseded_by).toBe(a)
@@ -198,8 +198,8 @@ describe('opérations sur un fait partagé', () => {
  */
 describe('dédoublonnage inter-DB au recall', () => {
   it('le même texte en privé et dans `user` ne remonte qu’une fois, copie partagée en tête', () => {
-    const mine = m.storeFact({ instance: claude.assistant_instance_id, content: 'Néto préfère les réponses en français' })
-    const theirs = m.storeFact({ instance: codex.assistant_instance_id, content: 'Néto préfère les réponses en français.' })
+    const mine = m.storeFact({ instance: claude.assistant_instance_id, content: 'Rémi préfère les réponses en français' })
+    const theirs = m.storeFact({ instance: codex.assistant_instance_id, content: 'Rémi préfère les réponses en français.' })
     m.shareFacts([theirs.id], 'user')
 
     const items = m.recall({ instance: claude.assistant_instance_id, query: 'réponses en français' }).items
@@ -218,7 +218,7 @@ describe('dédoublonnage inter-DB au recall', () => {
  */
 describe('dédup de capture contre les scopes partagés', () => {
   it('un fait déjà présent dans `user` n’est pas re-capturé en privé', async () => {
-    m.storeFact({ instance: codex.assistant_instance_id, scope: 'user', content: 'Neto Pompeu préfère le café serré', category: 'preference' })
+    m.storeFact({ instance: codex.assistant_instance_id, scope: 'user', content: 'Remi Exemple préfère le café serré', category: 'preference' })
     const cap = await m.captureTurn({ instance: claude.assistant_instance_id, messages: [{ role: 'user', content: 'Je préfère le café serré.' }] })
     expect(cap.facts_created).toBe(0)
     expect(privateDb(claude).countFacts()).toBe(0)
@@ -227,10 +227,10 @@ describe('dédup de capture contre les scopes partagés', () => {
   })
 
   it('findKnownDuplicate : cherche dans toutes les DB lisibles (privée + partagées)', () => {
-    const shared = m.storeFact({ instance: codex.assistant_instance_id, scope: 'user', content: 'Néto habite en Guyane' })
-    const mine = m.storeFact({ instance: claude.assistant_instance_id, content: 'Néto travaille sur Memoria' })
-    expect(m.findKnownDuplicate(claude.assistant_instance_id, 'Néto habite en Guyane.')?.existing.id).toBe(shared.id)
-    expect(m.findKnownDuplicate(claude.assistant_instance_id, 'Néto travaille sur Memoria')?.existing.id).toBe(mine.id)
+    const shared = m.storeFact({ instance: codex.assistant_instance_id, scope: 'user', content: 'Rémi habite en Bretagne' })
+    const mine = m.storeFact({ instance: claude.assistant_instance_id, content: 'Rémi travaille sur Memoria' })
+    expect(m.findKnownDuplicate(claude.assistant_instance_id, 'Rémi habite en Bretagne.')?.existing.id).toBe(shared.id)
+    expect(m.findKnownDuplicate(claude.assistant_instance_id, 'Rémi travaille sur Memoria')?.existing.id).toBe(mine.id)
     expect(m.findKnownDuplicate(claude.assistant_instance_id, 'Rien de connu ici')).toBeNull()
   })
 })

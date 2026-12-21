@@ -40,24 +40,24 @@ const db = new MemoriaDB(tmpDir);
 
 // Store facts
 const f1 = db.storeFact({
-  id: "test_1", fact: "Sol uses gemma3:4b for extraction",
+  id: "test_1", fact: "Capella uses gemma3:4b for extraction",
   category: "outil", confidence: 0.9, source: "test",
-  tags: "[]", agent: "koda", created_at: Date.now(), updated_at: Date.now(),
+  tags: "[]", agent: "merlin", created_at: Date.now(), updated_at: Date.now(),
   fact_type: "semantic"
 });
 assert(f1.id === "test_1", "storeFact returns correct id");
 
 const f2 = db.storeFact({
-  id: "test_2", fact: "Alexandre earns 5.19€/h",
+  id: "test_2", fact: "Mathis earns 11.20€/h",
   category: "rh", confidence: 0.85, source: "test",
-  tags: "[]", agent: "koda", created_at: Date.now(), updated_at: Date.now(),
+  tags: "[]", agent: "merlin", created_at: Date.now(), updated_at: Date.now(),
   fact_type: "semantic"
 });
 
 const f3 = db.storeFact({
-  id: "test_3", fact: "Alexandre earns 6.50€/h after raise",
+  id: "test_3", fact: "Mathis earns 11.80€/h after raise",
   category: "rh", confidence: 0.9, source: "test",
-  tags: "[]", agent: "koda", created_at: Date.now(), updated_at: Date.now(),
+  tags: "[]", agent: "merlin", created_at: Date.now(), updated_at: Date.now(),
   fact_type: "semantic"
 });
 
@@ -77,7 +77,7 @@ assert(superseded!.superseded === 1, "supersedeFact marks old fact");
 assert(superseded!.superseded_by === "test_3", "supersedeFact links to new fact");
 
 // Active search excludes superseded
-const activeResults = db.searchFacts("Alexandre", 5);
+const activeResults = db.searchFacts("Mathis", 5);
 assert(activeResults.every(f => f.superseded === 0), "searchFacts excludes superseded");
 
 // Stats
@@ -102,7 +102,7 @@ console.log("\n📊 Scoring Tests:");
 const nowMs = Date.now();
 const freshFact = {
   id: "score_1", fact: "Fresh fact", category: "savoir", confidence: 0.9,
-  source: "test", tags: "[]", agent: "koda",
+  source: "test", tags: "[]", agent: "merlin",
   created_at: nowMs - 3600000, updated_at: nowMs - 3600000, // 1 hour ago
   access_count: 0, last_accessed_at: null,
   superseded: 0, superseded_by: null, superseded_at: null,
@@ -164,39 +164,39 @@ console.log("\n🧩 Cluster Entity Tests:");
 
 // Store facts with known entities
 db.storeFact({
-  id: "ent_1", fact: "Sol runs Ollama with gemma3:4b",
+  id: "ent_1", fact: "Capella runs Ollama with gemma3:4b",
   category: "outil", confidence: 0.9, source: "test",
-  tags: "[]", agent: "koda", created_at: Date.now(), updated_at: Date.now(),
+  tags: "[]", agent: "merlin", created_at: Date.now(), updated_at: Date.now(),
   fact_type: "semantic"
 });
 db.storeFact({
-  id: "ent_2", fact: "Sol has nomic-embed-text-v2-moe installed",
+  id: "ent_2", fact: "Capella has nomic-embed-text-v2-moe installed",
   category: "outil", confidence: 0.9, source: "test",
-  tags: "[]", agent: "koda", created_at: Date.now(), updated_at: Date.now(),
+  tags: "[]", agent: "merlin", created_at: Date.now(), updated_at: Date.now(),
   fact_type: "semantic"
 });
 db.storeFact({
-  id: "ent_3", fact: "Sol is a Mac Mini available 24/7",
+  id: "ent_3", fact: "Capella is a Mac Mini available 24/7",
   category: "outil", confidence: 0.9, source: "test",
-  tags: "[]", agent: "koda", created_at: Date.now(), updated_at: Date.now(),
+  tags: "[]", agent: "merlin", created_at: Date.now(), updated_at: Date.now(),
   fact_type: "semantic"
 });
 
 // Verify the facts are stored and searchable
-const solFacts = db.searchFacts("Sol", 10);
-assert(solFacts.length >= 3, "Sol facts stored and searchable via FTS");
+const capellaFacts = db.searchFacts("Capella", 10);
+assert(capellaFacts.length >= 3, "Capella facts stored and searchable via FTS");
 
 // Verify cluster type can be stored
 db.storeFact({
   id: "cluster_test_1",
-  fact: "Sol (Mac Mini): machine dev 24/7, Ollama gemma3:4b + nomic-embed, disponible en permanence",
-  category: "outil", confidence: 0.85, source: "cluster:sol",
-  tags: JSON.stringify({ memberIds: ["ent_1", "ent_2", "ent_3"], entityName: "Sol", generatedAt: Date.now(), stale: false }),
+  fact: "Capella (Mac Mini): machine dev 24/7, Ollama gemma3:4b + nomic-embed, disponible en permanence",
+  category: "outil", confidence: 0.85, source: "cluster:capella",
+  tags: JSON.stringify({ memberIds: ["ent_1", "ent_2", "ent_3"], entityName: "Capella", generatedAt: Date.now(), stale: false }),
   agent: "memoria", created_at: Date.now(), updated_at: Date.now(),
   fact_type: "cluster" as any,
 });
 
-const clusterSearch = db.searchFacts("Sol Mac Mini", 10);
+const clusterSearch = db.searchFacts("Capella Mac Mini", 10);
 const hasCluster = clusterSearch.some(f => (f as any).fact_type === "cluster" || f.source?.startsWith("cluster:"));
 assert(hasCluster, "Cluster fact searchable via FTS");
 

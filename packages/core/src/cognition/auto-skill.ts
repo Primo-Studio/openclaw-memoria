@@ -2,7 +2,7 @@
  * Couche AUTO-SKILL (couche 23, bucket D « sur validation », spec §12).
  *
  * Objectif produit : quand un PATTERN a été ACCEPTÉ (l'humain a validé une
- * récurrence : « tu consolides toujours en Hello-Primo avant de pousser »), ou
+ * récurrence : « tu consolides toujours en Hello-Azur avant de pousser »), ou
  * qu'une PROCÉDURE revient régulièrement, on peut en faire une « skill » — une
  * procédure CONSOLIDÉE, réutilisable et retrouvable au recall. Cette couche
  * PROPOSE ces skills ; elle n'en crée AUCUNE sans validation explicite.

@@ -6,7 +6,7 @@
 > écran Réglages → Synchro, tests `sync-crypto` / `sync-merge` / `sync-engine` / `sync-http` (2 daemons réels) verts.
 > **Incrément 6 (relais NAS) non fait.** Écarts spec ↔ code : ⚪ ci-dessous = décrit mais absent du code.
 > Spec d'origine ancrée dans le code réel de `memoria-v1`.
-> Cible : Koda (Mac Studio), Luna (iMac), Claude Code (MacBook Pro), même LAN, NAS QNAP dispo.
+> Cible : Merlin (Mac Studio), Mira (iMac), Claude Code (MacBook Pro), même LAN, NAS QNAP dispo.
 
 Faits de code vérifiés (ancrage) :
 
@@ -40,7 +40,7 @@ Notes /10, une phrase de justification par cellule.
 
 ## 2. Architecture retenue — HUB-and-spoke avec relais NAS de secours (hybride)
 
-**Topologie nominale = hub-and-spoke** (hub = Koda/Mac Studio, toujours allumé). C'est le meilleur compromis simplicité non-dev + effort + cohérence (écritures partagées sérialisées en un point, conflits résolus une fois). **On greffe deux idées des perdants** pour couvrir sa faiblesse (SPOF/offline) : (a) **chaque spoke garde une copie locale complète** des scopes partagés (du mesh) → l'historique n'est jamais sur la seule machine hub et chaque spoke marche hors-ligne ; (b) **relais NAS optionnel** (du relais) comme boîte aux lettres chiffrée pour bootstrapper/rattraper **quand le hub dort**, et comme cible de backup à froid. Le NAS ne porte jamais de SQLite — uniquement des `.mbx`/`.snap`/`hub.json` opaques. Pas de mesh, pas de multi-hub.
+**Topologie nominale = hub-and-spoke** (hub = Merlin/Mac Studio, toujours allumé). C'est le meilleur compromis simplicité non-dev + effort + cohérence (écritures partagées sérialisées en un point, conflits résolus une fois). **On greffe deux idées des perdants** pour couvrir sa faiblesse (SPOF/offline) : (a) **chaque spoke garde une copie locale complète** des scopes partagés (du mesh) → l'historique n'est jamais sur la seule machine hub et chaque spoke marche hors-ligne ; (b) **relais NAS optionnel** (du relais) comme boîte aux lettres chiffrée pour bootstrapper/rattraper **quand le hub dort**, et comme cible de backup à froid. Le NAS ne porte jamais de SQLite, uniquement des `.mbx`/`.snap`/`hub.json` opaques. Pas de mesh, pas de multi-hub.
 
 ---
 
@@ -48,8 +48,8 @@ Notes /10, une phrase de justification par cellule.
 
 ### 3.0 Vocabulaire
 
-- **hub** : le daemon canonique des scopes partagés (Koda). Détient `shared/*.sqlite` de référence + sert `/v1/sync/*` sur l'IP LAN.
-- **spoke** : Luna, Claude Code. Gardent leur `memory.sqlite` privé + une **copie locale complète** des `shared/*.sqlite`. Tirent/poussent vers le hub.
+- **hub** : le daemon canonique des scopes partagés (Merlin). Détient `shared/*.sqlite` de référence + sert `/v1/sync/*` sur l'IP LAN.
+- **spoke** : Mira, Claude Code. Gardent leur `memory.sqlite` privé + une **copie locale complète** des `shared/*.sqlite`. Tirent/poussent vers le hub.
 - **GVK** (Group Vault Key) : clé AES-256 du groupe, chiffre les **valeurs** de secrets en transit. En Keychain local sur chaque machine.
 - **CPK** (Cluster Pairing Key) : PSK 32 o, signe HMAC chaque requête de sync (authenticité + anti-MITM). En Keychain local.
 - **machine_id** : identité stable persistée (≠ `daemonId` éphémère du boot).
@@ -58,7 +58,7 @@ Notes /10, une phrase de justification par cellule.
 
 ```
                  ┌──────────── LAN ────────────┐
-   Luna (spoke) ─┤  pull/push  /v1/sync/*  HMAC ├─ Koda (HUB)
+   Mira (spoke) ─┤  pull/push  /v1/sync/*  HMAC ├─ Merlin (HUB)
    Claude (spoke)┘   (copie locale shared/*)    └─ shared/*.sqlite canon (disque local)
                               │
                      QNAP (secours, opaque) :
@@ -78,9 +78,9 @@ Le hub n'expose **que** `/v1/sync/*` sur l'IP LAN. `/v1/admin/*` et `/v1/memory/
 CREATE TABLE sync_peers (
   id              TEXT PRIMARY KEY,
   machine_id      TEXT NOT NULL UNIQUE,
-  display_name    TEXT NOT NULL,                 -- "Luna (iMac)"
+  display_name    TEXT NOT NULL,                 -- "Mira (iMac)"
   role            TEXT NOT NULL CHECK (role IN ('hub','spoke')),
-  host            TEXT,                           -- "192.168.1.20:47600" (le hub, côté spoke)
+  host            TEXT,                           -- "192.168.0.10:47600" (le hub, côté spoke)
   peer_token_hash TEXT NOT NULL,                  -- hash du token long-terme (jamais en clair)
   cpk_location    TEXT NOT NULL,                  -- 'keychain:memoria/cpk-<machine_id>'
   allowed_scopes  TEXT NOT NULL DEFAULT '[]',     -- whitelist d'IDs de scopes servis à ce pair
@@ -162,17 +162,17 @@ Le perdant n'est **pas détruit** : on le marque `superseded=1, superseded_by=<g
 
 ```json
 {
-  "scope_id": "scope_org_primo",
+  "scope_id": "scope_org_azur",
   "facts": [
     {
       "id": "f_abc",
-      "fact": "ligne de commande de déploiement bureau-primobot : ...",
+      "fact": "ligne de commande de déploiement bureau-azurbot : ...",
       "category": "command", "fact_type": "statement", "confidence": 0.9,
-      "scope_id": "scope_org_primo",
+      "scope_id": "scope_org_azur",
       "sensitivity": "normal", "visibility": "shared",
       "tags": ["deploy"], "entity_ids": [],
       "lifecycle_state": "active", "superseded": 0, "superseded_by": null,
-      "origin_machine_id": "koda-a1b2c3", "origin_rev": 7,
+      "origin_machine_id": "merlin-a1b2c3", "origin_rev": 7,
       "content_hash": "9f2c...", "deleted_at": null,
       "created_at": "2026-06-10T08:00:00.000Z",
       "updated_at": "2026-06-11T09:00:00.000Z"
@@ -180,7 +180,7 @@ Le perdant n'est **pas détruit** : on le marque `superseded=1, superseded_by=<g
   ],
   "tombstones": [
     { "id": "f_old", "deleted_at": "2026-06-11T09:05:00.000Z",
-      "origin_machine_id": "luna-d4e5f6", "origin_rev": 3 }
+      "origin_machine_id": "mira-d4e5f6", "origin_rev": 3 }
   ],
   "next_cursor": "2026-06-11T09:05:00.000Z",
   "has_more": false
@@ -199,12 +199,12 @@ Le perdant n'est **pas détruit** : on le marque `superseded=1, superseded_by=<g
 
 **Principe** : `secret_refs` (métadonnée gouvernée) voyage comme un fait ; **la valeur** ne transite que chiffrée **GVK**, jamais en clair, jamais dans facts/.md/logs/audit (gate `secrets/types.ts` intact ; dernier rempart `RegexRedactor` avant émission réseau).
 
-**Trajet d'un mot de passe Koda → Luna :**
-1. Sur le hub, `set` d'un secret partagé (scope ≠ private, `syncable=1`) : valeur dans le Keychain local Koda (inchangé) **+** chiffrée AES-256-GCM(value, GVK) → ligne `shared_secret_envelopes` (`{iv,tag,data}`, format exact d'`aes-vault.ts`).
+**Trajet d'un mot de passe Merlin → Mira :**
+1. Sur le hub, `set` d'un secret partagé (scope ≠ private, `syncable=1`) : valeur dans le Keychain local Merlin (inchangé) **+** chiffrée AES-256-GCM(value, GVK) → ligne `shared_secret_envelopes` (`{iv,tag,data}`, format exact d'`aes-vault.ts`).
 2. `GET /v1/sync/secrets?scope=<id>` renvoie **l'enveloppe chiffrée** + le `secret_refs` correspondant. Jamais le plaintext.
-3. Luna déchiffre **localement** avec sa GVK (Keychain), vérifie sa policy `secret_access` locale, puis range la valeur dans **son** Keychain via `SecretProvider.set`. Si le tag GCM est invalide (mauvaise clé) → `null` + warn, jamais de plaintext corrompu.
+3. Mira déchiffre **localement** avec sa GVK (Keychain), vérifie sa policy `secret_access` locale, puis range la valeur dans **son** Keychain via `SecretProvider.set`. Si le tag GCM est invalide (mauvaise clé) → `null` + warn, jamais de plaintext corrompu.
 
-Un secret n'est servi à un spoke que si : `syncable=1` **ET** agent demandeur ∈ `allowed_assistants` **ET** `assistant_scope_policy.secret_access != 'none'`. Les secrets `critical` sont `syncable=0` par défaut (opt-in conscient de Néto).
+Un secret n'est servi à un spoke que si : `syncable=1` **ET** agent demandeur ∈ `allowed_assistants` **ET** `assistant_scope_policy.secret_access != 'none'`. Les secrets `critical` sont `syncable=0` par défaut (opt-in conscient de Rémi).
 
 **Rôles** :
 
@@ -221,7 +221,7 @@ Un secret n'est servi à un spoke que si : `syncable=1` **ET** agent demandeur �
 **Établissement (réutilise le pairing existant, type `machine`)** :
 1. Hub : `memoria sync invite` → ligne `pairings` (code one-shot, `code_hash`, TTL 10 min) + affiche IP:port LAN du hub.
 2. Spoke : `memoria sync join --hub <ip:port> --code XXXX-XXXX` → `POST /v1/sync/pairing/complete` (route **sans Bearer**, le code TTL **est** le secret, exactement comme `/v1/pairing/complete` aujourd'hui).
-3. Le hub répond `{ peer_token, cpk, sealed_gvk }`, crée la ligne `sync_peers`. `peer_token` + `cpk` rangés chmod 600 / Keychain côté spoke. `sealed_gvk = AES-GCM(GVK, scrypt(code))` → Luna descelle une seule fois, range GVK en Keychain, le code expire.
+3. Le hub répond `{ peer_token, cpk, sealed_gvk }`, crée la ligne `sync_peers`. `peer_token` + `cpk` rangés chmod 600 / Keychain côté spoke. `sealed_gvk = AES-GCM(GVK, scrypt(code))` → Mira descelle une seule fois, range GVK en Keychain, le code expire.
 
 **Preuve d'identité à CHAQUE requête `/v1/sync/*`** :
 - **Bearer `peer_token`** (comparé `timingSafeEqual`, helper déjà présent L596).
@@ -233,12 +233,12 @@ Un secret n'est servi à un spoke que si : `syncable=1` **ET** agent demandeur �
 
 **TLS ?** Non requis. Les **valeurs de secrets sont déjà chiffrées GVK avant d'entrer dans HTTP**, et chaque requête est HMAC-signée (intégrité + anti-rejeu). Un sniff LAN ne révèle aucun plaintext de secret et ne peut rien forger. TLS self-signed reste **optionnel** (`sync.tls=true`, empreinte épinglée au pairing) pour qui veut le confidentiel de transport total — on évite la PKI pour un public non-dev.
 
-### 3.6 Bootstrap d'une machine neuve (iMac de Luna)
+### 3.6 Bootstrap d'une machine neuve (iMac de Mira)
 
-Côté Luna, **une seule commande** (calquée sur `connect.ts`) :
+Côté Mira, **une seule commande** (calquée sur `connect.ts`) :
 
 ```bash
-memoria sync join --hub 192.168.1.20:47600 --code 4F2A-9C1E
+memoria sync join --hub 192.168.0.10:47600 --code 4F2A-9C1E
 ```
 
 Enchaîne automatiquement :
@@ -246,7 +246,7 @@ Enchaîne automatiquement :
 2. `POST /v1/sync/pairing/complete` → `{ peer_token, cpk, sealed_gvk }`. Descelle GVK (`scrypt(code)`), range GVK+CPK en Keychain, `peer_token` chmod 600.
 3. **Snapshot initial** par scope autorisé : `GET /v1/sync/snapshot?scope=<id>` → crée localement `shared/<scope>.sqlite` (chemin via `storagePaths`, **disque local**), insère en bloc (`INSERT OR IGNORE`, transaction, pattern `shareFacts`). Watermark = `max(updated_at)` du snapshot.
 4. **Secrets** : `GET /v1/sync/secrets?scope=<id>` → enveloppes → déchiffre GVK → `SecretProvider.set` local. `secret_refs` synchronisés en métadonnée.
-5. Enregistre scopes/policies pour l'agent Luna.
+5. Enregistre scopes/policies pour l'agent Mira.
 
 **Cas hub éteint au moment du bootstrap** (greffe du relais) : si `--hub` injoignable mais NAS dispo, `memoria sync join --code <…> --from-nas /Volumes/MemoriaSync` lit `bootstrap.snap` + `sealed_gvk` déposés sur le QNAP (chiffrés GVK+CPK, le NAS ne peut pas les ouvrir). Une commande, un code, même sans aucun pair allumé.
 
@@ -270,8 +270,8 @@ Enchaîne automatiquement :
 [sync]
 enabled       = true
 role          = "hub"                  # "hub" | "spoke"
-machine_id    = "koda-a1b2c3"          # stable, généré au 1er boot si absent
-hub           = "192.168.1.20:47600"   # (spoke uniquement)
+machine_id    = "merlin-a1b2c3"          # stable, généré au 1er boot si absent
+hub           = "192.168.0.10:47600"   # (spoke uniquement)
 listen_lan    = "0.0.0.0:47600"        # (hub) listener LAN dédié /v1/sync/*  (≠ port loopback admin/memory)
 interval_sec  = 120
 tls           = false
@@ -396,13 +396,13 @@ Chaque incrément est testable et apporte de la valeur seul.
 
 ### Incrément 3 — Pull/push des facts + curseur (le cœur fonctionnel)
 
-**Valeur seule** : Luna voit les facts partagés de Koda et inversement — le besoin métier #1 (lignes de commande, infos user/org/projet) est rempli.
+**Valeur seule** : Mira voit les facts partagés de Merlin et inversement, le besoin métier #1 (lignes de commande, infos user/org/projet) est rempli.
 **Fichiers** : `registry-schema.ts` (`sync_cursor`), `sync/engine.ts` (`collectDelta`, `applyIncoming`, `pull`, `push`, `syncAll`, `tick`), `server.ts` (`/v1/sync/pull|push|snapshot`), `client.ts` (`syncPull|syncPush|syncSnapshot|syncNow`), timer boot, CLI `sync now|status`.
 **Tests** : delta respecte le watermark (rien de re-pull) ; whitelist scopes (private/legacy jamais émis — assert dur) ; idempotence (`INSERT OR IGNORE` + LWW, double pull = no-op) ; pagination `has_more` ; hub down → spoke continue local + rattrape au retour ; pas de ping-pong (2 ticks consécutifs stables) ; compteurs d'usage **non** synchronisés.
 
 ### Incrément 4 — Coffre inter-machines (secrets)
 
-**Valeur seule** : Luna lit les mots de passe que Koda détient — le besoin métier #2.
+**Valeur seule** : Mira lit les mots de passe que Merlin détient, le besoin métier #2.
 **Fichiers** : `registry-schema.ts` (`shared_secret_envelopes`), `secrets/index.ts` (`groupVaultKey`, `clusterPairingKey`), `sync/secrets-sync.ts`, `server.ts` (`/v1/sync/secrets`, `sealed_gvk` dans pairing/complete), `engine/memoria.ts` (`set` secret partagé → enveloppe), CLI `rotate-key`.
 **Tests** : valeur jamais en clair dans `facts`/`audit`/stdout/`.mbx` (test type `secrets-gate`) ; round-trip seal/open GVK ; mauvaise GVK → `null` + warn, pas de crash ; `syncable=0` (critical) non servi sauf opt-in ; `allowed_assistants` + `secret_access` honorés ; descellement GVK via `scrypt(code)` au pairing ; `rotate-key` re-scelle tout + invalide l'ancien.
 
@@ -447,15 +447,15 @@ Chaque incrément est testable et apporte de la valeur seul.
 
 ## Fichiers de référence (absolus)
 
-- `/Users/primostudio/openclaw-memoria/packages/core/src/config.ts` — `MemoriaConfig`, `resolveStorageRoot`, `storagePaths`, `moveStorage` (tmp+rename).
-- `/Users/primostudio/openclaw-memoria/packages/core/src/storage/registry-schema.ts` — **migration v4** (sync_peers, sync_cursor, shared_secret_envelopes, sync_nonces) ; `secret_refs` L135, `pairings` L112.
-- `/Users/primostudio/openclaw-memoria/packages/core/src/storage/content-schema.ts` — **migration v2** (origin_*, content_hash, deleted_at) ; `facts` L31.
-- `/Users/primostudio/openclaw-memoria/packages/core/src/storage/migrations.ts` — type `Migration` (mécanisme versionné).
-- `/Users/primostudio/openclaw-memoria/packages/core/src/storage/network-guard.ts` — contrainte dure NAS.
-- `/Users/primostudio/openclaw-memoria/packages/core/src/secrets/{index,aes-vault,types,redaction}.ts` — GVK/CPK + enveloppes GCM, gate dur.
-- `/Users/primostudio/openclaw-memoria/packages/daemon/src/server.ts` — routes `/v1/sync/*`, extension LAN ciblée, HMAC, timer post-`replayWal` (L504/L528/L578).
-- `/Users/primostudio/openclaw-memoria/packages/daemon/src/client.ts` — méthodes `sync*` + `ensureDaemon`.
-- `/Users/primostudio/openclaw-memoria/packages/mcp/src/connect.ts` — modèle de la commande unique (`sync join`).
-- `/Users/primostudio/openclaw-memoria/packages/core/src/engine/memoria.ts` — `shareFacts`/`storeFact` (pattern `INSERT OR IGNORE` + transaction + guard private).
-- Nouveau : `/Users/primostudio/openclaw-memoria/packages/core/src/sync/{clock,merge,secrets-sync,peer-auth,engine}.ts`.
-- Nouveau : `/Users/primostudio/openclaw-memoria/packages/mcp/src/sync-join.ts`.
+- `~/openclaw-memoria/packages/core/src/config.ts` : `MemoriaConfig`, `resolveStorageRoot`, `storagePaths`, `moveStorage` (tmp+rename).
+- `~/openclaw-memoria/packages/core/src/storage/registry-schema.ts` : **migration v4** (sync_peers, sync_cursor, shared_secret_envelopes, sync_nonces) ; `secret_refs` L135, `pairings` L112.
+- `~/openclaw-memoria/packages/core/src/storage/content-schema.ts` : **migration v2** (origin_*, content_hash, deleted_at) ; `facts` L31.
+- `~/openclaw-memoria/packages/core/src/storage/migrations.ts` : type `Migration` (mécanisme versionné).
+- `~/openclaw-memoria/packages/core/src/storage/network-guard.ts` : contrainte dure NAS.
+- `~/openclaw-memoria/packages/core/src/secrets/{index,aes-vault,types,redaction}.ts` : GVK/CPK + enveloppes GCM, gate dur.
+- `~/openclaw-memoria/packages/daemon/src/server.ts` : routes `/v1/sync/*`, extension LAN ciblée, HMAC, timer post-`replayWal` (L504/L528/L578).
+- `~/openclaw-memoria/packages/daemon/src/client.ts` : méthodes `sync*` + `ensureDaemon`.
+- `~/openclaw-memoria/packages/mcp/src/connect.ts` : modèle de la commande unique (`sync join`).
+- `~/openclaw-memoria/packages/core/src/engine/memoria.ts` : `shareFacts`/`storeFact` (pattern `INSERT OR IGNORE` + transaction + guard private).
+- Nouveau : `~/openclaw-memoria/packages/core/src/sync/{clock,merge,secrets-sync,peer-auth,engine}.ts`.
+- Nouveau : `~/openclaw-memoria/packages/mcp/src/sync-join.ts`.

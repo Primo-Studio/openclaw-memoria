@@ -8,7 +8,7 @@
 # Idempotent : seules les NOUVELLES fenêtres de conversation sont analysées.
 set -u
 
-# Tout est surchargeable par l'environnement (défauts = poste de Néto) : c'est
+# Tout est surchargeable par l'environnement (défauts trouvés sur ce poste) : c'est
 # ce qui rend le script TESTABLE sans daemon réel ni ~/.memoria, et portable
 # sur une autre machine sans l'éditer.
 #   MEMORIA_NODE      binaire node          MEMORIA_REPO_DIR  dépôt (CLI construite)
@@ -28,8 +28,20 @@ set -u
 #                                   [triage] suivi_jours est absent ou 0 dans config.toml
 #   MEMORIA_AUTO_SUIVI_MAX_CALLS    appels au modèle par passage du suivi (défaut 30)
 #   MEMORIA_AUTO_SUIVI_MAX          souvenirs de suivi validés par passage (défaut 200)
-NODE="${MEMORIA_NODE:-/Users/primostudio/.nvm/versions/node/v22.22.2/bin/node}"
-ROOT="${MEMORIA_REPO_DIR:-/Users/primostudio/openclaw-memoria}"
+# Node par défaut : launchd lance ce script avec un PATH réduit, sans nvm ni
+# Homebrew. On cherche donc d'abord le Node de nvm (la version la plus haute
+# installée), puis Homebrew, puis /usr/local, et seulement en dernier le PATH.
+default_node() {
+  _found=""
+  for _c in "$HOME"/.nvm/versions/node/*/bin/node; do [ -x "$_c" ] && _found="$_c"; done
+  for _c in /opt/homebrew/bin/node /usr/local/bin/node; do [ -z "$_found" ] && [ -x "$_c" ] && _found="$_c"; done
+  [ -n "$_found" ] || _found="$(command -v node 2>/dev/null || true)"
+  printf '%s' "$_found"
+}
+NODE="${MEMORIA_NODE:-$(default_node)}"
+# Le dépôt par défaut est celui qui contient ce script (scripts/..), où qu'il
+# soit installé : aucun chemin de poste écrit en dur.
+ROOT="${MEMORIA_REPO_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
 CLI="${MEMORIA_CLI:-$ROOT/packages/cli/dist/bin.js}"
 DATA="${MEMORIA_HOME:-$HOME/.memoria/data}"
 LOG="${MEMORIA_AUTO_IMPORT_LOG:-$HOME/.memoria/auto-import.log}"

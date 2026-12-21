@@ -18,6 +18,8 @@ import {
   DoctorCommand,
   ForgetCommand,
   InitCommand,
+  OwnerSetCommand,
+  OwnerShowCommand,
   PairCommand,
   RevokeCommand,
   StartCommand,
@@ -90,10 +92,41 @@ describe('enregistrement des commandes', () => {
       [['stats'], StatsCommand],
       [['forget', '--id', 'abc'], ForgetCommand],
       [['audit'], AuditCommand],
+      [['owner'], OwnerShowCommand],
+      [['owner', 'set', '--name', 'X'], OwnerSetCommand],
     ]
     for (const [argv, klass] of cases) {
       expect(cli.process(argv), argv.join(' ')).toBeInstanceOf(klass)
     }
+  })
+})
+
+describe('owner (profil du propriétaire)', () => {
+  it('sans rien déclaré : le dit et donne la commande pour se déclarer', async () => {
+    const io = makeIo()
+    expect(await buildCli().run(args('owner'), io.context)).toBe(0)
+    expect(io.out()).toContain('(non déclaré)')
+    expect(io.out()).toContain('memoria owner set')
+  })
+
+  it('owner set sans daemon : écrit les réglages lus par le Partage et le tri', async () => {
+    const io = makeIo()
+    const code = await buildCli().run(args('owner', 'set', '--name', 'Hélène Exemple', '--context', 'Je dirige l’Atelier Brume.'), io.context)
+    expect(code).toBe(0)
+    expect(io.out()).toContain('Hélène Exemple')
+    expect(io.out()).not.toContain('Aucun nom à chercher')
+    const m = Memoria.init({ storageRoot: root, configPath: cfg })
+    try {
+      expect(m.ownerProfile()).toEqual({ display_name: 'Hélène Exemple', context: 'Je dirige l’Atelier Brume.', declared: true })
+    } finally {
+      m.close()
+    }
+  })
+
+  it('owner set sans option : refusé, rien d’écrit', async () => {
+    const io = makeIo()
+    expect(await buildCli().run(args('owner', 'set'), io.context)).toBe(1)
+    expect(io.err()).toContain('--name ou --context')
   })
 })
 

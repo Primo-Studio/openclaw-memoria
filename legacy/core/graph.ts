@@ -2,7 +2,7 @@
  * Memoria — Layer 5: Knowledge Graph
  * 
  * Extracts entities (person/project/tool/concept/place) and relations from facts via LLM.
- * Enables associative recall: "Bureau" → Convex, CRM, Qonto, Alexandre...
+ * Enables associative recall: "Bureau" → Convex, CRM, Banqo, Mathis...
  * 
  * Key methods:
  *   extractAndStore(facts) — LLM extracts entities/relations, stores in DB

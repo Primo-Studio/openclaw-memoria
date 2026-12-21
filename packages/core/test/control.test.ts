@@ -81,7 +81,7 @@ describe('storageInfo + moveStorage', () => {
     // poser un fait puis fermer (DB non ouverte pendant le move)
     const m = Memoria.init({ storageRoot: from, configPath, llm: { extraction: null } })
     const a = m.pairAssistant({ type: 'claude-code' })
-    m.storeFact({ instance: a.assistant_instance_id, content: 'Néto utilise une clé USB pour la mémoire portable' })
+    m.storeFact({ instance: a.assistant_instance_id, content: 'Rémi utilise une clé USB pour la mémoire portable' })
     m.close()
 
     const res = moveStorage({ from, to, configPath })

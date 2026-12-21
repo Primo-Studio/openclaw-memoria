@@ -20,9 +20,9 @@ RESULTS_PATH = f"/tmp/results-v34-{time.strftime('%Y%m%d-%H%M%S')}.json"
 
 # Known entities for clustering
 KNOWN_ENTITIES = [
-    "Sol", "Luna", "Koda", "Neto", "Bureau", "Convex", "Primask",
-    "DockGroups", "Memoria", "Ollama", "Cloudflare", "Vercel",
-    "Qonto", "Alexandre", "Pierre", "Primo Studio", "LM Studio"
+    "Capella", "Mira", "Merlin", "Remi", "Bureau", "Convex", "Maskly",
+    "QuaiGroups", "Memoria", "Ollama", "Cloudflare", "Vercel",
+    "Banqo", "Mathis", "Hugo", "Azur Studio", "LM Studio"
 ]
 
 CONCEPT_MAP = {
@@ -41,29 +41,29 @@ CONCEPT_MAP = {
 
 SESSIONS = [
     {"id": "s1", "messages": [
-        "J'ai configuré Ollama sur Sol avec gemma3:4b comme modèle d'extraction.",
+        "J'ai configuré Ollama sur Capella avec gemma3:4b comme modèle d'extraction.",
         "Les embeddings utilisent nomic-embed-text-v2-moe avec 768 dimensions.",
         "Le fallback chain est Ollama → LM Studio → OpenAI."
     ]},
     {"id": "s2", "messages": [
         "Bureau utilise Convex comme backend avec des subscriptions useQuery en temps réel.",
         "Le module CRM gère 11 structures : entreprises, associations et collectivités.",
-        "La sync Qonto se fait via une action Convex, pas un script bash."
+        "La sync Banqo se fait via une action Convex, pas un script bash."
     ]},
     {"id": "s3", "messages": [
-        "Neto travaille depuis la Guyane française, timezone America/Cayenne (GMT-3).",
+        "Remi travaille depuis la Bretagne, timezone Europe/Paris (GMT+1).",
         "Il préfère le step-by-step et déteste les régressions.",
         "Sa machine principale est un Mac Studio avec 64 Go de RAM."
     ]},
     {"id": "s4", "messages": [
-        "Primask est une app de planning développée par Primo Studio.",
+        "Maskly est une app de planning développée par Azur Studio.",
         "Le deploy se fait via GitHub → Vercel avec auto-deploy.",
-        "Le token Hello-Primo est utilisé pour les projets Bureau sur Vercel."
+        "Le token Hello-Azur est utilisé pour les projets Bureau sur Vercel."
     ]},
     {"id": "s5", "messages": [
-        "Luna est un iMac qui gère les emails et le calendrier via CalDAV iCloud.",
-        "Sol est un Mac Mini disponible 24/7 pour les tâches de dev.",
-        "Koda est le dev AI senior, promu le 22 mars 2026."
+        "Mira est un iMac qui gère les emails et le calendrier via CalDAV iCloud.",
+        "Capella est un Mac Mini disponible 24/7 pour les tâches de dev.",
+        "Merlin est le dev AI senior, promu le 22 mars 2026."
     ]},
     {"id": "s6", "messages": [
         "Le benchmark LongMemEval-S teste 6 catégories : SSU, SSA, SSP, KU, TR, MS.",
@@ -71,7 +71,7 @@ SESSIONS = [
         "KU (Knowledge Update) est le point faible : 0/5 correct."
     ]},
     {"id": "s7", "messages": [
-        "DockGroups est une app macOS menu bar pour organiser le Dock.",
+        "QuaiGroups est une app macOS menu bar pour organiser le Dock.",
         "Le drag & drop a été retiré car instable dans MenuBarExtra.",
         "Version actuelle : v0.5.0 avec apply-to-dock sécurisé via SIGHUP."
     ]},
@@ -82,49 +82,49 @@ SESSIONS = [
         "Le hybridSearch est adaptatif : plus de poids cosine pour les queries courtes."
     ]},
     {"id": "s9", "messages": [
-        "Alexandre est en amélioration, son taux horaire est de 5.19€/h.",
-        "Pierre a terminé son contrat, non renouvelé. Son taux était de 7.39€/h.",
-        "Le CA 2025 était de 111 223€, objectif 2026 : 80-100K€.",
-        "Update : Alexandre a été augmenté à 6.50€/h suite à sa progression."
+        "Mathis est en amélioration, son taux horaire est de 11.20€/h.",
+        "Hugo a terminé son contrat, non renouvelé. Son taux était de 12.40€/h.",
+        "Le CA 2025 était de 250 000€, objectif 2026 : 150-200K€.",
+        "Update : Mathis a été augmenté à 11.80€/h suite à sa progression."
     ]},
     {"id": "s10", "messages": [
-        "Cloudflare gère le DNS de primo-studio.fr avec proxy vers Vercel (front) et tunnel vers NAS (Directus).",
-        "Le zone ID Cloudflare est 403c7dc0dfe5c1ec6e94d92d8d0765ba.",
-        "Transport Rino est un MVP offline-first avec signatures intégrées au parcours terrain."
+        "Cloudflare gère le DNS de studio.example avec proxy vers Vercel (front) et tunnel vers NAS (Directus).",
+        "Le zone ID Cloudflare est 0123456789abcdef0123456789abcdef.",
+        "Transport Ondine est un MVP offline-first avec signatures intégrées au parcours terrain."
     ]}
 ]
 
 QUESTIONS = [
-    {"q": "Quel modèle d'extraction est configuré sur Sol ?", "expected": "gemma3:4b", "cat": "SSU", "session": "s1"},
+    {"q": "Quel modèle d'extraction est configuré sur Capella ?", "expected": "gemma3:4b", "cat": "SSU", "session": "s1"},
     {"q": "Combien de structures gère le CRM Bureau ?", "expected": "11", "cat": "SSU", "session": "s2"},
-    {"q": "Quelle est la timezone de Neto ?", "expected": "America/Cayenne", "cat": "SSU", "session": "s3"},
-    {"q": "Comment se fait le deploy de Primask ?", "expected": "GitHub vers Vercel auto-deploy", "cat": "SSU", "session": "s4"},
-    {"q": "Quel est le rôle de Luna ?", "expected": "iMac, emails et calendrier", "cat": "SSU", "session": "s5"},
+    {"q": "Quelle est la timezone de Remi ?", "expected": "Europe/Paris", "cat": "SSU", "session": "s3"},
+    {"q": "Comment se fait le deploy de Maskly ?", "expected": "GitHub vers Vercel auto-deploy", "cat": "SSU", "session": "s4"},
+    {"q": "Quel est le rôle de Mira ?", "expected": "iMac, emails et calendrier", "cat": "SSU", "session": "s5"},
     {"q": "Quels sont les 3 niveaux du fallback chain de Memoria ?", "expected": "Ollama, LM Studio, OpenAI", "cat": "SSA", "session": "s1"},
     {"q": "Quels types de structures le CRM Bureau gère-t-il ?", "expected": "entreprises, associations, collectivités", "cat": "SSA", "session": "s2"},
-    {"q": "Quelles sont les 3 machines de l'équipe et leurs rôles ?", "expected": "Mac Studio (Neto), iMac Luna (emails/cal), Mac Mini Sol (dev 24/7)", "cat": "SSA", "session": "s5"},
+    {"q": "Quelles sont les 3 machines de l'équipe et leurs rôles ?", "expected": "Mac Studio (Remi), iMac Mira (emails/cal), Mac Mini Capella (dev 24/7)", "cat": "SSA", "session": "s5"},
     {"q": "Quelles features a apporté Memoria v3.2.0 ?", "expected": "reasoning models, dated recall, procedures multi-phrases, adaptive hybridSearch", "cat": "SSA", "session": "s8"},
-    {"q": "Quels services Cloudflare fournit pour primo-studio.fr ?", "expected": "DNS, proxy Vercel front, tunnel NAS Directus", "cat": "SSA", "session": "s10"},
+    {"q": "Quels services Cloudflare fournit pour studio.example ?", "expected": "DNS, proxy Vercel front, tunnel NAS Directus", "cat": "SSA", "session": "s10"},
     {"q": "Comment configurer le fallback chain Memoria ?", "expected": "Ollama → LM Studio → OpenAI dans la config", "cat": "SSP", "session": "s1"},
-    {"q": "Comment synchroniser Qonto avec Bureau ?", "expected": "via action Convex syncQonto, pas script bash", "cat": "SSP", "session": "s2"},
+    {"q": "Comment synchroniser Banqo avec Bureau ?", "expected": "via action Convex syncBanqo, pas script bash", "cat": "SSP", "session": "s2"},
     {"q": "Quelle est la procédure pour déployer sur Vercel ?", "expected": "push GitHub déclenche auto-deploy", "cat": "SSP", "session": "s4"},
-    {"q": "Comment appliquer les groupes au Dock dans DockGroups ?", "expected": "apply-to-dock sécurisé via SIGHUP", "cat": "SSP", "session": "s7"},
+    {"q": "Comment appliquer les groupes au Dock dans QuaiGroups ?", "expected": "apply-to-dock sécurisé via SIGHUP", "cat": "SSP", "session": "s7"},
     {"q": "Comment fonctionne le hybridSearch adaptatif ?", "expected": "plus de poids cosine pour queries courtes, plus FTS pour queries longues", "cat": "SSP", "session": "s8"},
-    {"q": "Quel est le taux horaire actuel d'Alexandre ?", "expected": "6.50€/h", "cat": "KU", "session": "s9"},
-    {"q": "Pierre travaille-t-il encore chez Primo Studio ?", "expected": "non, contrat terminé", "cat": "KU", "session": "s9"},
-    {"q": "Le drag & drop fonctionne-t-il dans DockGroups ?", "expected": "non, retiré car instable", "cat": "KU", "session": "s7"},
+    {"q": "Quel est le taux horaire actuel de Mathis ?", "expected": "11.80€/h", "cat": "KU", "session": "s9"},
+    {"q": "Hugo travaille-t-il encore chez Azur Studio ?", "expected": "non, contrat terminé", "cat": "KU", "session": "s9"},
+    {"q": "Le drag & drop fonctionne-t-il dans QuaiGroups ?", "expected": "non, retiré car instable", "cat": "KU", "session": "s7"},
     {"q": "Quelle est la version actuelle de Memoria ?", "expected": "v3.2.0", "cat": "KU", "session": "s8"},
     {"q": "Quel est le score KU du benchmark Memoria ?", "expected": "0/5 correct", "cat": "KU", "session": "s6"},
-    {"q": "Quand Koda a-t-il été promu Dev Senior ?", "expected": "22 mars 2026", "cat": "TR", "session": "s5"},
-    {"q": "Quelle version de DockGroups a introduit apply-to-dock sécurisé ?", "expected": "v0.5.0", "cat": "TR", "session": "s7"},
-    {"q": "Le CA a-t-il augmenté ou baissé entre 2025 et l'objectif 2026 ?", "expected": "baissé (111K → 80-100K objectif)", "cat": "TR", "session": "s9"},
+    {"q": "Quand Merlin a-t-il été promu Dev Senior ?", "expected": "22 mars 2026", "cat": "TR", "session": "s5"},
+    {"q": "Quelle version de QuaiGroups a introduit apply-to-dock sécurisé ?", "expected": "v0.5.0", "cat": "TR", "session": "s7"},
+    {"q": "Le CA a-t-il augmenté ou baissé entre 2025 et l'objectif 2026 ?", "expected": "baissé (250K → 150-200K objectif)", "cat": "TR", "session": "s9"},
     {"q": "Quel était le retrieval rate avant les améliorations v3.2.0 ?", "expected": "93.3%", "cat": "TR", "session": "s6"},
     {"q": "Avant le reasoning support, que se passait-il avec les modèles thinking ?", "expected": "le thinking consommait les tokens, réponse vide/pas de JSON", "cat": "TR", "session": "s8"},
-    {"q": "Quelles machines utilisent Memoria ?", "expected": "Mac Studio (Koda) et Mac Mini (Sol)", "cat": "MS", "session": ""},
-    {"q": "Quel est le lien entre Bureau et Qonto ?", "expected": "sync via action Convex, matching auto virements↔projets", "cat": "MS", "session": ""},
-    {"q": "Quels sont les projets actifs de Primo Studio ?", "expected": "Bureau, Primask, DockGroups, Transport Rino, Memoria", "cat": "MS", "session": ""},
-    {"q": "Quels modèles LLM sont disponibles sur Sol ?", "expected": "gemma3:4b, nomic-embed, qwen3.5:27b, GPT-OSS 20B via LM Studio", "cat": "MS", "session": ""},
-    {"q": "Quels taux horaires sont pratiqués chez Primo Studio ?", "expected": "Neto 0€, Alexandre 6.50€, Pierre 7.39€ (parti)", "cat": "MS", "session": ""}
+    {"q": "Quelles machines utilisent Memoria ?", "expected": "Mac Studio (Merlin) et Mac Mini (Capella)", "cat": "MS", "session": ""},
+    {"q": "Quel est le lien entre Bureau et Banqo ?", "expected": "sync via action Convex, matching auto virements↔projets", "cat": "MS", "session": ""},
+    {"q": "Quels sont les projets actifs de Azur Studio ?", "expected": "Bureau, Maskly, QuaiGroups, Transport Ondine, Memoria", "cat": "MS", "session": ""},
+    {"q": "Quels modèles LLM sont disponibles sur Capella ?", "expected": "gemma3:4b, nomic-embed, qwen3.5:27b, GPT-OSS 20B via LM Studio", "cat": "MS", "session": ""},
+    {"q": "Quels taux horaires sont pratiqués chez Azur Studio ?", "expected": "Remi 0€, Mathis 11.80€, Hugo 12.40€ (parti)", "cat": "MS", "session": ""}
 ]
 
 def expand_query(query):

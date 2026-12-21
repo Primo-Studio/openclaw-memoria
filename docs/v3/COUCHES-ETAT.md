@@ -66,7 +66,7 @@ distribution (scope npm, notarisation) et de quelques raffinements listés dans 
   `/v1/memory/merge`.
 - Seuils topics (Jaccard 0,4 → ~0,25 + chevauchement absolu) et détection de doublons en révision par
   seuil (0,85) proposés dans `AUDIT-AMELIORATIONS.md` — non faits.
-- Carte 3D UMAP : ⛔ hors périmètre (décision Néto 24/08).
+- Carte 3D UMAP : ⛔ hors périmètre (décision Rémi 24/08).
 
 ## Méthode
 Vagues d'agents en parallèle (worktrees), intégration + tests, chaque phase verte avant la suivante,

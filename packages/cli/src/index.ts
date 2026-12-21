@@ -30,6 +30,7 @@ import { ExportCommand } from './commands/export.js'
 import { ForgetCommand } from './commands/forget.js'
 import { ImportChatGptCommand, ImportCommand } from './commands/import.js'
 import { InitCommand } from './commands/init.js'
+import { OwnerSetCommand, OwnerShowCommand } from './commands/owner.js'
 import { PairCommand } from './commands/pair.js'
 import { StatsCommand } from './commands/stats.js'
 import { TriageAutoValidateCommand, TriageCancelCommand, TriageRunCommand, TriageStatusCommand } from './commands/triage.js'
@@ -51,6 +52,8 @@ export {
   ForgetCommand,
   InitCommand,
   MoveCommand,
+  OwnerSetCommand,
+  OwnerShowCommand,
   PairCommand,
   RevokeCommand,
   StartCommand,
@@ -160,6 +163,8 @@ export function buildCli(): Cli {
   cli.register(RevokeCommand)
   cli.register(DeleteAgentCommand)
   cli.register(StatsCommand)
+  cli.register(OwnerShowCommand)
+  cli.register(OwnerSetCommand)
   cli.register(ForgetCommand)
   cli.register(ImportCommand)
   cli.register(ImportChatGptCommand)

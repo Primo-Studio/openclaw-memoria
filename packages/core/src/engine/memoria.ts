@@ -20,7 +20,17 @@ import {
   type ResolveOptions,
   type ResolvedConfig,
 } from '../config.js'
-import { RegistryStore, SCOPE_MOVE_KEY } from '../storage/registry.js'
+import { DEFAULT_OWN_COMPANY_NAME, DEFAULT_USER_DISPLAY_NAME, RegistryStore, SCOPE_MOVE_KEY } from '../storage/registry.js'
+import {
+  OWNER_CONTEXT_MAX,
+  OWNER_CONTEXT_SETTING,
+  OWNER_NAME_MAX,
+  OWNER_NAME_SETTING,
+  identityCues,
+  identityScore,
+  type IdentityCues,
+  type OwnerProfile,
+} from './identity-cues.js'
 import { isOnNetworkVolume } from '../storage/network-guard.js'
 import {
   ContentStore,
@@ -4803,27 +4813,79 @@ export class Memoria {
     // Actifs seulement : un fait dormant attend l'écran Revue, pas l'écran
     // Partage — le proposer ici court-circuitait la revue.
     const rows = store.db.prepare("SELECT * FROM facts WHERE superseded = 0 AND lifecycle_state = 'active'").all() as FactRow[]
-    const user = this.registry.bootstrap().user
-    const nameTokens = user.display_name.toLowerCase().split(/\s+/).filter(t => t.length > 2)
-    const cues = [
-      ...nameTokens,
-      'utilisateur', 'préfère', 'prefere', 'aime', 'déteste', 'deteste', 'veut', 'identité', 'identity',
-      'son nom', 'mon nom', 'email', 'courriel', 'téléphone', 'adresse', 'anniversaire', 'langue',
-      'pompeu', 'neto', 'primo',
-    ]
-    const identityCats = new Set(['identity', 'preference', 'profil', 'profile', 'user', 'savoir'])
+    const cues = this.ownerIdentityCues()
     const scored = rows
-      .map(r => {
-        const text = r.fact.toLowerCase()
-        let score = 0
-        for (const cue of cues) if (text.includes(cue)) score += cue.length > 4 ? 2 : 1
-        if (identityCats.has(r.category.toLowerCase())) score += 1
-        return { id: r.id, content: r.fact, category: r.category, score }
-      })
+      .map(r => ({ id: r.id, content: r.fact, category: r.category, score: identityScore(r.fact, r.category, cues) }))
       .filter(c => c.score >= 2)
       .sort((a, b) => b.score - a.score)
       .slice(0, limit)
     return scored
+  }
+
+  /**
+   * Indices d'identité tirés de ce que l'utilisateur a déclaré (son nom, celui
+   * de son organisation s'il l'a renommée, les réglages `owner.*`), jamais de
+   * noms écrits dans le code : le dépôt est public et sert à tout le monde.
+   * Les noms par défaut (« Utilisateur », « Mon organisation ») ne sont pas
+   * des déclarations.
+   */
+  private ownerIdentityCues(): IdentityCues {
+    const { user, ownCompany } = this.registry.bootstrap()
+    return identityCues({
+      names: [
+        user.display_name === DEFAULT_USER_DISPLAY_NAME ? null : user.display_name,
+        this.registry.getSetting(OWNER_NAME_SETTING),
+        ownCompany.name === DEFAULT_OWN_COMPANY_NAME ? null : ownCompany.name,
+      ],
+      context: this.registry.getSetting(OWNER_CONTEXT_SETTING),
+    })
+  }
+
+  /**
+   * Ce que l'utilisateur a déclaré sur lui-même (réglages `owner.*`, lus aussi
+   * par les passes de tri). `declared` dit si l'écran Partage a au moins un
+   * nom à chercher : sinon il ne repère que les mots génériques, et l'écran
+   * doit le dire plutôt que proposer moins sans explication.
+   */
+  ownerProfile(): OwnerProfile {
+    this.assertOpen()
+    return {
+      display_name: this.registry.getSetting(OWNER_NAME_SETTING),
+      context: this.registry.getSetting(OWNER_CONTEXT_SETTING),
+      declared: this.ownerIdentityCues().declared.length > 0,
+    }
+  }
+
+  /**
+   * Déclare (ou efface, avec une chaîne vide ou null) le nom et le contexte
+   * du propriétaire. Une clé absente du patch n'est pas touchée. Le journal
+   * d'audit garde QUELS champs ont changé, jamais leur valeur.
+   */
+  setOwnerProfile(patch: { display_name?: string | null; context?: string | null }): OwnerProfile {
+    this.assertOpen()
+    const changed: string[] = []
+    for (const [field, key, max] of [
+      ['display_name', OWNER_NAME_SETTING, OWNER_NAME_MAX],
+      ['context', OWNER_CONTEXT_SETTING, OWNER_CONTEXT_MAX],
+    ] as const) {
+      if (!(field in patch)) continue
+      const value = (patch[field] ?? '').trim()
+      if (value.length > max) throw new Error(`${field} : ${max} caractères au plus`)
+      if (value) this.registry.setSetting(key, value)
+      else this.registry.deleteSetting(key)
+      changed.push(field)
+    }
+    if (changed.length > 0) {
+      this.registry.audit({
+        actor_type: 'user',
+        actor_id: 'local',
+        action: 'set_owner_profile',
+        target_id_hash: null,
+        scope_id: null,
+        reason: JSON.stringify({ fields: changed }),
+      })
+    }
+    return this.ownerProfile()
   }
 
   /** Variante publique de sharedDbPath (utilisée par shareFacts). */
@@ -5720,7 +5782,7 @@ export class Memoria {
           system:
             'Name the SUBJECT shared by these memories as a short noun phrase of 2 to 5 words, in the same language as the memories. ' +
             'No leading article. Sentence case: capitalise only the first word, proper nouns and acronyms. ' +
-            'Keep the exact spelling, accents and capitalisation of names and acronyms (Néto, JamBoard, CLI). ' +
+            'Keep the exact spelling, accents and capitalisation of names and acronyms (Hélène, MacBook, CLI). ' +
             'A subject name, not a sentence fragment. Reply with the title ONLY, nothing else.',
           prompt: sample.map(s => `- ${s}`).join('\n'),
           maxTokens: 20,

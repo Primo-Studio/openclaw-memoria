@@ -96,7 +96,7 @@ describe('feedbackMigrations (schéma)', () => {
 
 describe('reinforce(used=true) — signal positif', () => {
   it('monte relevance_weight, usefulness et used_count', () => {
-    const id = fact('Néto préfère Vercel pour le déploiement')
+    const id = fact('Rémi préfère Vercel pour le déploiement')
     expect(weightOf(id)).toBe(1.0) // défaut tronc
     expect(usefulnessOf(id)).toBe(0)
     expect(usedCountOf(id)).toBe(0)

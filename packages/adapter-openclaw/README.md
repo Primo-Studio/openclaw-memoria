@@ -30,7 +30,7 @@ capture de Memoria v3.34. Voir `docs/v3/DIAG-OPENCLAW-2026.6.5.md`.
       "memoria": {
         "enabled": true,
         "hooks": { "allowConversationAccess": true },  // ← SANS ça, capture morte
-        "config": { "token": "<token d'instance>", "instance": "koda" }
+        "config": { "token": "<token d'instance>", "instance": "mon-agent" }
       }
     }
   }
@@ -59,7 +59,7 @@ config, laisse le reste intact).
 |---|---|---|
 | `injectionMode` | `hooks` | `hooks` = injection automatique. `corpus` = consultation à la demande. `both` = les deux. Voir ci-dessous. |
 | `token` | — | **Requis.** Token d'instance (pairing). Lit/écrit `/v1/memory/*`. |
-| `instance` | `koda` | Étiquette d'affichage seulement (l'instance réelle est dérivée du token). |
+| `instance` | `openclaw` | Étiquette d'affichage seulement (l'instance réelle est dérivée du token). |
 | `daemonUrl` | auto | Vide = découverte du port via `<storageRoot>/daemon.json`. |
 | `storageRoot` | `~/.memoria/data` | Pour la découverte du port. |
 | `autoRecall` | `true` | Injecter la mémoire avant chaque tour. |
@@ -111,7 +111,7 @@ revanche `projectId` / `clientOrgId` ne sont **pas devinables** depuis OpenClaw
 et doivent être déclarés dans la config du workspace :
 
 ```jsonc
-"config": { "token": "…", "projectId": "primo", "clientOrgId": "soc" }
+"config": { "token": "…", "projectId": "site-vitrine", "clientOrgId": "client-a" }
 ```
 
 Sans eux, les boosts valent ×1 et rien ne sépare deux clients dans le rappel.

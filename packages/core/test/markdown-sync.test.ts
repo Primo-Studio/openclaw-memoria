@@ -48,7 +48,7 @@ async function addWithTopic(text: string, scope = 's1'): Promise<string> {
 
 describe('MarkdownSync — export global', () => {
   it('crée un MEMORY.md contenant les faits actifs', () => {
-    addFact('Le client Transport Riva utilise des bons de livraison numériques', { category: 'client' })
+    addFact('Le client Transport Ondine utilise des bons de livraison numériques', { category: 'client' })
     addFact('Je préfère le café sans sucre', { category: 'preference' })
     const sync = new MarkdownSync({ store, outDir })
 
@@ -59,13 +59,13 @@ describe('MarkdownSync — export global', () => {
 
     const md = readFileSync(res.files[0]!, 'utf8')
     expect(md).toContain('# MEMORY')
-    expect(md).toContain('Transport Riva')
+    expect(md).toContain('Transport Ondine')
     expect(md).toContain('café sans sucre')
     // groupé par catégorie : titres lisibles présents
     expect(md).toContain('Clients')
     expect(md).toContain('Préférences')
     // chaque fait est une puce
-    expect(md).toContain('- Le client Transport Riva utilise des bons de livraison numériques')
+    expect(md).toContain('- Le client Transport Ondine utilise des bons de livraison numériques')
   })
 
   it('exclut les faits supersédés et dormants du miroir', () => {
@@ -98,8 +98,8 @@ describe('MarkdownSync — export global', () => {
 
 describe('MarkdownSync — export par thème', () => {
   it('crée un fichier .md par thème', async () => {
-    await addWithTopic('Le déploiement du projet Vercel utilise le compte Hello-Primo')
-    await addWithTopic('Le projet Vercel échoue parfois quand le cache Hello-Primo est corrompu')
+    await addWithTopic('Le déploiement du projet Vercel utilise le compte Hello-Azur')
+    await addWithTopic('Le projet Vercel échoue parfois quand le cache Hello-Azur est corrompu')
     await addWithTopic('La recette de cuisine du dimanche utilise du curcuma frais')
 
     const sync = new MarkdownSync({ store, outDir })

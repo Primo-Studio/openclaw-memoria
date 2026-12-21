@@ -10,7 +10,7 @@
  *   - topics            → topics (table du tronc)
  *
  * C'est ce qui rapatrie les 3607 observations + 3039 entités + 3329 relations
- * de Koda (Mac Studio) dans le nouveau schéma.
+ * de l'agent OpenClaw d'origine dans le nouveau schéma.
  *
  * Garanties :
  *  - mapping TOLÉRANT aux colonnes (PRAGMA table_info) — un schéma legacy

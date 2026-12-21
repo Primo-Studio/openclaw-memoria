@@ -38,7 +38,7 @@ export interface AgentProfile {
 const DOMAIN_PATTERNS: Array<{ domain: string; patterns: RegExp[] }> = [
   { domain: "coding", patterns: [/\b(code|commit|push|git|deploy|build|npm|typescript|bug|fix|refactor)\b/i] },
   { domain: "design", patterns: [/\b(design|pencil|screen|ui|ux|figma|mockup|icon|layout)\b/i] },
-  { domain: "infra", patterns: [/\b(server|ssh|gateway|restart|docker|ollama|sol|luna|deploy)\b/i] },
+  { domain: "infra", patterns: [/\b(server|ssh|gateway|restart|docker|ollama|capella|mira|deploy)\b/i] },
   { domain: "memory", patterns: [/\b(memoria|recall|fact|extract|embed|memory|convex)\b/i] },
   { domain: "communication", patterns: [/\b(tweet|discord|telegram|message|post|thread|social)\b/i] },
   { domain: "writing", patterns: [/\b(article|doc|readme|study|étude|report|analyse)\b/i] },

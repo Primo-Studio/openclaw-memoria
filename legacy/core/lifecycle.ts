@@ -18,7 +18,7 @@
  * When the user explicitly asks about a past event ("what did I do on March 15?"),
  * ALL states are searched regardless of cursor — like asking your secretary to check the calendar.
  * 
- * Key insight from Neto: "I still remember learning to ride a bike at age 7.
+ * Key insight from Remi: "I still remember learning to ride a bike at age 7.
  * You don't forget — you just don't think about it every day."
  */
 

@@ -4,7 +4,7 @@
  * Enables natural language queries against the entire memory.
  * Instead of keyword search, the agent can ASK questions:
  *   "What frustrates the user about deployments?"
- *   "What's the current status of Primask?"
+ *   "What's the current status of Maskly?"
  *   "What patterns do I repeat when I make mistakes?"
  *
  * Inspired by Honcho's "dialectic" concept — memory as a conversation partner.

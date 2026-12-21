@@ -173,7 +173,7 @@ export const registryMigrations: Migration[] = [
     name: 'registry-person-identifiers',
     up(db) {
       // IDENTITÉ DE L'INTERLOCUTEUR (spec §5 persons, activée) : qui parle à
-      // l'agent ? Néto (owner) le plus souvent, mais aussi Claire, des
+      // l'agent ? Le propriétaire (owner) le plus souvent, mais aussi une collègue, des
       // stagiaires, un client… reconnus par un identifiant (numéro Telegram/
       // WhatsApp, e-mail, handle). Un identifiant = AU PLUS une personne.
       db.exec(`
@@ -189,8 +189,8 @@ export const registryMigrations: Migration[] = [
         CREATE UNIQUE INDEX idx_person_ident_unique ON person_identifiers(kind, value);
         CREATE INDEX idx_person_ident_person ON person_identifiers(person_id);
       `)
-      // Qualifie la personne (relation à Primo) + lien éventuel vers l'org et
-      // vers le human_user propriétaire (Néto = à la fois owner ET personne).
+      // Qualifie la personne (relation à l'entreprise du propriétaire) + lien éventuel vers l'org et
+      // vers le human_user propriétaire (le propriétaire = à la fois owner ET personne).
       const cols = (db.pragma('table_info(persons)') as Array<{ name: string }>).map(c => c.name)
       if (!cols.includes('relation')) db.exec("ALTER TABLE persons ADD COLUMN relation TEXT")
       if (!cols.includes('org_id')) db.exec('ALTER TABLE persons ADD COLUMN org_id TEXT REFERENCES organizations(id)')

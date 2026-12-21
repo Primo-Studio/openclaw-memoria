@@ -42,7 +42,7 @@
  * Toute retouche de ces valeurs se re-mesure avant d'être commitée
  * (oklch → sRGB → luminance → ratio ; seuil AA 4,5:1), elle ne se juge pas à l'œil.
  *
- * Identité : accent orange Primo (#e85a1f sombre / #c04410 clair) comme
+ * Identité : accent orange de la marque (#e85a1f sombre / #c04410 clair) comme
  * `--primary`, neutres sobres légèrement froids (héritage de l'ancienne
  * palette #14141f), radius 0.5rem, police système.
  */

@@ -3,14 +3,14 @@
 > Journal append-only. Chaque décision : date, qui, quoi, pourquoi. Les specs amont vivent dans
 > `~/Downloads/Memoria-V3-Dossier-Dev-2026-06-10/` (spec gelée = `PLAN-Memoria-v3-2026-06-03.md`).
 
-## 2026-06-10 — Kickoff build (Néto + Claude)
+## 2026-06-10 : Kickoff build (Rémi + Claude)
 
 1. **Stratégie : monorepo V3 direct.** Pas de Phase 0 « réparer l'ancien code » : l'ancien plugin
    est cassé par le nouvel OpenClaw et devient jetable. Les 24 couches sont portées une par une
    depuis `legacy/` **en appliquant les 15 fixes certains + un test de non-régression par bug**
    au moment du port. Même garantie qualité que la Phase 0 de la spec, zéro effort jeté.
-2. **Ancienne `memoria.db` (mémoire de Koda)** : vit sur le **Mac Studio** (même réseau). À
-   récupérer au moment de valider la migration réelle — Néto guidera. En attendant, la migration
+2. **Ancienne `memoria.db` (mémoire de Merlin)** : vit sur le **Mac Studio** (même réseau). À
+   récupérer au moment de valider la migration réelle : Rémi guidera. En attendant, la migration
    se développe et se teste sur des bases synthétiques au schéma v3.34 exact.
 3. **Objectif de session : avancer le plus loin possible**, chaque phase documentée
    (`STATUS.md` + `TODO.md`) pour reprise dans une autre session.
@@ -19,7 +19,7 @@
    - Front = **React** (Vite).
    - `active_context` = **outil MCP `memoria_set_context` + auto-détection du repo git**.
    - **Tauri : ne PAS repousser par principe** (« pourquoi repousser ce qu'on peut faire
-     maintenant ? pourquoi avoir une dette technique ? » — Néto). À faire dans la session si le
+     maintenant ? pourquoi avoir une dette technique ? » : Rémi). À faire dans la session si le
      temps le permet ; sinon documentation détaillée pour le dev suivant.
 5. **Versionnage** : les packages `@memoria/*` démarrent à `0.1.0` (nouveaux packages). Le nom de
    version produit public (« Memoria 1.0 nouvelle génération » vs « 4.0 ») = décision marketing
@@ -27,7 +27,7 @@
 6. **Repo** : on reste dans `Primo-Studio/openclaw-memoria`, branche `memoria-v1`. L'ancien code
    v3.34 est déplacé dans `legacy/` (corpus de référence pour le port, ne compile plus, ne se
    maintient plus). Un renommage du repo (`openclaw-memoria` → `memoria`) sera pertinent à la
-   release — décision Néto.
+   release : décision Rémi.
 7. **CI remplacée** : l'ancienne CI tolérait 51 erreurs TS et skippait les imports en échec. La
    nouvelle : 0 erreur `tsc`, tests exécutés réellement, boot-test daemon, matrice
    Node 20/22/24 × (ubuntu, macos).
@@ -39,7 +39,7 @@
    pour le profil cloud (Haiku 4.5). Le défaut legacy `gpt-5.4-nano` (modèle inexistant) est
    banni du code V3.
 
-## 2026-06-10 (session 2) — Choix du moteur d'IA par l'utilisateur (Néto)
+## 2026-06-10 (session 2) : Choix du moteur d'IA par l'utilisateur (Rémi)
 
 - **Principe (cahier des charges §14)** : c'est **l'utilisateur qui choisit** son provider et son
   modèle d'extraction, avec des **recommandations** pour ne pas être perdu. Local pour qui veut du
@@ -49,7 +49,7 @@
   mettre sa propre clé.
 - **Clés** : pattern fichier chmod 600 par provider — `~/.anthropic/api_key`, `~/.openai/api_key`,
   `~/.openrouter/api_key` (+ env `OPENAI_API_KEY`/`OPENROUTER_API_KEY`/`ANTHROPIC_API_KEY`).
-  Clé OpenAI de Néto fournie 2026-06-10 → sécurisée dans `~/.openai/api_key`. (Avertir 1× sur la
+  Clé OpenAI de Rémi fournie 2026-06-10 → sécurisée dans `~/.openai/api_key`. (Avertir 1× sur la
   rotation puis avancer — cf. règle mémoire.)
 - **Qualité d'extraction des transcripts** : qwen2.5:3b trop granulaire → **gpt-4o-mini** retenu
   pour le bulk import (faits durables propres, ~0,3 € pour tout le corpus). Choix `config.llm.extraction
@@ -57,7 +57,7 @@
 - gpt-5*/o-series : API exige `max_completion_tokens` (pas `max_tokens`) + pas de `temperature`
   custom — géré dans `OpenAiProvider`.
 
-## 2026-08-24 — Consolidation avant features (Néto)
+## 2026-08-24 : Consolidation avant features (Rémi)
 
 - **Moteur recommandé par défaut = OpenAI** (clé API, le plus simple : `gpt-4o-mini` extraction +
   `text-embedding-3-small` embeddings 1536 d). **Ollama = avancé** (le parc n'est pas assez puissant ;
@@ -65,10 +65,10 @@
   Badges « recommandé » / « avancé » dans Réglages et Onboarding (`EmbeddingsChooser`, `Settings.tsx`).
 - **Pas de nouvelles features avant la distribution** : ⛔ carte 3D UMAP, clusters en écran,
   continuous-learning OpenClaw (`llm_output`), relais NAS. Priorité = dernier kilomètre (tests
-  install/update/launchd, quarantaine, partage des faits sur Néto, npm, signature/notarisation).
+  install/update/launchd, quarantaine, partage des faits sur Rémi, npm, signature/notarisation).
 - Indicateur d'activité = icône dans la barre de menus de **Memoria.app** (pas OpenClaw).
 
-## 2026-08-27 — Décisions produit de l'audit multi-agents (implémentées, **à confirmer par Néto**)
+## 2026-08-27 : Décisions produit de l'audit multi-agents (implémentées, **à confirmer par Rémi**)
 
 - **Les agents écrivent dans la mémoire partagée `user`** : `memoria_store_fact` accepte
   `scope: 'private' | 'user'` ; policy `can_write=1` sur `user` posée au pairing et par migration douce

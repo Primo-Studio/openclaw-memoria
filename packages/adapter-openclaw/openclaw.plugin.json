@@ -22,7 +22,7 @@
       },
       "instance": {
         "type": "string",
-        "default": "koda"
+        "default": "openclaw"
       },
       "storageRoot": {
         "type": "string",

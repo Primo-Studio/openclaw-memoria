@@ -23,7 +23,7 @@ import type { LLMProvider } from "./providers/types.js";
 
 export interface ClusterMeta {
   memberIds: string[];      // IDs of atomic facts in this cluster
-  entityName: string;       // Primary entity ("Sol", "Bureau", "RH Primo Studio")
+  entityName: string;       // Primary entity ("Capella", "Bureau", "RH Azur Studio")
   generatedAt: number;      // Timestamp of generation
   stale: boolean;           // True if a member was superseded since generation
 }
@@ -183,7 +183,7 @@ export class FactClusterManager {
     }
 
     // Also match common entity patterns
-    const techTerms = text.match(/\b(?:Memoria|Bureau|Convex|Primask|DockGroups|Sol|Luna|Koda|Neto|Ollama|Vercel|Cloudflare|Qonto|Alexandre|Pierre|HydroTrack|OpenClaw)\b/gi) || [];
+    const techTerms = text.match(/\b(?:Memoria|Bureau|Convex|Maskly|QuaiGroups|Capella|Mira|Merlin|Remi|Ollama|Vercel|Cloudflare|Banqo|Mathis|Hugo|AquaLog|OpenClaw)\b/gi) || [];
     for (const t of techTerms) {
       nouns.add(t.charAt(0).toUpperCase() + t.slice(1).toLowerCase());
     }

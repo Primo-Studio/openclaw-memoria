@@ -2,7 +2,7 @@
 
 ## Methodology
 
-- **Dataset**: 10 synthetic sessions based on real workspace data (Primo Studio)
+- **Dataset**: 10 synthetic sessions (names, products and figures invented)
 - **30 questions** across 6 categories:
   - **SSU** (Single-Session Understanding): fact lookup from one session
   - **SSA** (Single-Session Aggregation): combine facts from one session

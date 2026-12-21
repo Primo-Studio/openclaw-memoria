@@ -43,7 +43,7 @@ export const cognitionMigrations: Migration[] = [
           mention_count INTEGER NOT NULL DEFAULT 0,
           created_at TEXT NOT NULL
         );
-        -- Unicité par nom normalisé (NOCASE) : pas deux entités « Néto »/« néto ».
+        -- Unicité par nom normalisé (NOCASE) : pas deux entités « Rémi »/« rémi ».
         CREATE UNIQUE INDEX idx_entities_name ON entities(name COLLATE NOCASE);
         CREATE INDEX idx_entities_type ON entities(type);
 

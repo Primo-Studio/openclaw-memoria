@@ -58,7 +58,7 @@ function countRelations(s: ContentStore): number {
 describe('CognitionEngine.processFact', () => {
   it('peuple entités, relations et observation depuis UN fait (heuristique, sans LLM)', async () => {
     const fact = store.insertFact({
-      fact: 'Le projet PixConsent utilise Firebase pour la synchronisation Team',
+      fact: 'Le projet PhotoPact utilise Firebase pour la synchronisation Team',
       category: 'config',
       scope_id: 's1',
     })
@@ -67,7 +67,7 @@ describe('CognitionEngine.processFact', () => {
 
     expect(r.processed).toBe(true)
     expect(r.via).toBe('heuristic')
-    // PixConsent (CamelCase) + Firebase + Team + Le-projet-… → plusieurs entités
+    // PhotoPact (CamelCase) + Firebase + Team + Le-projet-… → plusieurs entités
     expect(r.entities).toBeGreaterThanOrEqual(2)
     expect(countEntities(store)).toBe(r.entities)
     // ≥2 entités co-occurrentes → au moins une relation de co-occurrence
@@ -83,13 +83,13 @@ describe('CognitionEngine.processFact', () => {
   })
 
   it('utilise le LLM injecté quand disponible (relations typées)', async () => {
-    const fact = store.insertFact({ fact: 'Igara dépend de IgaraKit', category: 'config', scope_id: 's1' })
+    const fact = store.insertFact({ fact: 'Ostara dépend de QuaiKit', category: 'config', scope_id: 's1' })
     const llm = new FakeGraphLlm({
       entities: [
-        { name: 'Igara', type: 'project' },
-        { name: 'IgaraKit', type: 'tool' },
+        { name: 'Ostara', type: 'project' },
+        { name: 'QuaiKit', type: 'tool' },
       ],
-      relations: [{ from: 'Igara', to: 'IgaraKit', type: 'depends_on' }],
+      relations: [{ from: 'Ostara', to: 'QuaiKit', type: 'depends_on' }],
     })
     const engine = new CognitionEngine({ store, llm })
     const r = await engine.processFact(fact.id)
@@ -103,7 +103,7 @@ describe('CognitionEngine.processFact', () => {
 
   it('est IDEMPOTENT : re-process ne duplique ni entités ni relations', async () => {
     const fact = store.insertFact({
-      fact: 'AutoCare cible le marché Brésil avec Firebase',
+      fact: 'CarNote cible le marché Brésil avec Firebase',
       category: 'decision',
       scope_id: 's1',
     })
@@ -180,7 +180,7 @@ describe('CognitionEngine.expandEntities (anti-fuite par scope)', () => {
   })
 
   it('un germe hors scope autorisé ne sert même pas de point de départ', async () => {
-    const a1 = store.insertFact({ fact: 'Bureau utilise Convex et Qonto', category: 'outil', scope_id: 'clientA' })
+    const a1 = store.insertFact({ fact: 'Bureau utilise Convex et Banqo', category: 'outil', scope_id: 'clientA' })
     const a2 = store.insertFact({ fact: 'Convex pilote le CRM Bureau', category: 'outil', scope_id: 'clientA' })
     const engine = new CognitionEngine({ store })
     await engine.processFact(a1.id)
@@ -192,8 +192,8 @@ describe('CognitionEngine.expandEntities (anti-fuite par scope)', () => {
   })
 
   it('exclut les faits superseded de l’expansion (filtre dur, pas de status)', async () => {
-    const f1 = store.insertFact({ fact: 'JamBoard utilise Firebase Auth', category: 'config', scope_id: 's1' })
-    const f2 = store.insertFact({ fact: 'Firebase Auth gère JamBoard SIWA', category: 'config', scope_id: 's1' })
+    const f1 = store.insertFact({ fact: 'SketchBox utilise Firebase Auth', category: 'config', scope_id: 's1' })
+    const f2 = store.insertFact({ fact: 'Firebase Auth gère SketchBox SIWA', category: 'config', scope_id: 's1' })
     const engine = new CognitionEngine({ store })
     await engine.processFact(f1.id)
     await engine.processFact(f2.id)
@@ -359,7 +359,7 @@ describe('decay du graphe (GE-2 — branché et testable)', () => {
   })
 
   it('onFactSuperseded retire le fait du graphe et nettoie les jointures', async () => {
-    const f1 = store.insertFact({ fact: 'Stripe paie Primask en mode live', category: 'config', scope_id: 's1' })
+    const f1 = store.insertFact({ fact: 'Stripe paie Maskly en mode live', category: 'config', scope_id: 's1' })
     const engine = new CognitionEngine({ store })
     await engine.processFact(f1.id)
     const linksBefore = (
@@ -420,8 +420,8 @@ function createLegacyCognitionDb(path: string): {
     `)
     const base = Date.parse('2026-01-15T10:00:00.000Z')
     const ents = [
-      ['ent_neto', 'Néto', 'person'],
-      ['ent_pix', 'PixConsent', 'project'],
+      ['ent_remi', 'Rémi', 'person'],
+      ['ent_pix', 'PhotoPact', 'project'],
       ['ent_fire', 'Firebase', 'tool'],
       ['ent_vercel', 'Vercel', 'tool'],
     ]
@@ -430,7 +430,7 @@ function createLegacyCognitionDb(path: string): {
     )
     for (const [i, [id, name, type]] of ents.entries()) ie.run(id, name, type, '{}', base, i)
     const rels: Array<[string, string, string, string, number]> = [
-      ['r1', 'ent_neto', 'ent_pix', 'works_on', 0.7],
+      ['r1', 'ent_remi', 'ent_pix', 'works_on', 0.7],
       ['r2', 'ent_pix', 'ent_fire', 'uses', 0.9],
       // doublon dans l'autre sens (la fusion non-dirigée doit le réconcilier) :
       ['r3', 'ent_fire', 'ent_pix', 'uses', 0.4],
@@ -440,8 +440,8 @@ function createLegacyCognitionDb(path: string): {
     )
     for (const [id, s, t, rel, w] of rels) ir.run(id, s, t, rel, w, '["fact_x"]', base, base)
     const obs: Array<[string, string, string]> = [
-      ['obs1', 'PixConsent deploy', 'PixConsent se déploie via Vercel et stocke sur Firebase'],
-      ['obs2', 'Néto préférences', 'Néto préfère les commits signés et le français'],
+      ['obs1', 'PhotoPact deploy', 'PhotoPact se déploie via Vercel et stocke sur Firebase'],
+      ['obs2', 'Rémi préférences', 'Rémi préfère les commits signés et le français'],
     ]
     const io = db.prepare(
       'INSERT INTO observations (id, topic, summary, evidence_ids, revision, confidence, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?)',
@@ -457,7 +457,7 @@ function createLegacyCognitionDb(path: string): {
       'INSERT INTO topics (id, name, keywords, fact_count, first_seen, last_seen, importance_score) VALUES (?,?,?,?,?,?,?)',
     )
     it.run('top1', 'Déploiement', '["vercel","firebase"]', 5, base, base, 0.9)
-    it.run('top2', 'Préférences Néto', '["fr","commits"]', 3, base, base, 0.7)
+    it.run('top2', 'Préférences Rémi', '["fr","commits"]', 3, base, base, 0.7)
     return { entities: ents.length, relations: rels.length, observations: obs.length, selfObservations: 3, topics: 2 }
   } finally {
     db.close()
@@ -480,7 +480,7 @@ describe('importLegacyCognition', () => {
     expect(countEntities(store)).toBe(4)
 
     // 3 relations legacy mais r2 et r3 = MÊME paire non-dirigée (pix↔fire) →
-    // 2 lignes en cible (neto-pix, pix-fire), une fusionnée.
+    // 2 lignes en cible (remi-pix, pix-fire), une fusionnée.
     expect(report.relations_read).toBe(summary.relations)
     expect(report.relations_imported).toBe(2)
     expect(report.relations_skipped).toBe(1)

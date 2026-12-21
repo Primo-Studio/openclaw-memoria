@@ -28,7 +28,7 @@ class FakeExtraction implements LlmProvider {
         {
           fact: leaked
             ? 'FUITE: la clé est passée au LLM en clair'
-            : 'Néto déploie le site Primo sur Vercel avec un compte dédié',
+            : 'Rémi déploie le site Azur sur Vercel avec un compte dédié',
           category: 'config',
           confidence: 0.9,
         },
@@ -64,14 +64,14 @@ describe('captureTurn intégré', () => {
       instance: a.assistant_instance_id,
       messages: [
         { role: 'user', content: 'On déploie le site sur quoi déjà ?' },
-        { role: 'assistant', content: 'Sur Vercel, avec le compte dédié Primo.' },
+        { role: 'assistant', content: 'Sur Vercel, avec le compte dédié Azur.' },
       ],
     })
     expect(result.mode).toBe('auto-private')
     expect(result.appended).toBe(2)
     expect(result.facts_created).toBeGreaterThan(0)
 
-    const recall = m.recall({ instance: a.assistant_instance_id, query: 'déploiement site Primo Vercel' })
+    const recall = m.recall({ instance: a.assistant_instance_id, query: 'déploiement site Azur Vercel' })
     expect(recall.items.some(i => i.content.includes('Vercel'))).toBe(true)
   })
 
@@ -129,7 +129,7 @@ describe('captureTurn intégré', () => {
 
   it('dédup : capturer deux fois le même tour ne crée qu’un fait', async () => {
     const a = m.pairAssistant({ type: 'claude-code' })
-    const messages = [{ role: 'assistant' as const, content: 'Le déploiement se fait sur Vercel compte Primo.' }]
+    const messages = [{ role: 'assistant' as const, content: 'Le déploiement se fait sur Vercel compte Azur.' }]
     const r1 = await m.captureTurn({ instance: a.assistant_instance_id, messages })
     const r2 = await m.captureTurn({ instance: a.assistant_instance_id, messages })
     expect(r1.facts_created).toBe(1)
