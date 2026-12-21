@@ -1,6 +1,7 @@
 /**
  * @memoria/core — moteur Memoria, aucune dépendance d'hôte.
  */
+export { MEMORIA_VERSION } from './version.js'
 export { Memoria } from './engine/memoria.js'
 export type {
   CognitionPassOptions,

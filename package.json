@@ -1,7 +1,7 @@
 {
   "name": "memoria",
   "private": true,
-  "version": "0.1.0",
+  "version": "5.0.0",
   "description": "Memoria — mémoire locale multi-agent : core découplé + daemon local + MCP. Locale, à nous, et qui ne recommence jamais à zéro.",
   "license": "Apache-2.0",
   "type": "module",

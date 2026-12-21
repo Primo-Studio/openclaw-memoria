@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { z } from 'zod'
 import {
   GENRES,
+  MEMORIA_VERSION,
   SOUS_TYPES,
   compactRecall,
   engineNotice,
@@ -23,7 +24,8 @@ import { daemonLooksAlive, ensureDaemon, type DaemonState } from '@memoria/daemo
 import { loadCredentials } from './credentials.js'
 import { ActiveContextTracker, type SetContextInput } from './context.js'
 
-export const MCP_SERVER_VERSION = '0.1.0'
+/** Version annoncée à l'agent à la poignée de main MCP : celle de Memoria (@memoria/core, version.ts). */
+export const MCP_SERVER_VERSION = MEMORIA_VERSION
 
 export interface CaptureMessage {
   role: 'user' | 'assistant'

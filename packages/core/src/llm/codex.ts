@@ -30,6 +30,7 @@ import { spawn } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { MEMORIA_VERSION } from '../version.js'
 import { CallQueue, cliEnv, JSON_DIRECTIVE, NO_TOOLS_DIRECTIVE, resolveCliCommand, runProcess } from './cli-process.js'
 import {
   LlmTimeoutError,
@@ -268,7 +269,7 @@ export function readCodexRateLimits(command: string, env: NodeJS.ProcessEnv = pr
     const send = (obj: unknown): void => {
       child.stdin.write(`${JSON.stringify(obj)}\n`)
     }
-    send({ id: 1, method: 'initialize', params: { clientInfo: { name: 'memoria', version: '0.1.0' } } })
+    send({ id: 1, method: 'initialize', params: { clientInfo: { name: 'memoria', version: MEMORIA_VERSION } } })
     send({ method: 'initialized', params: {} })
     send({ id: 2, method: 'account/rateLimits/read', params: {} })
   })

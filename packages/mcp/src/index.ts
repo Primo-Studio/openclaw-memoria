@@ -3,7 +3,10 @@
  * memoria_recall / memoria_store_fact / memoria_capture_turn / memoria_set_context /
  * memoria_get_context. Ne touche JAMAIS les fichiers SQLite en direct.
  */
-export const MCP_VERSION = '0.1.0'
+import { MEMORIA_VERSION } from '@memoria/core'
+
+/** Alias gardé pour les importeurs existants : la version vit dans @memoria/core (version.ts). */
+export const MCP_VERSION = MEMORIA_VERSION
 
 export { connect } from './connect.js'
 export type { ConnectOptions, ConnectResult, PairingCompleter } from './connect.js'

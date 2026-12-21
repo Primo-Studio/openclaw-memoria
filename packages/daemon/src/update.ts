@@ -1,7 +1,7 @@
 /**
  * Mise à jour de l'installation Memoria depuis l'UI (« bouton Mise à jour »).
  * Tire la dernière version (git), réinstalle + reconstruit, puis redémarre le
- * daemon. Pensé pour un non-dev (Claire sur l'iMac) : un clic, pas de terminal.
+ * daemon. Pensé pour quelqu'un qui ne code pas : un clic, pas de terminal.
  *
  * Best-effort et HONNÊTE : renvoie le log réel ; si ce n'est pas un dépôt git
  * (paquet npm publié plus tard), le dit clairement au lieu d'échouer en silence.
@@ -20,6 +20,7 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { MEMORIA_VERSION } from '@memoria/core'
 import { stripLaunchdEnv } from './spawn-env.js'
 
 const run = promisify(execFile)
@@ -121,19 +122,17 @@ async function gitSha(dir: string): Promise<string | null> {
   }
 }
 
+/**
+ * Version du code CHARGÉ par ce process (@memoria/core, version.ts), et non
+ * celle du package.json sur le disque. Après un `git pull` dont le build a
+ * échoué, le disque annonce déjà la nouvelle version alors que le service
+ * tourne encore sur l'ancien code : lire le disque affichait une version qui
+ * ne tournait pas. `sha` reste celui du dépôt (HEAD), comparé au marqueur de
+ * build par l'appelant quand il faut savoir si le code chargé est à jour.
+ */
 export async function currentVersion(): Promise<{ version: string; sha: string | null; is_git: boolean }> {
-  const dir = repoRoot()
-  const sha = await gitSha(dir)
-  let version = '0.1.0'
-  try {
-    // Lecture directe : passer par `cat` spawnait un process pour rien et
-    // ajoutait une dépendance au PATH là où le disque suffit.
-    const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { version?: string }
-    if (pkg.version) version = pkg.version
-  } catch {
-    /* garde le défaut */
-  }
-  return { version, sha, is_git: sha !== null }
+  const sha = await gitSha(repoRoot())
+  return { version: MEMORIA_VERSION, sha, is_git: sha !== null }
 }
 
 // ------------------------------------------------------------ marqueur de build
