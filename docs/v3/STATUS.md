@@ -61,7 +61,7 @@ n'existe** (API d'admin verrouillée sur 127.0.0.1, aucun signal de nouvelle ver
 | P3 — MCP + UI | pairing (code TTL→token), 12 outils MCP, UI 16 écrans + Onboarding, benchmark anti-fuite | ✅ |
 | P4 — Import + vectoriel | importeur OpenClaw legacy, transcripts Claude Code/Codex (job daemon, reprise, état `interrupted`), sqlite-vec + recall hybride RRF, index nommé (dimensions, modèle), auto-import launchd toutes les 6 h | ✅ |
 | P5 — Partage gouverné | review-first, partage par référence, matrice Partage, **écriture directe des agents dans `user`** (27/08), hard-delete | ✅ |
-| P6 — Couches avancées | graphe/entités/relations/observations, thèmes, récurrences, clusters, auto-skill, révisions, dialectique, adaptateur OpenClaw | ✅ (3D UMAP hors périmètre — ⛔ Rémi) |
+| P6 : Couches avancées | graphe/entités/relations/observations, thèmes, récurrences, clusters, auto-skill, révisions, dialectique, adaptateur OpenClaw | ✅ (3D UMAP hors périmètre : ⛔ Rémi) |
 | Tauri | `Memoria.app` signée Developer ID, icône M (vert/rouge/gris), launchd d'abord, 19 tests Rust | 🟢 (reste notarisation) |
 
 **Benchmark recall (juge du produit)** : ✅ vert — anti-fuite inter-clients = 0, défaut sûr sans contexte,

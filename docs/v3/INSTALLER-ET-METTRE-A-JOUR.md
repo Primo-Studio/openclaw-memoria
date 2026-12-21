@@ -58,7 +58,7 @@ n'en tire rien. Une installation « réussie » peut donc ne rien mémoriser pen
 
 Deux options, à préparer **avant** de s'asseoir devant la machine de l'ami :
 
-- **Clé API OpenAI** (recommandé) — à créer sur le compte OpenAI, coût réel mesuré chez Rémi :
+- **Clé API OpenAI** (recommandé) : à créer sur le compte OpenAI, coût réel mesuré chez Rémi :
   environ **0,12 $ pour 24 h d'usage intensif** (590 appels, dont un import de 1 523 fichiers).
 - **Ollama** (100 % local et gratuit) — à installer sur la machine, mais il faut un Mac assez
   puissant ; l'écran d'accueil de Memoria le détecte et propose l'installation du modèle en un clic.

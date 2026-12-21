@@ -3,7 +3,7 @@
 Ce guide dit **comment écrire un écran** de `packages/web` depuis la refonte
 shadcn. Lecteur : un agent (Claude Code,
 Codex…) ou un humain qui touche à l'UI. Utilisateur final : une personne non
-technicienne — chaque décision ci-dessous sert la lisibilité, pas la technique.
+technicienne : chaque décision ci-dessous sert la lisibilité, pas la technique.
 
 ## 1. Pile et fichiers
 

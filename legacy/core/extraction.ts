@@ -33,7 +33,7 @@ EXTRAIRE — tout ce qui a du contenu:
 ✅ Configs exactes ("Memoria: recallLimit=8, extract LLM qwen3.5:4b, fallback gemma3:4b")
 ✅ Résultats avec chiffres ("Benchmark: retrieval 92% (11/12), RAG 25%, bottleneck = modèle local")
 ✅ Préférences avec contexte ("Remi veut du step-by-step, une feature à la fois avec validation")
-✅ États temporaires AVEC CONTEXTE ("Capella est en train de refaire AquaLog — blocker: API endpoint changé")
+✅ États temporaires AVEC CONTEXTE ("Capella est en train de refaire AquaLog, blocker: API endpoint changé")
 ✅ Événements avec date ET détail ("28/03 — Memoria v3.13.0 live: lifecycle fresh/settled/dormant, 385f/90s/0d")
 ✅ Ce que quelqu'un fait en ce moment ET pourquoi ("Capella travaille sur la refonte AquaLog depuis le 26/03, priorité car le client attend la démo")
 ✅ Outils internes et leur état ("Memoria v3.13.0: lifecycle humain, curseur détail 1-10, 475 facts, publié ClawHub + GitHub")

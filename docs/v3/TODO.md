@@ -52,7 +52,7 @@ tranchés, les tâches qui en dépendent sont bloquées, et personne d'autre ne 
 | D4 | **Renommer le dépôt** `openclaw-memoria` → `memoria` | La cohérence du nom public | Le produit n'est plus un plugin OpenClaw. Attention : le nom du dépôt est écrit en dur dans `install-memoria.sh` et dans toutes les docs ; GitHub redirige, mais il faudra repasser dessus. |
 | D5 | **Adaptateur PUSH pour Claude Code** (hooks) : on le fait ou on assume le pull ? | Que la mémoire serve vraiment au quotidien | C'est **le manque qui pèse le plus sur la valeur ressentie**. Aujourd'hui Claude Code et Codex sont en *pull* pur : l'agent doit décider d'appeler `memoria_recall`. Résultat rapporté : ~12 recalls depuis juin pour 11 000+ souvenirs stockés. Les hooks existent déjà… mais **uniquement pour OpenClaw** (`packages/core/src/agents/register.ts:219-268`). |
 | D6 | **Ré-extraction payante** (~0,30 $) pour nettoyer les corrélations | Un graphe moins bruité | ⚠️ **Ne pas dire oui tout de suite** : l'outil n'existe pas (aucune commande ni route de ré-extraction, grep vide) et, tant que `reinforceCooccurrence` tourne sans condition, une ré-extraction ajouterait de bonnes relations **par-dessus** le bruit sans le retirer. Il faut d'abord décider du sort des arêtes `related_to` existantes. Voir T13. |
-| D7 | **Confirmer les décisions produit du 27/08** (implémentées, réversibles) | Rien — elles tournent déjà | Les agents **écrivent** dans le scope partagé `user` par défaut ; OpenClaw reste en **lecture seule** sur `user` (bot de canal exposé à des tiers) ; « Revue d'abord » et « Pause » s'appliquent aussi aux faits déclarés ; un fait déclaré n'est dédoublonné qu'en exact. Si Rémi ne confirme pas : revenir à `can_write=false` par défaut (`grantDefaultUserWrite` + `pairAssistant`, `memoria.ts`). |
+| D7 | **Confirmer les décisions produit du 27/08** (implémentées, réversibles) | Rien : elles tournent déjà | Les agents **écrivent** dans le scope partagé `user` par défaut ; OpenClaw reste en **lecture seule** sur `user` (bot de canal exposé à des tiers) ; « Revue d'abord » et « Pause » s'appliquent aussi aux faits déclarés ; un fait déclaré n'est dédoublonné qu'en exact. Si Rémi ne confirme pas : revenir à `can_write=false` par défaut (`grantDefaultUserWrite` + `pairAssistant`, `memoria.ts`). |
 
 ---
 
@@ -133,7 +133,7 @@ Please commit your changes or stash them before you merge. Aborting
 aujourd'hui que « npm introuvable » et « git introuvable »), ajouter un cas
 `would be overwritten by merge` / `Please commit your changes` → texte français actionnable
 (« Ce dossier contient des modifications locales (fichiers : …). Memoria ne les écrase pas. Tape
-`cd ~/openclaw-memoria && git stash` puis relance la mise à jour — ou demande à Rémi. »), plus un cas
+`cd ~/openclaw-memoria && git stash` puis relance la mise à jour, ou demande à Rémi. »), plus un cas
 « Not possible to fast-forward » (branche divergente). Faire remonter la liste des fichiers en cause
 pour que l'UI l'affiche proprement. **Effort** : S.
 
@@ -489,7 +489,7 @@ ancien CSS de 1 406 lignes supprimé), il reste :
       Récurrences).
 - [ ] **Écran Organisations & projets** (créer une org cliente, un projet, des scopes) : n'existe pas
       alors que la logique core est prête. Sans lui, toute structuration multi-clients passe par la
-      CLI — ce que Rémi ne fera pas.
+      CLI, ce que Rémi ne fera pas.
 
 ### T26. Textes personnels et français en dur dans l'interface livrée
 Le dépôt et l'app sont publics (Apache-2.0, README anglais).

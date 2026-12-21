@@ -284,10 +284,10 @@ const FACTS = [
   [1, 'decision', 'Le capital social figure désormais sur tous les pieds de page des devis et du site.'],
   [1, 'general', 'L’Atelier Verso est une société basée à Belleville.'],
   [1, 'config', 'Les devis sont établis en net sans TVA, en application du régime fiscal local.'],
-  // Merlin (messagerie) — clients, devis, terrain
+  // Merlin (messagerie) : clients, devis, terrain
   [2, 'general', 'Hélène Vidal est la contact du CIDOR pour la plénière annuelle de novembre ; le devis V2 est à 1 450 € avec option vidéo à 640 €.'],
   [2, 'general', 'Inès Fabre, du pôle lecture de la mairie de Belleville, a reçu le devis du salon du livre jeunesse (4 700 € net).'],
-  [2, 'decision', 'Si la mairie négocie le devis du salon, on retire des capsules à 480 € l’unité — jamais les taux horaires.'],
+  [2, 'decision', 'Si la mairie négocie le devis du salon, on retire des capsules à 480 € l’unité, jamais les taux horaires.'],
   [2, 'general', 'L’institut Lauris a reçu quatre devis de rentrée : atelier 1 150 €, accueil 620 €, film anniversaire 2 900 €, gala 1 700 €.'],
   [2, 'process', 'Un devis se construit à partir d’un prix cible, décomposé en heures × grille tarifaire.'],
   [2, 'process', 'La page acompte/RIB d’un devis est relue en dernier, juste avant l’envoi.'],
@@ -462,7 +462,7 @@ async function seed(memoria, fake, root) {
   memoria.storeFact({ instance: instances[0], content: 'Claire n’utilise plus Vercel pour héberger le site de l’atelier.', category: 'config', source: 'demo' })
 
   // Personnes + identifiants (interlocuteurs WhatsApp/e-mail de Merlin).
-  const helene = memoria.createPerson({ display_name: 'Hélène Vidal', relation: 'cliente — CIDOR', notes: 'Organise la plénière annuelle.' })
+  const helene = memoria.createPerson({ display_name: 'Hélène Vidal', relation: 'cliente (CIDOR)', notes: 'Organise la plénière annuelle.' })
   memoria.addPersonIdentifier(helene.id, 'email', 'h.vidal@cidor.example', 'pro')
   memoria.addPersonIdentifier(helene.id, 'phone', '+33 6 00 00 00 01', 'mobile')
   const ines = memoria.createPerson({ display_name: 'Inès Fabre', relation: 'cliente — Mairie de Belleville', notes: 'Pôle lecture, salon du livre jeunesse.' })

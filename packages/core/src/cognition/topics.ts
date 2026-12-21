@@ -344,7 +344,7 @@ function upperFirst(word: string): string {
  *
  * POURQUOI cette fonction existe (et est exportée) : sur la mémoire réelle les
  * thèmes s'appelaient « Le Memoria CLI », « Part Tarif Horaire »,
- * « Prefere Appelle Remi » — article de tête gardé, chaque mot re-capitalisé
+ * « Prefere Appelle Remi » : article de tête gardé, chaque mot re-capitalisé
  * (un prénom devient indistinct d'un mot commun), et le Title Case n'existe pas
  * en français. Elle est le SEUL endroit qui décide de la forme d'un libellé :
  * heuristique et LLM y passent tous les deux, et un futur
@@ -1883,7 +1883,7 @@ function isUsableLlmLabel(s: string): boolean {
  *
  * Une majuscule ne suffit pas : le premier mot d'une phrase en porte une
  * (« Nouveau boîtier… »). On exige donc une occurrence AILLEURS qu'en tête de
- * phrase — sauf casse interne (SketchBox) ou sigle (CLI, FENOR), qui parlent
+ * phrase, sauf casse interne (SketchBox) ou sigle (CLI, FENOR), qui parlent
  * d'eux-mêmes.
  */
 function looksLikeName(word: string, source: string): boolean {

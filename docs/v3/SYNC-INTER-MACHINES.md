@@ -40,7 +40,7 @@ Notes /10, une phrase de justification par cellule.
 
 ## 2. Architecture retenue — HUB-and-spoke avec relais NAS de secours (hybride)
 
-**Topologie nominale = hub-and-spoke** (hub = Merlin/Mac Studio, toujours allumé). C'est le meilleur compromis simplicité non-dev + effort + cohérence (écritures partagées sérialisées en un point, conflits résolus une fois). **On greffe deux idées des perdants** pour couvrir sa faiblesse (SPOF/offline) : (a) **chaque spoke garde une copie locale complète** des scopes partagés (du mesh) → l'historique n'est jamais sur la seule machine hub et chaque spoke marche hors-ligne ; (b) **relais NAS optionnel** (du relais) comme boîte aux lettres chiffrée pour bootstrapper/rattraper **quand le hub dort**, et comme cible de backup à froid. Le NAS ne porte jamais de SQLite — uniquement des `.mbx`/`.snap`/`hub.json` opaques. Pas de mesh, pas de multi-hub.
+**Topologie nominale = hub-and-spoke** (hub = Merlin/Mac Studio, toujours allumé). C'est le meilleur compromis simplicité non-dev + effort + cohérence (écritures partagées sérialisées en un point, conflits résolus une fois). **On greffe deux idées des perdants** pour couvrir sa faiblesse (SPOF/offline) : (a) **chaque spoke garde une copie locale complète** des scopes partagés (du mesh) → l'historique n'est jamais sur la seule machine hub et chaque spoke marche hors-ligne ; (b) **relais NAS optionnel** (du relais) comme boîte aux lettres chiffrée pour bootstrapper/rattraper **quand le hub dort**, et comme cible de backup à froid. Le NAS ne porte jamais de SQLite, uniquement des `.mbx`/`.snap`/`hub.json` opaques. Pas de mesh, pas de multi-hub.
 
 ---
 
@@ -396,13 +396,13 @@ Chaque incrément est testable et apporte de la valeur seul.
 
 ### Incrément 3 — Pull/push des facts + curseur (le cœur fonctionnel)
 
-**Valeur seule** : Mira voit les facts partagés de Merlin et inversement — le besoin métier #1 (lignes de commande, infos user/org/projet) est rempli.
+**Valeur seule** : Mira voit les facts partagés de Merlin et inversement, le besoin métier #1 (lignes de commande, infos user/org/projet) est rempli.
 **Fichiers** : `registry-schema.ts` (`sync_cursor`), `sync/engine.ts` (`collectDelta`, `applyIncoming`, `pull`, `push`, `syncAll`, `tick`), `server.ts` (`/v1/sync/pull|push|snapshot`), `client.ts` (`syncPull|syncPush|syncSnapshot|syncNow`), timer boot, CLI `sync now|status`.
 **Tests** : delta respecte le watermark (rien de re-pull) ; whitelist scopes (private/legacy jamais émis — assert dur) ; idempotence (`INSERT OR IGNORE` + LWW, double pull = no-op) ; pagination `has_more` ; hub down → spoke continue local + rattrape au retour ; pas de ping-pong (2 ticks consécutifs stables) ; compteurs d'usage **non** synchronisés.
 
 ### Incrément 4 — Coffre inter-machines (secrets)
 
-**Valeur seule** : Mira lit les mots de passe que Merlin détient — le besoin métier #2.
+**Valeur seule** : Mira lit les mots de passe que Merlin détient, le besoin métier #2.
 **Fichiers** : `registry-schema.ts` (`shared_secret_envelopes`), `secrets/index.ts` (`groupVaultKey`, `clusterPairingKey`), `sync/secrets-sync.ts`, `server.ts` (`/v1/sync/secrets`, `sealed_gvk` dans pairing/complete), `engine/memoria.ts` (`set` secret partagé → enveloppe), CLI `rotate-key`.
 **Tests** : valeur jamais en clair dans `facts`/`audit`/stdout/`.mbx` (test type `secrets-gate`) ; round-trip seal/open GVK ; mauvaise GVK → `null` + warn, pas de crash ; `syncable=0` (critical) non servi sauf opt-in ; `allowed_assistants` + `secret_access` honorés ; descellement GVK via `scrypt(code)` au pairing ; `rotate-key` re-scelle tout + invalide l'ancien.
 
@@ -447,15 +447,15 @@ Chaque incrément est testable et apporte de la valeur seul.
 
 ## Fichiers de référence (absolus)
 
-- `~/openclaw-memoria/packages/core/src/config.ts` — `MemoriaConfig`, `resolveStorageRoot`, `storagePaths`, `moveStorage` (tmp+rename).
-- `~/openclaw-memoria/packages/core/src/storage/registry-schema.ts` — **migration v4** (sync_peers, sync_cursor, shared_secret_envelopes, sync_nonces) ; `secret_refs` L135, `pairings` L112.
-- `~/openclaw-memoria/packages/core/src/storage/content-schema.ts` — **migration v2** (origin_*, content_hash, deleted_at) ; `facts` L31.
-- `~/openclaw-memoria/packages/core/src/storage/migrations.ts` — type `Migration` (mécanisme versionné).
-- `~/openclaw-memoria/packages/core/src/storage/network-guard.ts` — contrainte dure NAS.
-- `~/openclaw-memoria/packages/core/src/secrets/{index,aes-vault,types,redaction}.ts` — GVK/CPK + enveloppes GCM, gate dur.
-- `~/openclaw-memoria/packages/daemon/src/server.ts` — routes `/v1/sync/*`, extension LAN ciblée, HMAC, timer post-`replayWal` (L504/L528/L578).
-- `~/openclaw-memoria/packages/daemon/src/client.ts` — méthodes `sync*` + `ensureDaemon`.
-- `~/openclaw-memoria/packages/mcp/src/connect.ts` — modèle de la commande unique (`sync join`).
-- `~/openclaw-memoria/packages/core/src/engine/memoria.ts` — `shareFacts`/`storeFact` (pattern `INSERT OR IGNORE` + transaction + guard private).
+- `~/openclaw-memoria/packages/core/src/config.ts` : `MemoriaConfig`, `resolveStorageRoot`, `storagePaths`, `moveStorage` (tmp+rename).
+- `~/openclaw-memoria/packages/core/src/storage/registry-schema.ts` : **migration v4** (sync_peers, sync_cursor, shared_secret_envelopes, sync_nonces) ; `secret_refs` L135, `pairings` L112.
+- `~/openclaw-memoria/packages/core/src/storage/content-schema.ts` : **migration v2** (origin_*, content_hash, deleted_at) ; `facts` L31.
+- `~/openclaw-memoria/packages/core/src/storage/migrations.ts` : type `Migration` (mécanisme versionné).
+- `~/openclaw-memoria/packages/core/src/storage/network-guard.ts` : contrainte dure NAS.
+- `~/openclaw-memoria/packages/core/src/secrets/{index,aes-vault,types,redaction}.ts` : GVK/CPK + enveloppes GCM, gate dur.
+- `~/openclaw-memoria/packages/daemon/src/server.ts` : routes `/v1/sync/*`, extension LAN ciblée, HMAC, timer post-`replayWal` (L504/L528/L578).
+- `~/openclaw-memoria/packages/daemon/src/client.ts` : méthodes `sync*` + `ensureDaemon`.
+- `~/openclaw-memoria/packages/mcp/src/connect.ts` : modèle de la commande unique (`sync join`).
+- `~/openclaw-memoria/packages/core/src/engine/memoria.ts` : `shareFacts`/`storeFact` (pattern `INSERT OR IGNORE` + transaction + guard private).
 - Nouveau : `~/openclaw-memoria/packages/core/src/sync/{clock,merge,secrets-sync,peer-auth,engine}.ts`.
 - Nouveau : `~/openclaw-memoria/packages/mcp/src/sync-join.ts`.

@@ -70,7 +70,7 @@ du modèle par défaut de l'abonnement.
 Le pont est un **PoC**. La version propre = **un provider natif « abonnement » dans le core**, pas un
 process séparé.
 
-### 3.1 Provider `claude-cli` (prioritaire — Gaspard a Claude Code 2.1.259 + abonnement)
+### 3.1 Provider `claude-cli` (prioritaire : Gaspard a Claude Code 2.1.259 + abonnement)
 - Nouveau fichier `packages/core/src/llm/claude-cli.ts` implémentant l'interface `LlmProvider`.
 - `complete()` = `spawn('claude', ['-p','--output-format','json'])`, prompt sur stdin, parse la sortie.
 - `isAvailable()` = binaire `claude` présent + une petite requête témoin réussie.

@@ -2,7 +2,7 @@
 
 > Demande de Rémi : consolider l'existant, **approuver** la quarantaine, documenter les étapes,
 > et produire une **lecture par sujet/thème** de ce que Memoria a appris.
-> Machine : **poste-principal.local** — poste qui héberge la mémoire principale.
+> Machine : **poste-principal.local** : poste qui héberge la mémoire principale.
 
 ## 1. Réalignement du runtime (fait avant tout)
 - `git fetch` : le dépôt local était **60 commits en retard** sur `origin/memoria-v1` → `git merge --ff-only`.
@@ -109,7 +109,7 @@ Demande Rémi : voir d'un coup d'œil si Memoria est active, via une icône de b
   l'icône **verte (actif) / rouge (éteint)** + info-bulle. « Ouvrir » lance l'URL UI dans le navigateur ;
   « Démarrer » appelle `start_daemon_blocking`. Cross-platform (macOS/Windows/Linux openers).
 - **Vérifié** : `cargo check` = 0 erreur ; `cargo test` = **9 tests Rust verts** ; 0 warning après nettoyage.
-  App construite via `cargo tauri build` (Memoria.app + DMG) — bundle non signé (process Ostara pour la signature).
+  App construite via `cargo tauri build` (Memoria.app + DMG) : bundle non signé (process Ostara pour la signature).
 - Choix Rémi : indicateur sur **Memoria** (pas OpenClaw) car l'app-coquille Tauri existait déjà.
 
 ## 9. Reste (non fait ici, cf. AUDIT-CONSOLIDATION-2026-08-24.md)
