@@ -1247,6 +1247,8 @@ export const en: Messages = {
   'settings.usage.task.tri': 'Sorting memories',
   'settings.usage.task.essai': 'Tests',
   'settings.usage.task.unknown': 'Not specified (earlier version)',
+  'settings.usage.daily.point_one': '{day}: {tokens} tokens, 1 call',
+  'settings.usage.task.value_one': '{tokens} tokens · 1 call',
   'settings.usage.title': 'Model usage',
   'settings.usage.lead': 'What each model consumed (memory extraction, semantic indexing) and what it costs. Local models cost nothing.',
   'settings.usage.period.24h': '24 h',

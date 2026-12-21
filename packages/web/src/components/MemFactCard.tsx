@@ -47,6 +47,9 @@ export function MemFactCard({
         {onSelectedChange && (
           <Checkbox
             className="mt-1"
+            // La même action est offerte par le texte du souvenir, sur toute la largeur
+            // de la carte (voir plus bas) : contrôle équivalent au sens de WCAG 2.5.8.
+            data-cible-equivalente=""
             checked={selected}
             disabled={disabled}
             aria-label={selectLabel}

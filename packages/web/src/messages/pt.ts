@@ -1247,6 +1247,8 @@ export const pt: Messages = {
   'settings.usage.task.tri': 'Triagem das memórias',
   'settings.usage.task.essai': 'Testes',
   'settings.usage.task.unknown': 'Não especificado (versão anterior)',
+  'settings.usage.daily.point_one': '{day}: {tokens} tokens, 1 chamada',
+  'settings.usage.task.value_one': '{tokens} tokens · 1 chamada',
   'settings.usage.title': 'Consumo dos modelos',
   'settings.usage.lead': 'O que cada modelo consumiu (extração de memórias, indexação semântica) e quanto custa. Modelos locais não custam nada.',
   'settings.usage.period.24h': '24 h',

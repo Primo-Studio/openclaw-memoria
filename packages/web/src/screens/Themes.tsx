@@ -22,6 +22,7 @@ import { Skeleton } from '../components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/ui/tooltip'
 import { Input } from '../components/ui/input'
+import { latestGuard } from './MemoryMap'
 import { useT } from '../i18n'
 import { categoryLabel } from '../lib/labels'
 import { cn } from '../lib/utils'
@@ -66,18 +67,23 @@ export function Themes() {
     }
   }, [ag.instance, ag.tick])
 
+  // Jeton « dernière demande » : deux thèmes ouverts vite, la réponse lente du
+  // premier ne doit pas s'afficher sous le titre du second (relecture, 21/12/2026).
+  const [factsGuard] = useState(latestGuard)
   const openTopic = useCallback(
     async (topic: Topic) => {
+      const current = factsGuard.begin()
       setActive(topic)
       setFacts(null)
       setFactsError(null)
       try {
-        setFacts(await getTopicFacts(ag.instance, topic.id))
+        const facts = await getTopicFacts(ag.instance, topic.id)
+        if (current()) setFacts(facts)
       } catch (err) {
-        setFactsError(err instanceof ApiError ? err.message : t('themes.error_load'))
+        if (current()) setFactsError(err instanceof ApiError ? err.message : t('themes.error_load'))
       }
     },
-    [ag.instance, t],
+    [ag.instance, t, factsGuard],
   )
 
   const refine = useCallback(async () => {

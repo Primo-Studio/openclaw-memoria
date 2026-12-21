@@ -36,13 +36,11 @@ function Meter({ label, used, cap, capLabel, detail }: { label: string; used: nu
         <span>{label}</span>
         <span className="text-muted-foreground tabular-nums">{used === null ? '—' : `${Math.round(pct)} %`}</span>
       </div>
+      {/* Rôle « meter » seulement avec une valeur : sans elle, aria-valuenow manquait. */}
       <div
-        role="meter"
-        aria-label={label}
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={used === null ? undefined : Math.round(pct)}
-        aria-valuetext={used === null ? undefined : `${Math.round(pct)} % — ${capLabel}`}
+        {...(used === null
+          ? { 'aria-hidden': true }
+          : { role: 'meter', 'aria-label': label, 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': Math.round(pct), 'aria-valuetext': `${Math.round(pct)} % — ${capLabel}` })}
         className="relative h-2 rounded-full bg-muted"
       >
         <div className={cn('h-2 rounded-full', over ? 'bg-warning' : 'bg-chart-1')} style={{ width: `${pct}%` }} />
@@ -119,9 +117,12 @@ export function ReserveMeters() {
 }
 
 /** Jetons envoyés par jour : barres d'une seule teinte, survol pour le détail, tableau pour les lecteurs d'écran. */
-export function DailyBars({ daily }: { daily: NonNullable<LlmUsageReport['daily']> }) {
+export function DailyBars({ daily: days }: { daily: NonNullable<LlmUsageReport['daily']> }) {
   const { t, lang } = useT()
   const [hover, setHover] = useState<number | null>(null)
+  // Au-delà de 90 jours (« Depuis le début »), une barre par SEMAINE : une barre par
+  // jour sortait du cadre au-delà de 150 jours (relecture, 21/12/2026).
+  const daily = useMemo(() => (days.length > 90 ? byWeek(days) : days), [days])
   const max = useMemo(() => Math.max(1, ...daily.map(d => d.tokens)), [daily])
   if (daily.length < 2) return null
   const W = 600
@@ -130,7 +131,7 @@ export function DailyBars({ daily }: { daily: NonNullable<LlmUsageReport['daily'
   const bw = Math.max(2, (W - gap * (daily.length - 1)) / daily.length)
   const day = (iso: string, opts: Intl.DateTimeFormatOptions): string => new Intl.DateTimeFormat(lang, opts).format(new Date(`${iso}T12:00:00`))
   const shown = hover !== null ? daily[hover]! : null
-  const ticks = [0, Math.floor((daily.length - 1) / 2), daily.length - 1]
+  const ticks = [...new Set([0, Math.floor((daily.length - 1) / 2), daily.length - 1])]
   return (
     <section className="flex flex-col gap-2" aria-labelledby="usage-daily-title">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3">
@@ -140,7 +141,7 @@ export function DailyBars({ daily }: { daily: NonNullable<LlmUsageReport['daily'
         {/* Infobulle fixe au-dessus du graphique : pas de bulle qui masque les barres. */}
         <p className="text-sm text-muted-foreground tabular-nums" role="status">
           {shown
-            ? t('settings.usage.daily.point', { day: day(shown.day, { weekday: 'short', day: 'numeric', month: 'short' }), tokens: compact(shown.tokens, lang), calls: String(shown.calls) })
+            ? t(shown.calls === 1 ? 'settings.usage.daily.point_one' : 'settings.usage.daily.point', { day: day(shown.day, { weekday: 'short', day: 'numeric', month: 'short' }), tokens: compact(shown.tokens, lang), calls: String(shown.calls) })
             : t('settings.usage.daily.max', { tokens: compact(max, lang) })}
         </p>
       </div>
@@ -151,7 +152,8 @@ export function DailyBars({ daily }: { daily: NonNullable<LlmUsageReport['daily'
           const h = Math.max(d.tokens > 0 ? 2 : 0, (d.tokens / max) * (H - 4))
           const x = i * (bw + gap)
           return (
-            <g key={d.day} onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)}>
+            // Survol à la souris ; au clavier et au lecteur d'écran, le tableau ci-dessous.
+            <g key={d.day} onMouseEnter={() => setHover(i)}>
               {/* Cible de survol : toute la hauteur, plus large que la barre. */}
               <rect x={x} y={0} width={bw + gap} height={H} className="fill-transparent" />
               <rect x={x} y={H - h} width={bw} height={h} rx={Math.min(4, bw / 2)} className={cn('fill-chart-1', hover !== null && hover !== i && 'opacity-40')} />
@@ -189,6 +191,21 @@ export function DailyBars({ daily }: { daily: NonNullable<LlmUsageReport['daily'
   )
 }
 
+/** Regroupe des jours en semaines (lundi), pour les longues périodes. */
+function byWeek(days: NonNullable<LlmUsageReport['daily']>): NonNullable<LlmUsageReport['daily']> {
+  const weeks = new Map<string, { day: string; calls: number; tokens: number }>()
+  for (const d of days) {
+    const date = new Date(`${d.day}T12:00:00`)
+    date.setDate(date.getDate() - ((date.getDay() + 6) % 7))
+    const key = date.toISOString().slice(0, 10)
+    const w = weeks.get(key) ?? { day: key, calls: 0, tokens: 0 }
+    w.calls += d.calls
+    w.tokens += d.tokens
+    weeks.set(key, w)
+  }
+  return [...weeks.values()].sort((a, b) => a.day.localeCompare(b.day))
+}
+
 const KNOWN_TASKS = new Set(['import', 'import-temoin', 'capture', 'graphe', 'themes', 'contradiction', 'dialectique', 'tri', 'essai'])
 
 /** Consommation par fonction de Memoria : barres horizontales étiquetées, la plus grosse en premier. */
@@ -210,7 +227,7 @@ export function TaskBars({ rows }: { rows: NonNullable<LlmUsageReport['by_task']
             <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
               <span>{r.task && KNOWN_TASKS.has(r.task) ? t(`settings.usage.task.${r.task}`) : t('settings.usage.task.unknown')}</span>
               <span className="text-muted-foreground tabular-nums">
-                {t('settings.usage.task.value', { tokens: compact(r.tokens, lang), calls: String(r.calls) })}
+                {t(r.calls === 1 ? 'settings.usage.task.value_one' : 'settings.usage.task.value', { tokens: compact(r.tokens, lang), calls: String(r.calls) })}
               </span>
             </div>
             <div className="h-1.5 rounded-full bg-muted" aria-hidden="true">

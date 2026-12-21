@@ -1247,6 +1247,8 @@ export const es: Messages = {
   'settings.usage.task.tri': 'Clasificación de recuerdos',
   'settings.usage.task.essai': 'Pruebas',
   'settings.usage.task.unknown': 'Sin precisar (versión anterior)',
+  'settings.usage.daily.point_one': '{day}: {tokens} tokens, 1 llamada',
+  'settings.usage.task.value_one': '{tokens} tokens · 1 llamada',
   'settings.usage.title': 'Consumo de los modelos',
   'settings.usage.lead': 'Lo que consumió cada modelo (extracción de recuerdos, indexación semántica) y lo que cuesta. Los modelos locales no cuestan nada.',
   'settings.usage.period.24h': '24 h',

@@ -1247,6 +1247,8 @@ export const de: Messages = {
   'settings.usage.task.tri': 'Erinnerungen sortieren',
   'settings.usage.task.essai': 'Tests',
   'settings.usage.task.unknown': 'Nicht angegeben (frühere Version)',
+  'settings.usage.daily.point_one': '{day}: {tokens} Tokens, 1 Aufruf',
+  'settings.usage.task.value_one': '{tokens} Tokens · 1 Aufruf',
   'settings.usage.title': 'Verbrauch der Modelle',
   'settings.usage.lead': 'Was jedes Modell verbraucht hat (Erinnerungsextraktion, semantische Indexierung) und was es kostet. Lokale Modelle kosten nichts.',
   'settings.usage.period.24h': '24 h',
