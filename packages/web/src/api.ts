@@ -1195,6 +1195,8 @@ export async function getVersion(): Promise<VersionInfo> {
 export interface UpdateResult {
   ok: boolean
   changed: boolean
+  /** Un build a eu lieu : le service va redémarrer (le daemon décide sur ce drapeau, pas sur `changed`). */
+  rebuilt: boolean
   before: string | null
   after: string | null
   message: string

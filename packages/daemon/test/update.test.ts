@@ -22,7 +22,9 @@ import {
   needsRebuild,
   npmCandidates,
   resolveNpm,
+  versionInfo,
 } from '../src/update.js'
+import { MEMORIA_VERSION } from '@memoria/core'
 
 let root: string
 
@@ -142,6 +144,22 @@ describe('lastBuiltSha', () => {
     expect(lastBuiltSha(root)).toBeNull()
     // …et un marqueur vide doit bien redéclencher un build
     expect(needsRebuild(false, 'abc123', lastBuiltSha(root))).toBe(true)
+  })
+})
+
+describe('versionInfo : version et révision du code CHARGÉ, toujours ensemble', () => {
+  it('après un pull par le bouton, avant le redémarrage : ancienne révision avec l’ancienne version, jamais la nouvelle révision', () => {
+    // Marqueur lu au démarrage = aaa1111 (code chargé) ; HEAD sur le disque = bbb2222 (tout juste tiré).
+    expect(versionInfo('aaa1111', 'bbb2222')).toEqual({ version: MEMORIA_VERSION, sha: 'aaa1111', is_git: true })
+  })
+
+  it('sans marqueur (installation antérieure au mécanisme) : HEAD, faute de mieux', () => {
+    expect(versionInfo(null, 'bbb2222')).toEqual({ version: MEMORIA_VERSION, sha: 'bbb2222', is_git: true })
+  })
+
+  it('pas un dépôt git : pas de bouton de mise à jour, même avec un marqueur', () => {
+    expect(versionInfo(null, null)).toEqual({ version: MEMORIA_VERSION, sha: null, is_git: false })
+    expect(versionInfo('aaa1111', null).is_git).toBe(false)
   })
 })
 

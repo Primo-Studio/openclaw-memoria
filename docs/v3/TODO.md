@@ -387,15 +387,19 @@ partout. **Effort** : S.
       « Aucune nouveauté, mais le build était en retard sur les sources — reconstruit ».
       → `raw.slice(0, 7)` dans `lastBuiltSha()` (ou comparaison par préfixe). En attendant, sur cette
       machine : `git rev-parse --short HEAD > ~/openclaw-memoria/.memoria-built-sha`.
-- [ ] `packages/web/src/screens/Settings.tsx:701` : `setNote(r.message + (r.changed ? … ))` et le
+- [x] `packages/web/src/screens/Settings.tsx:701` : `setNote(r.message + (r.changed ? … ))` et le
       rafraîchissement de version sont conditionnés à `r.changed`, alors que le daemon planifie son
       redémarrage sur **`r.rebuilt`** (`server.ts:1013`). Dans le cas « pas de nouveauté git mais
       build en retard » — exactement celui que provoque le point ci-dessus — l'utilisateur ne voit
       pas le rappel « recharge cette page dans ~10 s » pendant que le service coupe.
-      → remplacer les deux `r.changed` par `r.rebuilt`.
-- [ ] `GET /v1/admin/version` (`server.ts:998`) renvoie le SHA du **dépôt**, pas du build chargé ;
-      seul `/v1/health.built_sha` dit la vérité, et l'UI ne l'affiche pas. → renvoyer aussi
-      `built_sha` et l'afficher dans `VersionFoot` (écart dépôt / build).
+      → **Fait (5.0.0)** : le rappel suit `r.rebuilt` ; la relecture de version juste après la mise
+      à jour est retirée (elle partait vers l'ancien daemon).
+- [x] `GET /v1/admin/version` (`server.ts:998`) renvoie le SHA du **dépôt**, pas du build chargé ;
+      seul `/v1/health.built_sha` dit la vérité, et l'UI ne l'affiche pas.
+      → **Fait (5.0.0)** : la route renvoie la version ET la révision du code chargé (marqueur de
+      build lu au démarrage, HEAD seulement sans marqueur), `versionInfo` dans `update.ts`. Avant,
+      juste après une mise à jour par le bouton, l'écran affichait l'ancien numéro avec la nouvelle
+      révision.
 - [ ] `scheduleRestart` (`update.ts:262`) transmet `--storage-root` mais **pas** `--config` : sans
       effet sur une installation standard, mais une machine lancée avec un `--config` personnalisé
       redémarrerait sur la mauvaise configuration après une mise à jour.

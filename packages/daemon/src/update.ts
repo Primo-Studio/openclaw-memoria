@@ -127,19 +127,6 @@ async function gitSha(dir: string): Promise<string | null> {
   }
 }
 
-/**
- * Version du code CHARGÉ par ce process (@memoria/core, version.ts), et non
- * celle du package.json sur le disque. Après un `git pull` dont le build a
- * échoué, le disque annonce déjà la nouvelle version alors que le service
- * tourne encore sur l'ancien code : lire le disque affichait une version qui
- * ne tournait pas. `sha` reste celui du dépôt (HEAD), comparé au marqueur de
- * build par l'appelant quand il faut savoir si le code chargé est à jour.
- */
-export async function currentVersion(): Promise<{ version: string; sha: string | null; is_git: boolean }> {
-  const sha = await gitSha(repoRoot())
-  return { version: MEMORIA_VERSION, sha, is_git: sha !== null }
-}
-
 // ------------------------------------------------------------ marqueur de build
 
 /**
@@ -167,6 +154,42 @@ export function lastBuiltSha(dir: string): string | null {
   } catch {
     return null
   }
+}
+
+/**
+ * Révision du code CHARGÉ par ce process : le marqueur de build lu une fois,
+ * au chargement du module, donc au démarrage du daemon (ou de la CLI). Le
+ * marqueur n'est posé qu'après un build réussi (installateur, bouton, `memoria
+ * update`) : au démarrage, il désigne le code que le process vient de charger.
+ * Lire HEAD à chaque appel donnait, juste après une mise à jour par le bouton
+ * et avant le redémarrage, l'ancien numéro de version avec la nouvelle
+ * révision. Limite : un `npm run build` lancé à la main ne pose pas le
+ * marqueur, la révision affichée reste alors celle du build précédent jusqu'à
+ * la prochaine mise à jour.
+ */
+const LOADED_SHA: string | null = lastBuiltSha(repoRoot())
+
+export interface VersionInfo {
+  version: string
+  sha: string | null
+  is_git: boolean
+}
+
+/**
+ * Paire version + révision, cohérente : les deux décrivent le code chargé.
+ * La version vient de @memoria/core (version.ts), jamais du package.json sur
+ * le disque : après un `git pull` dont le build a échoué, le disque annonce
+ * déjà la nouvelle version alors que le service tourne sur l'ancien code. La
+ * révision est celle du marqueur au chargement ; sans marqueur (installation
+ * antérieure au mécanisme), HEAD, faute de mieux. `is_git` dit seulement si le
+ * dossier est un dépôt git, ce qui décide du bouton de mise à jour.
+ */
+export function versionInfo(loadedSha: string | null, headSha: string | null): VersionInfo {
+  return { version: MEMORIA_VERSION, sha: loadedSha ?? headSha, is_git: headSha !== null }
+}
+
+export async function currentVersion(): Promise<VersionInfo> {
+  return versionInfo(LOADED_SHA, await gitSha(repoRoot()))
 }
 
 /**
