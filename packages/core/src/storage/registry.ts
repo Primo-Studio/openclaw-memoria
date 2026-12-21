@@ -871,6 +871,35 @@ export class RegistryStore {
     }))
   }
 
+  /**
+   * Extraction envoyée hors de la machine, par FONCTION de Memoria (import,
+   * graphe, tri…) : appels et jetons. `task` null = appels d'avant le
+   * 21/12/2026, non étiquetés.
+   */
+  llmUsageByTask(sinceIso: string | null): Array<{ task: string | null; calls: number; input_tokens: number | null; output_tokens: number | null }> {
+    return this.db
+      .prepare(
+        `SELECT task, COUNT(*) AS calls, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens
+         FROM llm_usage
+         WHERE purpose = 'extraction' AND local = 0 AND (? IS NULL OR ts >= ?)
+         GROUP BY task ORDER BY calls DESC`,
+      )
+      .all(sinceIso, sinceIso) as Array<{ task: string | null; calls: number; input_tokens: number | null; output_tokens: number | null }>
+  }
+
+  /** Même périmètre, jour par jour (heure locale de la machine). */
+  llmUsageDaily(sinceIso: string | null): Array<{ day: string; calls: number; tokens: number }> {
+    return this.db
+      .prepare(
+        `SELECT date(ts, 'localtime') AS day, COUNT(*) AS calls,
+                COALESCE(SUM(input_tokens), 0) + COALESCE(SUM(output_tokens), 0) AS tokens
+         FROM llm_usage
+         WHERE purpose = 'extraction' AND local = 0 AND (? IS NULL OR ts >= ?)
+         GROUP BY day ORDER BY day`,
+      )
+      .all(sinceIso, sinceIso) as Array<{ day: string; calls: number; tokens: number }>
+  }
+
   auditTail(limit = 100): AuditEntry[] {
     return this.db.prepare('SELECT * FROM audit_log ORDER BY id DESC LIMIT ?').all(limit) as AuditEntry[]
   }

@@ -935,6 +935,12 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<RunningDaem
         sendJson(res, 200, memoria.llmUsage(period))
         return
       }
+      case 'GET /v1/admin/llm_reserve': {
+        // Réserve des abonnements (Codex : 5 h et semaine ; Grok : appels du
+        // jour) face aux plafonds où Memoria s'arrête. Aucun appel au modèle.
+        sendJson(res, 200, await memoria.subscriptionReserve())
+        return
+      }
       case 'GET /v1/admin/machine_caps': {
         // Scan matériel : l'UI s'en sert pour proposer/déconseiller le local.
         sendJson(res, 200, memoria.machineCaps())
@@ -1149,6 +1155,13 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<RunningDaem
         sendJson(res, 200, { facts: memoria.scopeFacts(scope) })
         return
       }
+      case 'POST /v1/admin/topics/tidy': {
+        // Ranger les thèmes sans IA : renommer les noms faibles, défaire les
+        // fourre-tout, ranger de nouveau leurs souvenirs (voir Memoria.tidyTopics).
+        const body = await readJson(req)
+        sendJson(res, 200, await memoria.tidyTopics({ dryRun: body['dry_run'] === true }))
+        return
+      }
       case 'POST /v1/admin/refine_topics': {
         const body = await readJson(req)
         const instance = String(body['instance'] ?? '')
@@ -1164,6 +1177,10 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<RunningDaem
           ...report,
           responsiveness,
           warnings: slow ? [...report.warnings, slow] : report.warnings,
+          // Même avertissement, traduisible par l'interface (secondes, une décimale).
+          notices: slow
+            ? [...(report.notices ?? []), { code: 'loop_blocked', params: { seconds: Math.round(responsiveness.max_block_ms_15m / 100) / 10 } }]
+            : report.notices,
           ok: report.ok && !slow,
         })
         return

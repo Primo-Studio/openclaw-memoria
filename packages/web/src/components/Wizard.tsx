@@ -61,7 +61,7 @@ export function Wizard({ steps, current, onBack, onNext, onFinish, onSkip, nextL
               <li key={s.id} className="flex min-w-0 items-center gap-1.5 sm:gap-2" aria-current={active ? 'step' : undefined}>
                 <span
                   className={cn(
-                    'flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold',
+                    'flex size-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold tabular-nums',
                     done && 'bg-primary text-primary-foreground',
                     active && 'bg-primary/10 text-primary ring-2 ring-primary',
                     !done && !active && 'bg-muted text-muted-foreground',

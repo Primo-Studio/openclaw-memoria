@@ -45,6 +45,25 @@ Objectif : que d'autres personnes puissent installer et utiliser Memoria.
 - **CI** : `lock-race` gardait le verrou 60 à 80 ms puis quittait (le verrou était sain, le test faux) ;
   `vector-repair` jugeait un chrono fixe de 100 ms, il juge maintenant la part du travail.
 
+### Suite du 21 décembre : les écrans (point 4)
+
+- **Tableau de bord** : « Souvenirs actifs » (rappelables) au lieu du total brut, qui comptait aussi les
+  remplacés et ceux en attente ; « À lire » pour les conversations pas encore lues (avant : « En attente,
+  tout est trié », contredit juste en dessous) ; agents en une liste groupée, avec leurs sujets
+  principaux (les plus gros thèmes) à la place de la « maîtrise » ; nom d'agent sans doublon
+  (« Codex (MacBook) », plus « (Codex) » de plus).
+- **Avertissements et raisons des moteurs traduits** : le service donne un code (`notices` dans le
+  doctor, `reason_code` dans llm_health) ; l'interface les dit en clair dans les 5 langues, avec
+  singulier et pluriel. Les textes français restent pour la CLI. Bug corrigé : Codex choisi mais
+  déconnecté donnait « provider inconnu : codex ».
+- **Carte** : zones nommées (thème dominant de chaque amas, `mapZones`), légende lisible (« Commun à
+  tes agents », « Équipe »), lecture des points 8 fois plus rapide (jointure forcée dans le bon ordre).
+- **Consommation** (Réglages) : réserve de l'abonnement en jauges (part utilisée, trait où Memoria
+  s'arrête, heure de remise à zéro ; Grok : appels du jour), jetons par jour en barres, répartition par
+  fonction de Memoria (`by_task`, `daily`, route `GET /v1/admin/llm_reserve`).
+- **Passe designer-interface** complète à 0 rouge sur Accueil, Tableau de bord, Carte et Réglages ; texte
+  à 200 % sans débordement (bandeau du haut qui passe à la ligne) ; variante « Augmenter le contraste ».
+
 ## 0. Le 7 décembre 2026 : extraction par l'abonnement, liste de secours, relance d'Ollama
 
 Détail complet : [`MOTEUR-CODEX-ET-SECOURS.md`](MOTEUR-CODEX-ET-SECOURS.md).

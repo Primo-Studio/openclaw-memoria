@@ -30,7 +30,6 @@ import { StatusBadge } from './SetupBits'
 import { ErrorBanner, SectionCard, formatNumber } from './ui'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
-import { Card, CardContent } from './ui/card'
 import { Input } from './ui/input'
 import { Label } from './ui/label'
 import { Progress } from './ui/progress'
@@ -166,10 +165,11 @@ export function EmbeddingsChooser({
 
   const body = (
     <div className="flex flex-col gap-3">
-      <div className="grid gap-3 sm:grid-cols-2">
+      {/* UN groupe, deux lignes (skill designer-interface, règle 6) : avant, deux cartes
+          dans la carte de l'écran. La ligne active a son fond ET le badge « Actif ». */}
+      <div className="flex flex-col divide-y overflow-hidden rounded-lg border">
         {/* OpenAI — recommandé, le plus simple */}
-        <Card size="sm" className={cn('bg-muted/40 ring-0', openaiActive && 'bg-primary/5 ring-1 ring-primary/40')}>
-          <CardContent className="flex h-full flex-col gap-2">
+        <div className={cn('flex flex-col gap-1.5 px-3 py-5', openaiActive && 'bg-primary/5')}>
             <div className="flex flex-wrap items-center gap-1.5">
               <Cloud className="size-4 text-muted-foreground" aria-hidden="true" />
               <span className="font-medium">{t('settings.embed.openai.label')}</span>
@@ -199,21 +199,19 @@ export function EmbeddingsChooser({
                 </div>
               </form>
             )}
-            <div className="pt-1">
+            <div>
               {openaiActive ? (
                 <p className="text-xs text-success">{t('settings.embed.activeNote')}</p>
               ) : (
-                <Button size="sm" variant={openaiOn ? 'default' : 'outline'} disabled={busy || !openaiOn} onClick={() => void choose('openai')}>
+                <Button size="sm" className="h-auto min-h-7 whitespace-normal text-left" variant={openaiOn ? 'default' : 'outline'} disabled={busy || !openaiOn} onClick={() => void choose('openai')}>
                   {t('settings.embed.use')}
                 </Button>
               )}
             </div>
-          </CardContent>
-        </Card>
+        </div>
 
         {/* Local (Ollama) — avancé, selon la puissance de la machine */}
-        <Card size="sm" className={cn('bg-muted/40 ring-0', ollamaActive && 'bg-primary/5 ring-1 ring-primary/40')}>
-          <CardContent className="flex h-full flex-col gap-2">
+        <div className={cn('flex flex-col gap-1.5 px-3 py-5', ollamaActive && 'bg-primary/5')}>
             <div className="flex flex-wrap items-center gap-1.5">
               <Laptop className="size-4 text-muted-foreground" aria-hidden="true" />
               <span className="font-medium">{t('settings.embed.ollama.label')}</span>
@@ -252,34 +250,33 @@ export function EmbeddingsChooser({
               </div>
             )}
 
-            <div className="flex flex-col gap-1.5 pt-1">
+            <div className="flex flex-col gap-1.5">
               {ollamaReady ? (
                 ollamaActive ? (
                   <p className="text-xs text-success">{t('settings.embed.activeNote')}</p>
                 ) : (
-                  <Button size="sm" variant="outline" disabled={busy} onClick={() => void choose('ollama')} className="self-start">
+                  <Button size="sm" variant="outline" disabled={busy} onClick={() => void choose('ollama')} className="self-start h-auto min-h-7 whitespace-normal text-left">
                     {t('settings.embed.use')}
                   </Button>
                 )
               ) : !ollamaServerUp ? (
                 <p className="text-xs text-warning">{t('settings.embed.ollamaAppMissing')}</p>
               ) : recommendLocal ? (
-                <Button size="sm" disabled={busy || pulling} onClick={installLocal} className="self-start">
+                <Button size="sm" disabled={busy || pulling} onClick={installLocal} className="self-start h-auto min-h-7 whitespace-normal text-left">
                   <Download aria-hidden="true" />
                   {t('settings.embed.installLocal')}
                 </Button>
               ) : (
                 <>
                   <p className="text-xs text-warning">{t('settings.embed.notRecommended')}</p>
-                  <Button size="sm" variant="outline" disabled={busy || pulling} onClick={installLocal} className="self-start">
+                  <Button size="sm" variant="outline" disabled={busy || pulling} onClick={installLocal} className="self-start h-auto min-h-7 whitespace-normal text-left">
                     <Download aria-hidden="true" />
                     {t('settings.embed.installAnyway')}
                   </Button>
                 </>
               )}
             </div>
-          </CardContent>
-        </Card>
+        </div>
       </div>
 
       {typeof health.embeddings.pending === 'number' && health.embeddings.pending > 0 && (
@@ -289,15 +286,16 @@ export function EmbeddingsChooser({
         </p>
       )}
       {error && <ErrorBanner message={error} className="my-0" />}
-      <div className="flex flex-col gap-1 text-xs text-muted-foreground">
-        <p>{t('settings.embed.reindexNote')}</p>
-        <p>{t('settings.embed.noLogin')}</p>
-        {current && (
-          <p>
-            {t('settings.embed.current')} <strong className="text-foreground">{current}</strong> / {currentModel ?? t('settings.engine.defaultModel')}
-          </p>
-        )}
-      </div>
+      {/* Note de bas de section, en simples paragraphes : dans un bloc à part, elle se
+          lisait comme une troisième option collée aux deux autres. */}
+      <p className="mt-1 text-xs text-muted-foreground">
+        {t('settings.embed.reindexNote')} {t('settings.embed.noLogin')}
+      </p>
+      {current && (
+        <p className="text-xs text-muted-foreground">
+          {t('settings.embed.current')} <strong className="font-semibold text-foreground">{current}</strong> / {currentModel ?? t('settings.engine.defaultModel')}
+        </p>
+      )}
     </div>
   )
 

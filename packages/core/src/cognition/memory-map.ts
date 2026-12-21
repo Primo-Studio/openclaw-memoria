@@ -29,6 +29,8 @@ export interface MemoryMapPoint {
   created_at: string
   recall_count: number
   pinned: boolean
+  /** Thème principal du souvenir (le plus fourni s'il en a plusieurs) : sert à nommer les zones de la carte. */
+  topic?: string
 }
 
 export interface MemoryMapAgent {
@@ -37,6 +39,8 @@ export interface MemoryMapAgent {
   type: string
   /** Nom d'affichage : nom de l'agent, ou nom du scope partagé. */
   name: string
+  /** Base partagée : type de l'espace (`user`, `org`, `client`, `project`…), pour un libellé lisible. */
+  scope_type?: string
   /** Souvenirs placés. Peut valoir 0 : la liste contient TOUTES les sources, pour des couleurs stables. */
   points: number
   /** Souvenirs actifs absents de la carte (pas encore calculés, ou sans vecteur). */
@@ -92,11 +96,19 @@ const NEIGHBOUR_CANDIDATES_MAX = 2560
 export async function readMapPoints(source: MemoryMapSource, model: string, opts: { pageRows?: number } = {}): Promise<MemoryMapPoint[]> {
   const pageRows = Math.max(1, opts.pageRows ?? MAP_POINT_PAGE_ROWS)
   const page = source.store.db.prepare(
-    `SELECT p.rowid AS rid, f.id, p.x, p.y, f.fact, f.category, f.created_at, f.recall_count, f.pinned
-     FROM fact_projection p JOIN facts f ON f.id = p.fact_id
+    `SELECT p.rowid AS rid, f.id, p.x, p.y, f.fact, f.category, f.created_at, f.recall_count, f.pinned,
+            (SELECT ft.topic_id FROM fact_topics ft WHERE ft.fact_id = f.id LIMIT 1) AS topic_id
+     FROM fact_projection p CROSS JOIN facts f ON f.id = p.fact_id
      WHERE p.model = ? AND p.rowid > ? AND ${ACTIVE}
      ORDER BY p.rowid LIMIT ?`,
   )
+  // Noms des thèmes lus UNE fois (quelques milliers de lignes) : une jointure
+  // par point multipliait le temps de lecture par 13 (mesuré le 21/12/2026).
+  const topicNames = new Map(
+    (source.store.db.prepare('SELECT id, name FROM topics').all() as Array<{ id: string; name: string }>).map(t => [t.id, t.name]),
+  )
+  // CROSS JOIN : force la lecture dans l'ordre des positions. Avec un JOIN
+  // simple, SQLite partait des faits actifs et triait les 22 000 à chaque page.
   const out: MemoryMapPoint[] = []
   let after = -1
   for (let first = true; ; first = false) {
@@ -111,6 +123,7 @@ export async function readMapPoints(source: MemoryMapSource, model: string, opts
       created_at: string
       recall_count: number
       pinned: number
+      topic_id: string | null
     }>
     for (const r of rows) {
       out.push({
@@ -123,6 +136,7 @@ export async function readMapPoints(source: MemoryMapSource, model: string, opts
         created_at: r.created_at,
         recall_count: r.recall_count,
         pinned: r.pinned === 1,
+        ...(r.topic_id && topicNames.has(r.topic_id) ? { topic: topicNames.get(r.topic_id)! } : {}),
       })
     }
     if (rows.length < pageRows) break
@@ -199,8 +213,11 @@ export const MAP_PAGE_ROWS = 2000
  * bloquaient le daemon plus d'une seconde le 20/12/2026.
  */
 export const MAP_VECTOR_PAGE_ROWS = 500
-/** Points de la carte lus d'un seul tenant (texte court, ~200 octets chacun). */
-export const MAP_POINT_PAGE_ROWS = 2000
+/**
+ * Points de la carte lus d'un seul tenant (texte court, ~200 octets chacun).
+ * 1 000 et non 2 000 : base froide, la première page bloquait près de 0,8 s.
+ */
+export const MAP_POINT_PAGE_ROWS = 1000
 
 const yieldToLoop = (): Promise<void> => new Promise<void>(resolve => setImmediate(resolve))
 

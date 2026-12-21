@@ -30,6 +30,7 @@ import {
 } from '../components/ui'
 import { Chip, CommandBlock, StatusBadge, SwitchRow } from '../components/SetupBits'
 import { DataCards } from '../components/DataCards'
+import { DailyBars, ReserveMeters, TaskBars } from '../components/UsageCharts'
 import { EmbeddingsChooser } from '../components/EmbeddingsChooser'
 import { Alert, AlertDescription, AlertTitle } from '../components/ui/alert'
 import { Badge } from '../components/ui/badge'
@@ -38,6 +39,7 @@ import { Card, CardContent } from '../components/ui/card'
 import { Input } from '../components/ui/input'
 import { Label } from '../components/ui/label'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs'
+import { engineReason } from '../lib/engine-reason'
 import { currentLocale, useT } from '../i18n'
 import {
   HANDOVER_MAX_PROBES,
@@ -244,9 +246,9 @@ export function Settings() {
             description={
               <>
                 {t('settings.engine.lead.before')}
-                <strong className="text-foreground">{t('settings.engine.lead.local')}</strong>
+                <strong className="font-semibold text-foreground">{t('settings.engine.lead.local')}</strong>
                 {t('settings.engine.lead.middle')}
-                <strong className="text-foreground">{t('settings.engine.lead.cloud')}</strong>
+                <strong className="font-semibold text-foreground">{t('settings.engine.lead.cloud')}</strong>
                 {t('settings.engine.lead.after')}
               </>
             }
@@ -258,7 +260,7 @@ export function Settings() {
             {!unavailable && currentProvider && (
               <p className="mb-3 flex flex-wrap items-baseline gap-x-1.5 text-sm">
                 <span className="text-muted-foreground">{t('settings.engine.current')}</span>
-                <strong className="text-foreground">{providerLabel(currentProvider)}</strong>
+                <strong className="font-semibold text-foreground">{providerLabel(currentProvider)}</strong>
                 <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">{currentModel ?? t('settings.engine.defaultModel')}</code>
               </p>
             )}
@@ -495,14 +497,14 @@ function LlmHealthSummary({ health }: { health: LlmHealth }) {
       tone: extractionOk ? 'ok' : 'danger',
       text: extractionOk
         ? t('settings.health.extractionReady', { provider: health.extraction.provider, model: health.extraction.model })
-        : t('settings.health.extractionUnavailable', { reason: health.extraction.reason ?? t('settings.health.reasonUnknown') }),
+        : t('settings.health.extractionUnavailable', { reason: engineReason(health.extraction, t) ?? t('settings.health.reasonUnknown') }),
     },
     {
       key: 'embeddings',
       tone: embeddingsOk ? 'ok' : 'warn',
       text: embeddingsOk
         ? t('settings.health.embeddingsReady', { provider: health.embeddings.provider, model: health.embeddings.model })
-        : t('settings.health.embeddingsWarn', { reason: health.embeddings.reason ?? t('settings.health.embeddingsUnavailable') }),
+        : t('settings.health.embeddingsWarn', { reason: engineReason(health.embeddings, t) ?? t('settings.health.embeddingsUnavailable') }),
     },
   ]
   if (health.wal_pending > 0) {
@@ -723,7 +725,7 @@ function UpdatePanel({ onError }: { onError: (m: string) => void }) {
       description={
         <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
           <span>
-            {t('settings.update.versionLabel')} <strong className="text-foreground">{version.version}</strong>
+            {t('settings.update.versionLabel')} <strong className="font-semibold text-foreground">{version.version}</strong>
           </span>
           {version.sha && (
             <span>
@@ -837,7 +839,7 @@ function SyncPanel({ onError }: { onError: (m: string) => void }) {
       description={
         <>
           {t('settings.sync.desc.before')}
-          <strong className="text-foreground">{t('settings.sync.desc.private')}</strong>
+          <strong className="font-semibold text-foreground">{t('settings.sync.desc.private')}</strong>
           {t('settings.sync.desc.after')}
         </>
       }
@@ -910,7 +912,7 @@ function SyncPanel({ onError }: { onError: (m: string) => void }) {
       ) : (
         <div className="flex flex-col gap-3">
           <p className="text-sm text-muted-foreground">
-            {t('settings.sync.roleLabel')} <strong className="text-foreground">{status.role === 'hub' ? t('settings.sync.roleHub') : t('settings.sync.roleSpoke')}</strong>
+            {t('settings.sync.roleLabel')} <strong className="font-semibold text-foreground">{status.role === 'hub' ? t('settings.sync.roleHub') : t('settings.sync.roleSpoke')}</strong>
             {status.role === 'hub' && status.listen_lan ? ` · ${t('settings.sync.listen', { addr: status.listen_lan })}` : ''}
             {status.role === 'spoke' && status.hub ? ` · ${t('settings.sync.hubOf', { addr: status.hub })}` : ''}
             {' · '}
@@ -1005,7 +1007,7 @@ function StorageCard({ doctor }: { doctor: DoctorReport | null }) {
         <CommandBlock text={root} copyLabel={t('settings.storage.copyPath')} />
         <p className="text-sm text-muted-foreground">
           {t('settings.storage.desc.before')}
-          <strong className="inline-flex items-center gap-1 text-foreground">
+          <strong className="inline-flex items-center gap-1 font-semibold text-foreground">
             <Usb className="size-3.5" aria-hidden="true" />
             {t('settings.storage.desc.usb')}
           </strong>
@@ -1229,6 +1231,8 @@ function UsagePanel() {
   } else {
     body = (
       <>
+        {report.daily && period !== '24h' && <DailyBars daily={report.daily} />}
+        {report.by_task && report.by_task.length > 0 && <TaskBars rows={report.by_task} />}
         <CloudSends rows={report.rows} />
         {/* Six colonnes chiffrées ne tiennent pas sur 390 px : la carte les
             rognait sans indice de défilement. Sous sm, une fiche par modèle. */}
@@ -1273,7 +1277,7 @@ function UsagePanel() {
         </div>
         {totals && (
           <p className="text-sm tabular-nums">
-            <strong>{t('settings.usage.total')}</strong> — {t('settings.usage.col.calls')} : {formatNumber(totals.calls)} · {t('settings.usage.col.in')} :{' '}
+            <strong className="font-semibold">{t('settings.usage.total')}</strong> — {t('settings.usage.col.calls')} : {formatNumber(totals.calls)} · {t('settings.usage.col.in')} :{' '}
             {fmtTokens(totals.input_tokens)} · {t('settings.usage.col.out')} : {fmtTokens(totals.output_tokens)} · {t('settings.usage.col.cost')} :{' '}
             {totals.estimated_cost_usd === null ? t('settings.usage.unknownCost') : `≈ ${fmtUsd(totals.estimated_cost_usd)}`}
           </p>
@@ -1288,7 +1292,8 @@ function UsagePanel() {
 
   return (
     <SectionCard title={t('settings.usage.title')} description={t('settings.usage.lead')} className="mb-0">
-      <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-5">
+        <ReserveMeters />
         <Tabs value={period} onValueChange={v => setPeriod(v as LlmUsagePeriod)}>
           <TabsList className="h-auto w-full flex-wrap sm:w-fit" aria-label={t('settings.usage.periodLabel')}>
             {USAGE_PERIODS.map(p => (

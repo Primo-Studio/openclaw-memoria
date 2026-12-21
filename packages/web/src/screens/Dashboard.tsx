@@ -46,6 +46,7 @@ import { Button } from '../components/ui/button'
 import { Card, CardContent } from '../components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../components/ui/collapsible'
 import { Skeleton } from '../components/ui/skeleton'
+import { engineReason } from '../lib/engine-reason'
 import { useT } from '../i18n'
 import type { ScreenId } from '../app/nav'
 import { cn } from '../lib/utils'
@@ -67,6 +68,47 @@ const WARNING_TARGETS: Array<{ match: RegExp; screen: ScreenId }> = [
 
 function warningTarget(warning: string): ScreenId | null {
   return WARNING_TARGETS.find(w => w.match.test(warning))?.screen ?? null
+}
+
+/** Avertissement codé → écran où agir (même prudence : destination certaine seulement). */
+const NOTICE_TARGETS: Partial<Record<string, ScreenId>> = {
+  revisions_pending: 'revisions',
+  wal_stuck: 'settings',
+  no_engine: 'settings',
+  no_embeddings: 'settings',
+}
+
+/** Codes que l'interface sait dire en clair, dans les 5 langues. */
+const KNOWN_NOTICES = new Set(['db_network', 'db_missing', 'paused', 'wal_stuck', 'revisions_pending', 'recall_slow', 'gate_misplaced', 'no_engine', 'no_embeddings', 'loop_blocked'])
+
+/** Suffixe de la forme au singulier d'une clé comptée (« 1 thème », pas « 1 thèmes »). */
+const one = (n: number): string => (n === 1 ? '_one' : '')
+
+/** Avertissements comptés qui ont une forme au singulier. */
+const SINGULAR_NOTICES = new Set(['revisions_pending', 'wal_stuck'])
+
+interface WarningItem {
+  key: string
+  text: string
+  target: ScreenId | null
+}
+
+/**
+ * Avertissements à montrer, dans la langue de l'utilisateur : par leur code
+ * quand le service les donne (même ordre que les textes), sinon le texte du
+ * service tel quel (service plus ancien, ou code inconnu).
+ */
+export function warningItems(doctor: DoctorReport, t: (key: string, vars?: Record<string, string>) => string): WarningItem[] {
+  return doctor.warnings.map((raw, i) => {
+    const notice = doctor.notices?.length === doctor.warnings.length ? doctor.notices[i] : undefined
+    if (!notice || !KNOWN_NOTICES.has(notice.code)) return { key: `${i}-${raw}`, text: raw, target: warningTarget(raw) }
+    const vars: Record<string, string> = {}
+    for (const [k, v] of Object.entries(notice.params)) vars[k] = typeof v === 'number' ? formatNumber(v) : v
+    if (notice.code === 'recall_slow' && typeof notice.params['ms'] === 'number') vars['seconds'] = formatNumber(Math.round(notice.params['ms'] / 100) / 10)
+    // Singulier pour un seul élément (« 1 révision attend », pas « 1 révisions attendent »).
+    const one = notice.params['count'] === 1 && SINGULAR_NOTICES.has(notice.code)
+    return { key: `${i}-${notice.code}`, text: t(`dashboard.notice.${notice.code}${one ? '_one' : ''}`, vars), target: NOTICE_TARGETS[notice.code] ?? null }
+  })
 }
 
 export function Dashboard({ onConnect, onConfigure }: { onConnect: () => void; onConfigure?: () => void }) {
@@ -162,7 +204,18 @@ function DashboardBody({
       <HealthCard doctor={doctor} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard value={stats.facts} label={t('dashboard.stat.factsLabel')} hint={t('dashboard.stat.factsHint')} icon={<Brain className="size-4" />} />
+        {/* Souvenirs ACTIFS (rappelables) : le total brut comptait aussi les remplacés et
+            ceux qui attendent une validation (108 000 affichés pour 27 000 utilisables). */}
+        <StatCard
+          value={stats.active ?? stats.facts}
+          label={t(stats.active !== undefined ? 'dashboard.stat.activeLabel' : 'dashboard.stat.factsLabel')}
+          hint={
+            stats.waiting !== undefined && stats.waiting > 0
+              ? t('dashboard.stat.activeHintWaiting', { count: formatNumber(stats.waiting) })
+              : t('dashboard.stat.factsHint')
+          }
+          icon={<Brain className="size-4" />}
+        />
         <StatCard value={stats.instances} label={t('dashboard.stat.agentsLabel')} hint={t('dashboard.stat.agentsHint')} icon={<Bot className="size-4" />} />
         <StatCard value={stats.databases} label={t('dashboard.stat.spacesLabel')} hint={t('dashboard.stat.spacesHint')} icon={<Database className="size-4" />} />
         <StatCard
@@ -191,47 +244,48 @@ function DashboardBody({
 
       {overview.length > 0 && (
         <SectionCard title={t('dashboard.overview.title')}>
-          {/* items-start : sans lui, les cartes sans ligne « maîtrise » étaient étirées
-              à la hauteur de la plus haute et se terminaient par un grand vide gris,
-              qui se lit comme un chargement inachevé. */}
-          <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {/* UN groupe, une ligne par agent (skill designer-interface, règle 6) : avant,
+              une carte par agent dans la carte de la section. */}
+          <ul className="flex flex-col divide-y overflow-hidden rounded-lg border">
             {overview.map(a => (
-              <Card key={a.instance} size="sm" className="bg-muted/40 ring-0">
-                <CardContent className="flex flex-col gap-2">
+              <li key={a.instance} className="flex flex-col gap-2 p-3">
                   <div className="flex items-center gap-2 font-medium">
                     <Bot className="size-4 text-muted-foreground" aria-hidden="true" />
                     {directory.agentName(a.instance) ?? agentTypeLabel(a.type)}
                   </div>
                   <dl className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
                     <div className="flex gap-1">
-                      <dt className="font-semibold tabular-nums">{formatNumber(a.facts)}</dt>
-                      <dd className="text-muted-foreground">{t('dashboard.overview.facts')}</dd>
+                      <dt className="font-semibold tabular-nums">{formatNumber(a.active ?? a.facts)}</dt>
+                      <dd className="text-muted-foreground">{t(`${a.active !== undefined ? 'dashboard.overview.activeFacts' : 'dashboard.overview.facts'}${one(a.active ?? a.facts)}`)}</dd>
                     </div>
                     <div className="flex gap-1">
                       <dt className="font-semibold tabular-nums">{formatNumber(a.themes)}</dt>
-                      <dd className="text-muted-foreground">{t('dashboard.overview.themes')}</dd>
+                      <dd className="text-muted-foreground">{t(`dashboard.overview.themes${one(a.themes)}`)}</dd>
                     </div>
                     {a.procedures > 0 && (
                       <div className="flex gap-1">
                         <dt className="font-semibold tabular-nums">{formatNumber(a.procedures)}</dt>
-                        <dd className="text-muted-foreground">{t('dashboard.overview.procedures')}</dd>
+                        <dd className="text-muted-foreground">{t(`dashboard.overview.procedures${one(a.procedures)}`)}</dd>
                       </div>
                     )}
                   </dl>
-                  {a.expertise.length > 0 && (
+                  {/* Ses plus gros thèmes : les mêmes noms que l'écran Thèmes. La « maîtrise »
+                      d'avant affichait des fragments (« DE ES ») tirés des retours d'usage. */}
+                  {(a.top_themes ?? a.expertise).length > 0 && (
                     <div className="flex flex-wrap items-center gap-1">
-                      <span className="mr-1 text-xs text-muted-foreground">{t('dashboard.overview.expertise')}</span>
-                      {a.expertise.map(d => (
+                      <span className="mr-1 text-xs text-muted-foreground">
+                        {t(a.top_themes ? 'dashboard.overview.topThemes' : 'dashboard.overview.expertise')}
+                      </span>
+                      {(a.top_themes ?? a.expertise).map(d => (
                         <Badge key={d} variant="secondary">
                           {d}
                         </Badge>
                       ))}
                     </div>
                   )}
-                </CardContent>
-              </Card>
+              </li>
             ))}
-          </div>
+          </ul>
         </SectionCard>
       )}
 
@@ -258,7 +312,7 @@ function TriageSummary({ stats }: { stats: TriageStats | null }) {
         <div className="min-w-0 flex-1">
           <div className="font-medium">{t('dashboard.triage.title')}</div>
           <p className="text-sm text-muted-foreground">
-            {t('dashboard.triage.body', { pending: formatNumber(pending), ideas: formatNumber(ideas) })}
+            {t(`dashboard.triage.body${one(pending)}`, { pending: formatNumber(pending), ideas: formatNumber(ideas) })}
             {stats.untriaged > 0 && ` ${t('dashboard.triage.untriaged', { count: formatNumber(stats.untriaged) })}`}
           </p>
         </div>
@@ -288,7 +342,7 @@ function LlmBanner({ health, onConfigure }: { health: LlmHealth | null; onConfig
           ? t(pending > 1 ? 'dashboard.banner.pendingCritical.plural' : 'dashboard.banner.pendingCritical.one', { count: formatNumber(pending) })
           : t('dashboard.banner.noEngine')}
       </AlertTitle>
-      {health.extraction.reason && <AlertDescription>{health.extraction.reason}</AlertDescription>}
+      {health.extraction.reason && <AlertDescription>{engineReason(health.extraction, t)}</AlertDescription>}
       {onConfigure && (
         <AlertAction className="static mt-2 col-start-2 sm:absolute sm:top-2 sm:right-2 sm:mt-0">
           <Button size="sm" onClick={onConfigure}>
@@ -315,7 +369,7 @@ function HealthCard({ doctor }: { doctor: DoctorReport }) {
       </Card>
     )
   }
-  return <HealthWarnings warnings={doctor.warnings} />
+  return <HealthWarnings items={warningItems(doctor, t)} />
 }
 
 /**
@@ -332,36 +386,40 @@ function HealthCard({ doctor }: { doctor: DoctorReport }) {
  * seule chose actionnable de l'écran. La gravité reste lisible : l'alerte
  * moteur, elle, est toujours dépliée et porte un bouton.
  */
-function HealthWarnings({ warnings }: { warnings: string[] }) {
+function HealthWarnings({ items }: { items: WarningItem[] }) {
   const { t } = useT()
   // Décidé une seule fois au montage : c'est un état par défaut, pas une
   // mise en page — l'utilisateur peut toujours l'ouvrir ou le fermer.
   const [open, setOpen] = useState(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return true
     if (window.matchMedia('(min-width: 640px)').matches) return true
-    return warnings.length <= 2
+    return items.length <= 2
   })
   return (
     <Alert className="text-warning">
       <TriangleAlert />
       <Collapsible open={open} onOpenChange={setOpen} className="col-start-2 min-w-0">
         <CollapsibleTrigger asChild>
-          <button type="button" className="flex w-full items-center gap-1.5 text-left font-medium" aria-label={t('dashboard.health.warnToggle')}>
-            {t('dashboard.health.warnCountTitle', { count: warnings.length })}
+          <button type="button" className="flex w-full items-center gap-1.5 text-left font-medium max-sm:min-h-11" aria-label={t('dashboard.health.warnToggle')}>
+            {t('dashboard.health.warnCountTitle', { count: items.length })}
             <ChevronDown className={cn('size-4 transition-transform', open && 'rotate-180')} aria-hidden="true" />
           </button>
         </CollapsibleTrigger>
         <CollapsibleContent>
           <ul className="mt-1 list-disc space-y-0.5 pl-4 text-sm text-muted-foreground">
-            {warnings.map(w => {
-              const target = warningTarget(w)
-              return (
-                <li key={w}>
-                  {w}{' '}
-                  {target && <MemScreenLink screen={target} label={t('common.open_screen', { screen: t(`nav.${target}`) })} />}
-                </li>
-              )
-            })}
+            {items.map(w => (
+              <li key={w.key}>
+                {w.text}{' '}
+                {/* Au téléphone, le lien a sa propre ligne : à 44 px dans la phrase, il cassait l'interligne. */}
+                {w.target && (
+                  <MemScreenLink
+                    screen={w.target}
+                    label={t('common.open_screen', { screen: t(`nav.${w.target}`) })}
+                    className="max-sm:flex max-sm:w-fit"
+                  />
+                )}
+              </li>
+            ))}
           </ul>
         </CollapsibleContent>
       </Collapsible>
@@ -401,7 +459,7 @@ function StorageDetails({ doctor }: { doctor: DoctorReport }) {
         <CollapsibleTrigger asChild>
           <button
             type="button"
-            className="flex w-full items-center justify-between px-4 text-left text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+            className="flex w-full items-center justify-between px-4 text-left text-sm font-medium outline-none focus-visible:ring-2 focus-visible:ring-ring/60 max-sm:min-h-11"
             aria-expanded={open}
           >
             {t('dashboard.storage.summary')}

@@ -26,6 +26,8 @@ export function agentFullName(displayName: string | null | undefined, type: stri
   const brand = agentTypeLabel(type)
   const name = displayName?.trim()
   if (!name || name === brand) return brand
+  // Nom qui cite déjà le type (« Codex (MacBook) ») : pas de « (Codex) » de plus.
+  if (new RegExp(`\\b${brand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(name)) return name
   return `${name} (${brand})`
 }
 

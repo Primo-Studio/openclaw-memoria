@@ -388,7 +388,10 @@ export function PageHeader({
   // actions descendent donc en tête de page, alignées à droite : elles restent
   // au premier écran, à portée de pouce, et la barre garde le titre entier.
   const compact = useMatchMedia('(max-width: 767.98px)')
-  const titleNode = <h1 className="truncate text-lg font-semibold tracking-tight">{title}</h1>
+  // Échelle des titres (skill designer-interface, règle 1, 21/12/2026) : page 22 px gras,
+  // section 18 px demi-gras, contenu 14 px au plus fort. Avant : 18 / 16 / 14, la section
+  // ne dominait pas son contenu en gras et la page dépassait à peine la section.
+  const titleNode = <h1 className="truncate text-[1.375rem] font-bold tracking-tight">{title}</h1>
   const actionsNode = actions ? <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div> : null
   const inline = !slots
   const actionsInPage = actionsNode && (inline || compact)
@@ -446,7 +449,7 @@ export function StatCard({
             reste lisible sans faire défiler.
           */}
           <div className="max-sm:flex max-sm:flex-wrap max-sm:items-baseline max-sm:gap-x-2">
-            <div className={cn('text-2xl font-semibold tabular-nums tracking-tight max-sm:text-xl', toneClass)}>
+            <div data-chiffre className={cn('text-2xl font-semibold tabular-nums tracking-tight max-sm:text-xl', toneClass)}>
               {typeof value === 'number' ? formatNumber(value) : value}
             </div>
             <div className="mt-0.5 text-sm font-medium max-sm:mt-0">{label}</div>
@@ -482,7 +485,10 @@ export function SectionCard({
   return (
     <Card className={cn('mb-4', className)}>
       <CardHeader>
-        <CardTitle>{title}</CardTitle>
+        {/* Rôle de titre : VoiceOver annonce la section (avant : simple bloc de texte). */}
+        <CardTitle role="heading" aria-level={2} className="text-lg font-semibold">
+          {title}
+        </CardTitle>
         {description && <CardDescription>{description}</CardDescription>}
         {actions && <CardAction className="flex items-center gap-2">{actions}</CardAction>}
       </CardHeader>

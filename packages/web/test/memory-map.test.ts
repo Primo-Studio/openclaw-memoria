@@ -19,6 +19,7 @@ import {
   shouldPoll,
   startPolling,
   type DragState,
+  mapZones,
 } from '../src/screens/MemoryMap'
 
 const pt = (agent: string, category = 'decision') => ({ agent, category })
@@ -226,5 +227,31 @@ describe('survol et voisins masqués', () => {
       { id: 'A', note: '90 %', shown: true },
       { id: 'B', note: '80 %', shown: false },
     ])
+  })
+})
+
+
+describe('mapZones : zones nommées de la carte', () => {
+  // Deux amas fictifs, chacun dominé par un thème, plus un peu de bruit.
+  const amas = (cx: number, cy: number, topic: string, n: number) =>
+    Array.from({ length: n }, (_, i) => ({ x: cx + ((i % 7) - 3) * 0.01, y: cy + (Math.floor(i / 7) - 3) * 0.01, topic }))
+  const points = [
+    ...amas(-0.5, 0.5, 'Jardin partagé', 60),
+    ...amas(0.5, -0.5, 'Facturation', 40),
+    ...amas(0.5, -0.5, 'Divers', 5),
+    { x: 0, y: 0 },
+  ]
+
+  it('un nom par amas, au centre de ses points, le plus gros en premier', () => {
+    const zones = mapZones(points, { minPoints: 8 })
+    expect(zones.map(z => z.topic)).toEqual(['Jardin partagé', 'Facturation'])
+    expect(zones[0]!.x).toBeCloseTo(-0.5, 1)
+    expect(zones[0]!.y).toBeCloseTo(0.5, 1)
+    expect(zones[0]!.size).toBe(60)
+  })
+
+  it('un thème minoritaire ou trop petit ne nomme pas de zone', () => {
+    expect(mapZones(points, { minPoints: 50 }).map(z => z.topic)).toEqual(['Jardin partagé'])
+    expect(mapZones([{ x: 0, y: 0, topic: 'Seul' }])).toEqual([])
   })
 })

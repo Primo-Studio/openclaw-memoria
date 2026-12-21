@@ -32,6 +32,9 @@ export interface AgentEntry {
 
 export interface Stats {
   facts: number
+  /** Souvenirs rappelables, et en attente de validation (absents d'un service plus ancien). */
+  active?: number
+  waiting?: number
   databases: number
   instances: number
 }
@@ -43,6 +46,10 @@ export interface AgentOverview {
   themes: number
   procedures: number
   expertise: string[]
+  active?: number
+  waiting?: number
+  /** Les plus gros thèmes de l'agent (absent d'un service plus ancien). */
+  top_themes?: string[]
 }
 
 export async function getOverview(): Promise<AgentOverview[]> {
@@ -111,6 +118,13 @@ export interface DoctorReport {
   cloud?: DoctorCloud
   usage?: LlmUsageReport
   warnings: string[]
+  /** Les mêmes avertissements, en codes traduisibles (absent sur un service plus ancien). */
+  notices?: DoctorNotice[]
+}
+
+export interface DoctorNotice {
+  code: string
+  params: Record<string, string | number>
 }
 
 export interface AuditEntry {
@@ -480,6 +494,9 @@ export interface LlmEngineState {
   available: boolean
   /** Toujours présent quand available=false. */
   reason?: string
+  /** La même raison en code traduisible (absent d'un service plus ancien). */
+  reason_code?: string
+  reason_params?: Record<string, string>
   /** Embeddings seulement : souvenirs actifs sans vecteur pour le modèle courant. */
   pending?: number
 }
@@ -689,12 +706,16 @@ export interface MemoryMapPoint {
   created_at: string
   recall_count: number
   pinned: boolean
+  /** Thème principal (absent d'un service plus ancien) : nomme les zones de la carte. */
+  topic?: string
 }
 
 export interface MemoryMapAgent {
   id: string
   type: string
   name: string
+  /** Base partagée : type de l'espace (`user`, `org`…). */
+  scope_type?: string
   points: number
   unplaced: number
 }
@@ -867,6 +888,23 @@ export async function deriveSelf(instance: string): Promise<number> {
 export async function getCognitiveStats(): Promise<Record<string, number>> {
   const res = await request<{ stats: Record<string, number> }>('GET', '/v1/admin/cognitive_stats')
   return res.stats
+}
+
+/** Résultat de « Ranger les thèmes » (sans IA, toutes les bases). */
+export interface TidyTopicsResult {
+  bases: number
+  examined: number
+  renamed: number
+  dissolved: number
+  facts_freed: number
+  facts_reassigned: number
+  collisions: number
+  max_block_ms: number
+  ms: number
+}
+
+export async function tidyTopics(): Promise<TidyTopicsResult> {
+  return request<TidyTopicsResult>('POST', '/v1/admin/topics/tidy', {})
 }
 
 export async function refineTopics(instance: string): Promise<number> {
@@ -1184,6 +1222,10 @@ export interface LlmUsageReport {
   generated_at: string
   pricing_as_of: string
   rows: LlmUsageRow[]
+  /** Extraction hors de la machine, par fonction de Memoria (absent d'un service plus ancien). */
+  by_task?: Array<{ task: string | null; calls: number; input_tokens: number | null; output_tokens: number | null }>
+  /** Même périmètre, jour par jour. */
+  daily?: Array<{ day: string; calls: number; tokens: number }>
   totals: {
     calls: number
     failures: number
@@ -1198,6 +1240,25 @@ export interface LlmUsageReport {
 /** Consommation des modèles (appels, tokens, coût estimé) sur une fenêtre. */
 export async function getLlmUsage(period: LlmUsagePeriod = '24h'): Promise<LlmUsageReport> {
   return request<LlmUsageReport>('GET', `/v1/admin/llm_usage?period=${period}`)
+}
+
+/** Réserve des abonnements branchés (Codex : 5 h et semaine ; Grok : appels du jour). */
+export interface LlmReserve {
+  codex: null | {
+    window_used: number | null
+    weekly_used: number | null
+    window_cap: number
+    weekly_cap: number
+    window_resets_at: string | null
+    weekly_resets_at: string | null
+    limit_reached: boolean
+    error?: string
+  }
+  grok: null | { calls_today: number; max_per_day: number }
+}
+
+export async function getLlmReserve(): Promise<LlmReserve> {
+  return request<LlmReserve>('GET', '/v1/admin/llm_reserve')
 }
 
 // ------------------------------------------------- aperçu du rappel (T30)

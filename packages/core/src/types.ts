@@ -584,6 +584,10 @@ export interface LlmUsageReport {
   /** Date de référence des tarifs utilisés pour l'estimation. */
   pricing_as_of: string
   rows: LlmUsageRow[]
+  /** Extraction hors de la machine, par fonction de Memoria (import, graphe, tri…). */
+  by_task?: Array<{ task: string | null; calls: number; input_tokens: number | null; output_tokens: number | null }>
+  /** Même périmètre, jour par jour (jetons entrés + sortis). */
+  daily?: Array<{ day: string; calls: number; tokens: number }>
   totals: {
     calls: number
     failures: number
@@ -659,7 +663,31 @@ export interface DoctorReport {
    * reçoivent « did not answer » alors que le daemon tourne (ticket #27).
    */
   responsiveness?: DaemonResponsiveness
+  /** Textes en français, pour la CLI et les journaux. */
   warnings: string[]
+  /**
+   * Les mêmes avertissements, dans le même ordre, sous forme de code et de
+   * valeurs : l'interface les traduit dans la langue de l'utilisateur (les
+   * textes ci-dessus restaient en français, et en jargon, pour tout le monde).
+   */
+  notices?: DoctorNotice[]
+}
+
+export type DoctorNoticeCode =
+  | 'db_network'
+  | 'db_missing'
+  | 'paused'
+  | 'wal_stuck'
+  | 'revisions_pending'
+  | 'recall_slow'
+  | 'gate_misplaced'
+  | 'no_engine'
+  | 'no_embeddings'
+  | 'loop_blocked'
+
+export interface DoctorNotice {
+  code: DoctorNoticeCode
+  params: Record<string, string | number>
 }
 
 export interface DaemonResponsiveness {

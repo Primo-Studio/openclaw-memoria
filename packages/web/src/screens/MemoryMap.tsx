@@ -71,6 +71,97 @@ function readPalette(): Palette {
   }
 }
 
+export interface MapZone {
+  topic: string
+  x: number
+  y: number
+  size: number
+}
+
+/**
+ * ZONES NOMMÉES : la carte n'était qu'un nuage sans titre. On découpe le plan
+ * en GRID × GRID cases ; une case « appartient » à un thème qui y a assez de
+ * points et au moins `share` d'entre eux ; les cases voisines du même thème
+ * forment une zone, nommée au centre de ses points. Les plus grosses d'abord.
+ * Pur et testable (aucun accès au canevas).
+ */
+export function mapZones(
+  points: ReadonlyArray<Pick<MemoryMapPoint, 'x' | 'y' | 'topic'>>,
+  opts: { grid?: number; share?: number; minPoints?: number; max?: number } = {},
+): MapZone[] {
+  const grid = opts.grid ?? 12
+  const share = opts.share ?? 0.3
+  const minPoints = opts.minPoints ?? Math.max(8, Math.round(points.length * 0.004))
+  const max = opts.max ?? 14
+  const cellOf = (v: number): number => Math.min(grid - 1, Math.max(0, Math.floor(((v + 1) / 2) * grid)))
+  const cells = new Map<number, { total: number; byTopic: Map<string, { n: number; sx: number; sy: number }> }>()
+  for (const p of points) {
+    const key = cellOf(p.x) * grid + cellOf(p.y)
+    let cell = cells.get(key)
+    if (!cell) cells.set(key, (cell = { total: 0, byTopic: new Map() }))
+    cell.total++
+    if (!p.topic) continue
+    const agg = cell.byTopic.get(p.topic) ?? { n: 0, sx: 0, sy: 0 }
+    agg.n++
+    agg.sx += p.x
+    agg.sy += p.y
+    cell.byTopic.set(p.topic, agg)
+  }
+  // Thème dominant de chaque case, s'il domine vraiment.
+  const owner = new Map<number, { topic: string; n: number; sx: number; sy: number }>()
+  for (const [key, cell] of cells) {
+    let best: { topic: string; n: number; sx: number; sy: number } | null = null
+    for (const [topic, agg] of cell.byTopic) if (!best || agg.n > best.n) best = { topic, ...agg }
+    // Seuil par case plus bas que par zone : un amas peut tomber à cheval sur deux cases.
+    if (best && best.n >= Math.max(3, Math.ceil(minPoints / 8)) && best.n / cell.total >= share) owner.set(key, best)
+  }
+  // Cases voisines (8 directions) du même thème : une seule zone.
+  const seen = new Set<number>()
+  const zones: MapZone[] = []
+  for (const [start, first] of owner) {
+    if (seen.has(start)) continue
+    seen.add(start)
+    const stack = [start]
+    let n = 0
+    let sx = 0
+    let sy = 0
+    while (stack.length > 0) {
+      const key = stack.pop()!
+      const o = owner.get(key)!
+      n += o.n
+      sx += o.sx
+      sy += o.sy
+      const cx = Math.floor(key / grid)
+      const cy = key % grid
+      for (let dx = -1; dx <= 1; dx++)
+        for (let dy = -1; dy <= 1; dy++) {
+          const nx = cx + dx
+          const ny = cy + dy
+          if (nx < 0 || ny < 0 || nx >= grid || ny >= grid) continue
+          const k = nx * grid + ny
+          if (!seen.has(k) && owner.get(k)?.topic === first.topic) {
+            seen.add(k)
+            stack.push(k)
+          }
+        }
+    }
+    if (n >= minPoints) zones.push({ topic: first.topic, x: sx / n, y: sy / n, size: n })
+  }
+  return zones.sort((a, b) => b.size - a.size).slice(0, max)
+}
+
+/**
+ * Nom lisible d'une base partagée : le type d'espace, traduit. Avant, la
+ * légende montrait son nom technique (« Partagé (org:331f…) »).
+ */
+function sharedLabel(agent: { name: string; scope_type?: string }, t: ReturnType<typeof useT>['t']): string {
+  const type = agent.scope_type ?? (agent.name === 'user' ? 'user' : agent.name.startsWith('org:') ? 'org' : undefined)
+  if (type === 'user') return t('map.sharedUser')
+  if (type === 'org') return t('map.sharedOrg')
+  if (type === 'legacy_to_review') return t('sharing.scope_legacy')
+  return t('map.shared', { name: agent.name })
+}
+
 /** Clé de couleur d'un point : agent, ou catégorie connue (sinon « autres »). */
 function colorKey(p: Pick<MemoryMapPoint, 'agent' | 'category'>, by: ColorBy): string {
   if (by === 'agent') return p.agent
@@ -347,7 +438,7 @@ export function MemoryMapScreen() {
         colorBy === 'agent'
           ? agent
             ? agent.type === 'shared'
-              ? t('map.shared', { name: agent.name })
+              ? sharedLabel(agent, t)
               : agentFullName(agent.name, agent.type)
             : agentTypeLabel('generic')
           : l.key === OTHER
@@ -384,6 +475,8 @@ export function MemoryMapScreen() {
   )
 
   const byId = useMemo(() => new Map(points.map(p => [p.id, p])), [points])
+  // Zones nommées, calculées sur les points visibles (légende et curseur de temps compris).
+  const zones = useMemo(() => mapZones(visible), [visible])
   const visibleIds = useMemo(() => new Set(visible.map(p => p.id)), [visible])
   // Dérivés de la carte courante : positions toujours à jour, null si le point a disparu.
   const selected = selectedId !== null ? (byId.get(selectedId) ?? null) : null
@@ -458,6 +551,34 @@ export function MemoryMapScreen() {
     }
     ctx.globalAlpha = 1
 
+    // NOMS DES ZONES, au-dessus des points, avec un halo de la couleur du fond.
+    // Pas pendant une recherche ni avec un souvenir ouvert : ce qui compte alors,
+    // ce sont les points trouvés et les fils. Un nom qui en chevauche un autre,
+    // plus gros, n'est pas écrit.
+    if (!matchSet && !shownSelected && zones.length > 0) {
+      ctx.font = '600 12px system-ui, sans-serif'
+      ctx.textAlign = 'center'
+      ctx.textBaseline = 'middle'
+      ctx.lineJoin = 'round'
+      const placed: Array<[number, number, number, number]> = []
+      for (const z of zones) {
+        const [x, y] = toScreen(z)
+        // Par caractères et non par unités UTF-16 : un emoji ou un accent composé n'est jamais coupé en deux.
+        const chars = Array.from(z.topic)
+        const text = chars.length > 28 ? `${chars.slice(0, 27).join('')}…` : z.topic
+        const w = ctx.measureText(text).width
+        const box: [number, number, number, number] = [x - w / 2 - 4, y - 10, x + w / 2 + 4, y + 10]
+        if (box[2] < 0 || box[3] < 0 || box[0] > size.w || box[1] > size.h) continue
+        if (placed.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue
+        placed.push(box)
+        ctx.strokeStyle = pal.surface
+        ctx.lineWidth = 4
+        ctx.strokeText(text, x, y)
+        ctx.fillStyle = pal.ink
+        ctx.fillText(text, x, y)
+      }
+    }
+
     // Anneau de surface + contour : le point survolé / choisi se détache des voisins.
     // `hover` est déjà limité aux points trouvés ; un point masqué ou estompé n'a pas d'anneau.
     for (const p of [hover, shownSelected]) {
@@ -473,7 +594,7 @@ export function MemoryMapScreen() {
       ctx.lineWidth = 1.5
       ctx.stroke()
     }
-  }, [visible, visibleIds, matching, needle, size, toScreen, colorBy, slotOf, hover, selected, selectedId, links, byId, theme])
+  }, [visible, visibleIds, matching, needle, size, toScreen, colorBy, slotOf, hover, selected, selectedId, links, byId, theme, zones])
 
   // ------------------------------------------------------------ interactions
   const pointAt = useCallback(
@@ -651,7 +772,7 @@ export function MemoryMapScreen() {
           aria-label={t('map.search')}
           className="h-9 w-56"
         />
-        <label className="flex items-center gap-2 text-sm text-muted-foreground">
+        <label className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
           <span>{until >= 100 ? t('map.all_dates') : t('map.until', { date: formatDay(new Date(cutoff).toISOString()) })}</span>
           <input
             type="range"
@@ -660,7 +781,7 @@ export function MemoryMapScreen() {
             value={until}
             onChange={e => setUntil(Number(e.target.value))}
             aria-label={t('map.time_slider')}
-            className="w-40 accent-primary"
+            className="h-11 w-40 accent-primary sm:h-6"
           />
         </label>
         <span className="ml-auto text-sm text-muted-foreground tabular-nums">
@@ -840,7 +961,7 @@ function legendLabel(
 ): string {
   const agent = map.agents.find(a => a.id === agentId)
   if (!agent) return legend.find(l => l.key === agentId)?.label ?? agentTypeLabel('generic')
-  return agent.type === 'shared' ? t('map.shared', { name: agent.name }) : agentFullName(agent.name, agent.type)
+  return agent.type === 'shared' ? sharedLabel(agent, t) : agentFullName(agent.name, agent.type)
 }
 
 function LinkList({

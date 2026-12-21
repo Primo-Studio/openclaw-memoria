@@ -26,7 +26,7 @@ export function goToScreen(id: ScreenId): void {
 /** Lien discret dans un texte (avertissement, phrase d'explication). */
 export function MemScreenLink({ screen, label, className }: { screen: ScreenId; label: string; className?: string }) {
   return (
-    <Button type="button" variant="link" size="sm" className={cn('h-auto p-0 align-baseline', className)} onClick={() => goToScreen(screen)}>
+    <Button type="button" variant="link" size="sm" className={cn('h-auto p-0 align-baseline whitespace-normal text-left', className)} onClick={() => goToScreen(screen)}>
       {label}
       <ArrowRight aria-hidden="true" />
     </Button>

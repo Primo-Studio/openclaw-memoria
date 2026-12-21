@@ -107,7 +107,7 @@ export function Shell({
           </aside>
 
           <div className="flex min-w-0 flex-1 flex-col">
-            <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b bg-background/90 px-3 backdrop-blur supports-backdrop-filter:bg-background/75 md:px-6">
+            <header className="sticky top-0 z-30 flex min-h-14 flex-wrap items-center gap-2 border-b bg-background/90 px-3 backdrop-blur supports-backdrop-filter:bg-background/75 md:px-6">
               {/* Mobile : tiroir de navigation (Sheet) + marque compacte. */}
               <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
                 <SheetTrigger asChild>
@@ -268,7 +268,7 @@ function NavItem({
         (collapsed ? (
           <span className="absolute top-1 right-1.5 size-2 rounded-full bg-primary" aria-hidden="true" />
         ) : (
-          <Badge className="ml-auto h-5 min-w-5 px-1.5 tabular-nums">{badgeText}</Badge>
+          <Badge variant="secondary" className="ml-auto h-5 min-w-5 px-1.5 tabular-nums">{badgeText}</Badge>
         ))}
       {collapsed && badge > 0 && <span className="sr-only">{badgeText}</span>}
     </button>

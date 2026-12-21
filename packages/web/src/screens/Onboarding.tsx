@@ -23,6 +23,7 @@ import { Card, CardContent } from '../components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../components/ui/collapsible'
 import { Progress } from '../components/ui/progress'
 import { MachineAgents } from './Agents'
+import { engineReason } from '../lib/engine-reason'
 import { useT } from '../i18n'
 import { hasLiveAgent } from '../lib/agents'
 import { cn } from '../lib/utils'
@@ -617,7 +618,7 @@ function EngineStep({
               <span>
                 {testResult.extraction.available
                   ? t('onboarding.engine.extractionReady', { provider: testResult.extraction.provider ?? '', model: testResult.extraction.model ?? '' })
-                  : t('onboarding.engine.extractionFail', { reason: testResult.extraction.reason ?? t('onboarding.engine.reasonUnknown') })}
+                  : t('onboarding.engine.extractionFail', { reason: engineReason(testResult.extraction, t) ?? t('onboarding.engine.reasonUnknown') })}
               </span>
             </li>
             <li className={cn('flex items-start gap-1.5', testResult.embeddings.available ? 'text-success' : 'text-warning')}>
@@ -625,7 +626,7 @@ function EngineStep({
               <span>
                 {testResult.embeddings.available
                   ? t('onboarding.engine.embeddingsReady', { provider: testResult.embeddings.provider ?? '', model: testResult.embeddings.model ?? '' })
-                  : t('onboarding.engine.embeddingsWarn', { reason: testResult.embeddings.reason ?? t('onboarding.engine.embeddingsUnavailable') })}
+                  : t('onboarding.engine.embeddingsWarn', { reason: engineReason(testResult.embeddings, t) ?? t('onboarding.engine.embeddingsUnavailable') })}
               </span>
             </li>
           </ul>

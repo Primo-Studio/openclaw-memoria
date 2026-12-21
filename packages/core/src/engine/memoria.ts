@@ -5,7 +5,7 @@
  * MCP/UI en P3 — voir docs/v3/STATUS.md.
  */
 import { existsSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs'
-import { cpus, hostname, totalmem } from 'node:os'
+import { cpus, homedir, hostname, totalmem } from 'node:os'
 import { dirname, join, relative } from 'node:path'
 import DatabaseCtor from 'better-sqlite3'
 import { importLegacyCognition } from '../migration/import-cognition.js'
@@ -113,6 +113,14 @@ import type { CloudAuditSink } from '../llm/index.js'
 import type { LlmOptions } from '../llm/detect.js'
 import type { EmbeddingProvider, LlmProvider } from '../llm/provider.js'
 import { isSubscriptionProvider } from '../llm/pricing.js'
+import {
+  DEFAULT_CODEX_RESERVE_WEEKLY_PERCENT,
+  DEFAULT_CODEX_RESERVE_WINDOW_PERCENT,
+  readCodexRateLimits,
+  resolveCodexCommand,
+  type CodexRateLimits,
+} from '../llm/codex.js'
+import { DEFAULT_GROK_MAX_CALLS_PER_DAY } from '../llm/grok.js'
 import { CapturePipeline, type CaptureTurnInput, type CaptureTurnResult } from './capture.js'
 import type { WalReplaySummary } from './wal.js'
 import { isProceduralQuery, passesClientIsolation, scoreFact } from './scoring.js'
@@ -160,6 +168,8 @@ import type {
   DbRegistryEntry,
   DoctorEngine,
   DoctorReport,
+  DoctorNotice,
+  DoctorNoticeCode,
   LlmUsagePeriod,
   LlmUsageReport,
   LlmUsageRow,
@@ -193,6 +203,9 @@ export interface LlmEngineHealth {
   available: boolean
   /** Pourquoi le moteur est indisponible — TOUJOURS présent quand available=false. */
   reason?: string
+  /** La même raison en code et valeurs, traduisible par l'interface (le texte reste en français). */
+  reason_code?: string
+  reason_params?: Record<string, string>
   /** Embeddings seulement : faits actifs sans vecteur pour le modèle courant (à (ré)indexer). */
   pending?: number
 }
@@ -2530,8 +2543,8 @@ export class Memoria {
   // ---------------------------------------------------------------- carte des souvenirs (T28)
 
   /** Bases de contenu à cartographier : la base privée de chaque agent actif + les bases partagées. */
-  private mapSources(): Array<MemoryMapSource & { type: string; name: string }> {
-    const out: Array<MemoryMapSource & { type: string; name: string }> = []
+  private mapSources(): Array<MemoryMapSource & { type: string; name: string; scope_type?: string }> {
+    const out: Array<MemoryMapSource & { type: string; name: string; scope_type?: string }> = []
     for (const entry of this.registry.listDbs()) {
       if (entry.kind === 'registry' || !existsSync(entry.path)) continue
       if (entry.kind === 'assistant') {
@@ -2553,6 +2566,7 @@ export class Memoria {
           agent: `shared:${entry.scope_id ?? entry.id}`,
           type: 'shared',
           name: scope?.name ?? 'shared',
+          scope_type: scope?.type,
         })
       }
     }
@@ -2606,7 +2620,14 @@ export class Memoria {
       // attribue les couleurs d'après le rang dans cette liste. Si elle ne
       // contenait que les agents présents sur la carte, la couleur des autres
       // changerait dès qu'un agent gagne ou perd son premier souvenir.
-      agents.push({ id: source.agent, type: source.type, name: source.name, points: own.length, unplaced: missing })
+      agents.push({
+        id: source.agent,
+        type: source.type,
+        name: source.name,
+        ...(source.scope_type ? { scope_type: source.scope_type } : {}),
+        points: own.length,
+        unplaced: missing,
+      })
     }
     // Recalcul automatique : carte vide, ou retard notable (pas à chaque fait).
     const late = placeable > 0 && (points.length === 0 || placeable >= Math.max(20, Math.ceil(points.length * 0.05)))
@@ -4830,19 +4851,27 @@ export class Memoria {
       }
       const model = explicit?.model ?? defaults[provider] ?? '(inconnu)'
       let reason: string
+      let code: string
+      let params: Record<string, string> = {}
       switch (provider) {
         case 'ollama': {
           if (!options.ollama.serverUp) {
             reason = 'serveur Ollama injoignable — lance l’application Ollama (ou « ollama serve »)'
+            code = 'ollama_down'
           } else {
             const wanted = explicit?.model ?? DEFAULT_LOCAL_EXTRACTION_MODEL
-            reason = options.ollama.models.some(m => modelMatches(m, wanted))
+            params = { model: wanted }
+            const present = options.ollama.models.some(m => modelMatches(m, wanted))
+            reason = present
               ? `modèle « ${wanted} » présent mais provider indisponible — vérifie les logs du service`
               : `modèle « ${wanted} » non téléchargé — « ollama pull ${wanted} »`
+            code = present ? 'model_present_unavailable' : 'model_missing'
           }
           break
         }
         case 'lmstudio':
+          code = !options.lmstudio.available ? 'lmstudio_down' : options.lmstudio.models.length === 0 ? 'lmstudio_no_model' : 'lmstudio_model_not_loaded'
+          params = { model: explicit?.model ?? '' }
           reason = !options.lmstudio.available
             ? 'LM Studio injoignable — démarre son serveur local (onglet Developer)'
             : options.lmstudio.models.length === 0
@@ -4853,11 +4882,26 @@ export class Memoria {
         case 'openai':
         case 'openrouter':
           reason = `clé API absente — place-la dans ~/.${provider}/api_key (chmod 600)`
+          code = 'api_key_missing'
+          params = { provider }
+          break
+        case 'codex':
+        case 'grok':
+        case 'antigravity':
+          // Avant : « provider inconnu : codex » quand la CLI était absente ou déconnectée.
+          reason =
+            provider === 'codex'
+              ? 'CLI Codex absente ou pas connectée — « npm install -g @openai/codex » puis « codex login »'
+              : `CLI ${provider} absente ou pas connectée`
+          code = 'cli_unavailable'
+          params = { provider }
           break
         default:
           reason = `provider inconnu : ${provider}`
+          code = 'unknown_provider'
+          params = { provider }
       }
-      extraction = { provider, model, available: false, reason }
+      extraction = { provider, model, available: false, reason, reason_code: code, reason_params: params }
     }
 
     // ---- embeddings (recherche sémantique) : deux moteurs réels — OpenAI
@@ -4879,31 +4923,37 @@ export class Memoria {
       const provider = pinnedEmbeddings.provider
       let model: string
       let reason: string
+      let code: string
       switch (provider) {
         case 'openai':
           model = pinnedEmbeddings.model ?? DEFAULT_OPENAI_EMBEDDING_MODEL
           reason = `clé API absente — place-la dans ~/.openai/api_key (chmod 600), ou choisis Ollama dans Réglages`
+          code = 'embeddings_key_missing'
           break
         case 'ollama': {
           model = pinnedEmbeddings.model ?? DEFAULT_OLLAMA_EMBEDDING_MODEL
+          const present = options.ollama.models.some(m => modelMatches(m, model))
           reason = !options.ollama.serverUp
             ? 'serveur Ollama injoignable — lance l’application Ollama (ou « ollama serve »)'
-            : options.ollama.models.some(m => modelMatches(m, model))
+            : present
               ? `modèle « ${model} » présent mais provider indisponible — vérifie les logs du service`
               : `modèle « ${model} » non téléchargé — « ollama pull ${model} »`
+          code = !options.ollama.serverUp ? 'ollama_down' : present ? 'model_present_unavailable' : 'model_missing'
           break
         }
         default:
           model = pinnedEmbeddings.model ?? '(inconnu)'
           reason = `provider d'embeddings inconnu : ${provider} (attendu : ollama|openai)`
+          code = 'unknown_provider'
       }
-      embeddings = { provider, model, available: false, reason }
+      embeddings = { provider, model, available: false, reason, reason_code: code, reason_params: { provider, model } }
     } else if (options.openai.available) {
       embeddings = {
         provider: 'openai',
         model: DEFAULT_OPENAI_EMBEDDING_MODEL,
         available: false,
         reason: `Recherche sémantique inactive — choisis un moteur d'embeddings (recommandé : OpenAI, clé déjà présente)`,
+        reason_code: 'embeddings_off_openai_ready',
       }
     } else if (options.ollama.serverUp) {
       embeddings = {
@@ -4911,6 +4961,8 @@ export class Memoria {
         model: DEFAULT_OLLAMA_EMBEDDING_MODEL,
         available: false,
         reason: `Recherche sémantique inactive — Ollama détecté : « ollama pull ${DEFAULT_OLLAMA_EMBEDDING_MODEL} », ou choisis une clé OpenAI`,
+        reason_code: 'embeddings_off_ollama_detected',
+        reason_params: { model: DEFAULT_OLLAMA_EMBEDDING_MODEL },
       }
     } else {
       embeddings = {
@@ -4918,6 +4970,7 @@ export class Memoria {
         model: DEFAULT_OPENAI_EMBEDDING_MODEL,
         available: false,
         reason: `Recherche sémantique inactive — choisis un moteur : clé OpenAI (le plus simple) ou Ollama local`,
+        reason_code: 'embeddings_off_none',
       }
     }
 
@@ -5187,6 +5240,11 @@ export class Memoria {
     themes: number
     procedures: number
     expertise: string[]
+    /** Souvenirs actifs (rappelables) et en attente de validation. */
+    active: number
+    waiting: number
+    /** Les plus gros thèmes de l'agent (au moins 2 souvenirs), du plus fourni au moins fourni. */
+    top_themes: string[]
   }> {
     this.assertOpen()
     const out: ReturnType<Memoria['agentOverview']> = []
@@ -5197,11 +5255,16 @@ export class Memoria {
       const db = this.registry.dbForInstance(inst.id)
       if (!db || !existsSync(db.path)) continue
       const store = this.openContent(db.path)
+      const topics = this.topicFor(store, null).listTopics({ minFacts: 2 })
+      const by = store.countFactsByState()
       out.push({
         instance: inst.id,
         type: assistant?.type ?? 'generic',
         facts: store.countFacts(),
-        themes: this.topicFor(store, null).listTopics({ minFacts: 2 }).length,
+        active: by.active,
+        waiting: by.waiting,
+        top_themes: [...topics].sort((a, b) => b.fact_count - a.fact_count).slice(0, 4).map(t => t.name),
+        themes: topics.length,
         procedures: this.proceduralFor(store).listProcedures().length,
         expertise: this.feedbackFor(store).topDomains(4).map(d => d.domain),
       })
@@ -5300,6 +5363,66 @@ export class Memoria {
    * réponse passe par `cleanTopicLabel` — la même mise en forme que les thèmes
    * créés automatiquement, pour que les deux chemins produisent la même chose.
    */
+  /**
+   * RANGER LES THÈMES, sans IA (21/12/2026) : dans chaque base (agents et
+   * mémoires partagées), renomme les thèmes au nom faible d'après TOUS leurs
+   * souvenirs (« App Store API iTunes » → « App Store »), dissout les
+   * fourre-tout sans sujet commun (« Avant », « Chaque », « Pour Windows »)
+   * et range de nouveau leurs souvenirs avec la création corrigée. Aucun
+   * souvenir n'est touché, seuls les thèmes (données recalculables). Moteur
+   * de thèmes SANS LLM : rien ne part au modèle. `dryRun` : rien n'est écrit.
+   */
+  async tidyTopics(opts: { dryRun?: boolean } = {}): Promise<{
+    bases: number
+    examined: number
+    renamed: number
+    dissolved: number
+    facts_freed: number
+    facts_reassigned: number
+    collisions: number
+    max_block_ms: number
+    ms: number
+  }> {
+    this.assertOpen()
+    const started = Date.now()
+    const out = { bases: 0, examined: 0, renamed: 0, dissolved: 0, facts_freed: 0, facts_reassigned: 0, collisions: 0, max_block_ms: 0, ms: 0 }
+    for (const entry of this.registry.listDbs()) {
+      if (entry.kind === 'registry' || !existsSync(entry.path)) continue
+      this.assertOpen()
+      const store = this.openContent(entry.path)
+      // Moteur neuf, sans LLM : ni libellé demandé au modèle, ni cache partagé.
+      const engine = new TopicEngine({ store, llm: null })
+      const r = await engine.relabelTopics({ dryRun: opts.dryRun })
+      out.bases++
+      out.examined += r.examined
+      out.renamed += r.renamed.length
+      out.collisions += r.collisions.length
+      out.max_block_ms = Math.max(out.max_block_ms, r.maxBlockMs)
+      if (opts.dryRun) {
+        out.dissolved += r.incoherent.length
+        out.facts_freed += r.incoherent.reduce((n, t) => n + t.facts, 0)
+        continue
+      }
+      const freed = engine.dissolveTopics(r.incoherent.map(t => t.id))
+      out.dissolved += freed.topics
+      out.facts_freed += freed.facts
+      // Rangement des souvenirs libérés, par paquets, la main rendue entre deux.
+      // Borné : un souvenir qu'aucun thème n'accepte ne fait pas tourner en rond.
+      const budget = freed.facts + 1000
+      for (let seen = 0; seen < budget; seen += 200) {
+        await new Promise<void>(resolve => setImmediate(resolve))
+        this.assertOpen()
+        const n = await engine.assignPending(200)
+        out.facts_reassigned += n
+        if (n === 0) break
+      }
+    }
+    out.ms = Date.now() - started
+    // Les points de la carte portent le nom de leur thème : relu au prochain affichage.
+    this.mapLastRead = null
+    return out
+  }
+
   async refineTopicLabels(instanceId: string, limit = 40): Promise<{ refined: number }> {
     this.assertOpen()
     const gateAtStart = sensitiveGateEnabled(this.resolved.config)
@@ -5356,21 +5479,34 @@ export class Memoria {
     return { refined }
   }
 
-  stats(): { facts: number; databases: number; instances: number } {
+  stats(): { facts: number; active: number; waiting: number; databases: number; instances: number } {
     this.assertOpen()
     let facts = 0
+    let active = 0
+    let waiting = 0
     let databases = 0
     for (const entry of this.registry.listDbs()) {
       if (entry.kind === 'registry') continue
       databases++
-      if (existsSync(entry.path)) facts += this.openContent(entry.path).countFacts()
+      if (!existsSync(entry.path)) continue
+      const store = this.openContent(entry.path)
+      facts += store.countFacts()
+      const by = store.countFactsByState()
+      active += by.active
+      waiting += by.waiting
     }
-    return { facts, databases, instances: this.registry.listInstances().length }
+    return { facts, active, waiting, databases, instances: this.registry.listInstances().length }
   }
 
   doctor(): DoctorReport {
     this.assertOpen()
     const warnings: string[] = []
+    const notices: DoctorNotice[] = []
+    /** Un avertissement = un texte (CLI) ET un code traduisible (interface). */
+    const warn = (code: DoctorNoticeCode, params: DoctorNotice['params'], text: string): void => {
+      warnings.push(text)
+      notices.push({ code, params })
+    }
     const databases: DoctorReport['databases'] = []
     let onNetwork = false
     let journalMode = 'wal'
@@ -5386,11 +5522,11 @@ export class Memoria {
           onNetwork ||= store.onNetworkVolume
           journalMode = store.journalMode
           if (store.onNetworkVolume) {
-            warnings.push(`DB sur volume réseau/synchronisé : ${entry.path} (journal_mode=${store.journalMode})`)
+            warn('db_network', { path: entry.path, mode: store.journalMode }, `DB sur volume réseau/synchronisé : ${entry.path} (journal_mode=${store.journalMode})`)
           }
         }
       } else if (entry.kind !== 'registry') {
-        warnings.push(`DB enregistrée mais absente du disque : ${entry.path}`)
+        warn('db_missing', { path: entry.path }, `DB enregistrée mais absente du disque : ${entry.path}`)
       }
       databases.push({ kind: entry.kind, path: entry.path, exists, size_bytes: size, wal_pending: walPending })
     }
@@ -5406,22 +5542,28 @@ export class Memoria {
     // de rien », et le doctor concluait « ✓ OK » sans un mot.
     const enabled = this.isEnabled()
     if (!enabled) {
-      warnings.push(
+      warn(
+        'paused',
+        {},
         'Memoria est en PAUSE (« memoria disable » ou l’interrupteur de l’app) : capture et recall sont refusés pour tous les agents — « memoria enable » pour reprendre.',
       )
     }
     if (memory.wal_stuck > 0) {
-      warnings.push(
+      warn(
+        'wal_stuck',
+        { count: memory.wal_stuck },
         `${memory.wal_stuck} message(s) bloqué(s) en extraction (plusieurs tentatives échouées) — vérifier le provider LLM.`,
       )
     }
     if (memory.contradictions_pending + memory.duplicates_pending > 0) {
-      warnings.push(
+      warn(
+        'revisions_pending',
+        { count: memory.contradictions_pending + memory.duplicates_pending },
         `${memory.contradictions_pending + memory.duplicates_pending} révision(s) en attente d'arbitrage — jusque-là, les faits contestés restent actifs (écran Révisions).`,
       )
     }
     if (activity.recall_ms_p95 !== undefined && activity.recall_ms_p95 > 1000) {
-      warnings.push(`recall lent : p95 à ${activity.recall_ms_p95} ms — le plugin coupe à recallTimeoutMs.`)
+      warn('recall_slow', { ms: activity.recall_ms_p95 }, `recall lent : p95 à ${activity.recall_ms_p95} ms — le plugin coupe à recallTimeoutMs.`)
     }
 
     // MOTEUR D'IA — sans lui, Memoria journalise les conversations mais
@@ -5444,18 +5586,24 @@ export class Memoria {
     // croyait protégé. Garde simplement absente : aucun avertissement (poste
     // du propriétaire). Une clé en trop à côté d'une garde active ne change rien.
     if (gate.misplaced.length > 0 && !gate.enabled) {
-      warnings.push(
+      warn(
+        'gate_misplaced',
+        { sections: gate.misplaced.map(t => `[${t}]`).join(', ') },
         `Garde sensible mal placée dans config.toml (sous ${gate.misplaced.map(t => `[${t}]`).join(', ')}) : elle n’est PAS active. ` +
           'Mettre « sensitive_gate = true » sous l’en-tête [llm] déjà présent (avant tout [llm.extraction] ou autre en-tête), puis redémarrer Memoria.',
       )
     }
     if (!engine.configured) {
-      warnings.push(
+      warn(
+        'no_engine',
+        {},
         'Aucun moteur d’IA configuré — Memoria enregistre les conversations mais n’en extrait aucun souvenir. ' +
           'Ouvre « memoria ui » → Réglages → Moteur d’intelligence.',
       )
     } else if (!engine.embeddings_provider) {
-      warnings.push(
+      warn(
+        'no_embeddings',
+        {},
         'Aucun moteur d’embeddings — la recherche par le sens est inactive (recherche par mots-clés seule). ' +
           'Réglages → Recherche sémantique.',
       )
@@ -5475,6 +5623,7 @@ export class Memoria {
       cloud,
       usage,
       warnings,
+      notices,
     }
   }
 
@@ -5483,6 +5632,87 @@ export class Memoria {
    * tous fournisseurs, locaux compris. Réponse à « combien ça me coûte, et
    * quel modèle travaille ? ».
    */
+  /** Lecture de la réserve Codex gardée 5 min (elle lance `codex app-server`, ~1 à 2 s). */
+  private reserveCache: { at: number; value: Promise<CodexRateLimits> } | null = null
+
+  /**
+   * Réserve des abonnements branchés comme moteur (principal ou secours) : ce
+   * que Codex a déjà utilisé sur 5 h et sur la semaine, face aux plafonds où
+   * Memoria s'arrête ; appels Grok du jour face à son plafond. Rien n'est
+   * envoyé au modèle. `null` = moteur pas branché.
+   */
+  async subscriptionReserve(): Promise<{
+    codex: null | {
+      window_used: number | null
+      weekly_used: number | null
+      window_cap: number
+      weekly_cap: number
+      window_resets_at: string | null
+      weekly_resets_at: string | null
+      limit_reached: boolean
+      error?: string
+    }
+    grok: null | { calls_today: number; max_per_day: number }
+  }> {
+    this.assertOpen()
+    const x = this.resolved.config.llm?.extraction
+    const engines = x ? [x, ...(x.fallback ?? [])] : []
+    const codexCfg = engines.find(e => e.provider === 'codex')
+    const grokCfg = engines.find(e => e.provider === 'grok')
+    const pct = (v: number | undefined, d: number): number => (typeof v === 'number' && Number.isFinite(v) ? Math.min(100, Math.max(0, v)) : d)
+    let codex: Awaited<ReturnType<Memoria['subscriptionReserve']>>['codex'] = null
+    if (codexCfg) {
+      const base = {
+        window_cap: pct(codexCfg.reserve_window_percent, DEFAULT_CODEX_RESERVE_WINDOW_PERCENT),
+        weekly_cap: pct(codexCfg.reserve_weekly_percent, DEFAULT_CODEX_RESERVE_WEEKLY_PERCENT),
+      }
+      const command = resolveCodexCommand(codexCfg.command ? { command: codexCfg.command } : {})
+      if (!command) {
+        codex = { ...base, window_used: null, weekly_used: null, window_resets_at: null, weekly_resets_at: null, limit_reached: false, error: 'codex introuvable' }
+      } else {
+        const at = Date.now()
+        if (!this.reserveCache || at - this.reserveCache.at > 5 * 60_000) {
+          const value = readCodexRateLimits(command)
+          this.reserveCache = { at, value }
+          value.catch(() => {
+            if (this.reserveCache?.value === value) this.reserveCache = null
+          })
+        }
+        const iso = (s: number | undefined): string | null => (typeof s === 'number' ? new Date(s * 1000).toISOString() : null)
+        try {
+          const limits = await this.reserveCache.value
+          codex = {
+            ...base,
+            window_used: limits.primary?.usedPercent ?? null,
+            weekly_used: limits.secondary?.usedPercent ?? null,
+            window_resets_at: iso(limits.primary?.resetsAt),
+            weekly_resets_at: iso(limits.secondary?.resetsAt),
+            limit_reached: limits.limitReached,
+          }
+        } catch (err) {
+          codex = { ...base, window_used: null, weekly_used: null, window_resets_at: null, weekly_resets_at: null, limit_reached: false, error: (err as Error).message }
+        }
+      }
+    }
+    let grok: Awaited<ReturnType<Memoria['subscriptionReserve']>>['grok'] = null
+    if (grokCfg) {
+      const max = typeof grokCfg.max_calls_per_day === 'number' ? Math.max(0, Math.floor(grokCfg.max_calls_per_day)) : DEFAULT_GROK_MAX_CALLS_PER_DAY
+      const d = new Date()
+      const two = (n: number): string => String(n).padStart(2, '0')
+      const day = `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
+      let calls = 0
+      try {
+        // Même compteur que le moteur Grok (llm/grok.ts), même jour local.
+        const saved = JSON.parse(readFileSync(join(homedir(), '.memoria', 'grok-calls.json'), 'utf8')) as { day?: unknown; calls?: unknown }
+        if (saved.day === day && typeof saved.calls === 'number') calls = saved.calls
+      } catch {
+        /* aucun appel aujourd'hui */
+      }
+      grok = { calls_today: calls, max_per_day: max }
+    }
+    return { codex, grok }
+  }
+
   llmUsage(period: LlmUsagePeriod = '24h'): LlmUsageReport {
     this.assertOpen()
     const windows: Record<LlmUsagePeriod, number | null> = {
@@ -5511,6 +5741,8 @@ export class Memoria {
       generated_at: new Date().toISOString(),
       pricing_as_of: PRICING_AS_OF,
       rows,
+      by_task: this.registry.llmUsageByTask(since),
+      daily: this.registry.llmUsageDaily(since),
       totals: {
         calls: rows.reduce((n, r) => n + r.calls, 0),
         failures: rows.reduce((n, r) => n + r.failures, 0),

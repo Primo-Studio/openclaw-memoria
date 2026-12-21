@@ -10,9 +10,9 @@
  * squelette au chargement, toasts pour l'affinage — voir UI-GUIDE.md.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { LayoutGrid, Loader2, Sparkles, Tags, Waypoints, X } from 'lucide-react'
+import { LayoutGrid, ListChecks, Loader2, Sparkles, Tags, Waypoints, X } from 'lucide-react'
 import { toast } from 'sonner'
-import { ApiError, getTopics, getTopicFacts, getTopicRelations, refineTopics, type AdminFact, type Topic, type TopicGraph } from '../api'
+import { ApiError, getTopics, getTopicFacts, getTopicRelations, refineTopics, tidyTopics, type AdminFact, type Topic, type TopicGraph } from '../api'
 import { useAnalyzableAgents } from '../components/CogAgentSelect'
 import { MemAgentPicker, MemNoAgentState } from '../components/MemAgentSelect'
 import { EmptyState, ErrorBanner, PageHeader, SectionCard, Spinner, formatNumber, humanError, listPhase } from '../components/ui'
@@ -40,6 +40,7 @@ export function Themes() {
   const [facts, setFacts] = useState<AdminFact[] | null>(null)
   const [factsError, setFactsError] = useState<string | null>(null)
   const [refining, setRefining] = useState(false)
+  const [tidying, setTidying] = useState(false)
   const [view, setView] = useState<View>('list')
 
   useEffect(() => {
@@ -98,6 +99,24 @@ export function Themes() {
     }
   }, [ag.instance, t])
 
+  /** Ranger sans IA : noms faibles renommés, fourre-tout défaits, souvenirs rangés de nouveau. */
+  const tidy = useCallback(async () => {
+    setTidying(true)
+    try {
+      const r = await tidyTopics()
+      const fresh = await getTopics(ag.instance, MIN_FACTS)
+      setTopics(fresh)
+      setActive(cur => (cur ? (fresh.find(x => x.id === cur.id) ?? null) : cur))
+      toast.success(
+        t('themes.tidy_toast', { renamed: formatNumber(r.renamed), dissolved: formatNumber(r.dissolved), reassigned: formatNumber(r.facts_reassigned) }),
+      )
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : t('themes.error_tidy'))
+    } finally {
+      setTidying(false)
+    }
+  }, [ag.instance, t])
+
   const phase = listPhase(topics, error)
   const bannerError = ag.error ?? error
 
@@ -108,6 +127,15 @@ export function Themes() {
         description={t('themes.lead')}
         actions={
           <>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant="outline" size="sm" className="hidden sm:inline-flex" disabled={tidying || !ag.instance} onClick={() => void tidy()}>
+                  {tidying ? <Loader2 className="animate-spin" aria-hidden="true" /> : <ListChecks aria-hidden="true" />}
+                  {tidying ? t('themes.tidying') : t('themes.tidy_button')}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">{t('themes.tidy_title')}</TooltipContent>
+            </Tooltip>
             {/* POURQUOI caché sous 640 px : la barre supérieure mobile (menu, marque,
                 titre, préférences) n'a pas la place d'un libellé,
                 et une icône « étincelle » seule ne dit pas qu'elle réécrit TOUS les
@@ -159,6 +187,8 @@ export function Themes() {
               onOpen={topic => void openTopic(topic)}
               refining={refining}
               onRefine={() => void refine()}
+              tidying={tidying}
+              onTidy={() => void tidy()}
             />
             {active && (
               <ThemeDetail
@@ -211,12 +241,16 @@ function ThemeGrid({
   onOpen,
   refining,
   onRefine,
+  tidying,
+  onTidy,
 }: {
   topics: Topic[]
   activeId: string | null
   onOpen: (topic: Topic) => void
   refining: boolean
   onRefine: () => void
+  tidying: boolean
+  onTidy: () => void
 }) {
   const { t } = useT()
   return (
@@ -229,10 +263,16 @@ function ThemeGrid({
     >
       {/* Mobile : l'action « Affiner les libellés (IA) » avec son texte, plutôt
           qu'une icône seule dans la barre supérieure (elle y reste ≥ 640 px). */}
-      <Button variant="outline" size="sm" className="w-full sm:hidden" disabled={refining} onClick={onRefine}>
-        {refining ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
-        {refining ? t('themes.refining') : t('themes.refine_button')}
-      </Button>
+      <div className="flex flex-col gap-2 sm:hidden">
+        <Button variant="outline" size="sm" className="w-full" disabled={tidying} onClick={onTidy}>
+          {tidying ? <Loader2 className="animate-spin" aria-hidden="true" /> : <ListChecks aria-hidden="true" />}
+          {tidying ? t('themes.tidying') : t('themes.tidy_button')}
+        </Button>
+        <Button variant="outline" size="sm" className="w-full" disabled={refining} onClick={onRefine}>
+          {refining ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
+          {refining ? t('themes.refining') : t('themes.refine_button')}
+        </Button>
+      </div>
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {topics.map(topic => {
           const isActive = topic.id === activeId

@@ -435,6 +435,17 @@ export class ContentStore {
   }
 
   /**
+   * Souvenirs par état : `active` (rappelables), `waiting` (dormants, en attente
+   * de validation). Le total de countFacts() compte aussi les remplacés et les
+   * archivés : affiché seul, il gonflait « ce que tes agents ont retenu ».
+   */
+  countFactsByState(): { active: number; waiting: number } {
+    const n = (state: string): number =>
+      (this.db.prepare('SELECT COUNT(*) AS c FROM facts WHERE lifecycle_state = ? AND superseded = 0').get(state) as { c: number }).c
+    return { active: n('active'), waiting: n('dormant') }
+  }
+
+  /**
    * Recherche FTS avec PRÉ-FILTRE permissions dans le SQL (filtre DUR, spec §6.1) :
    * lifecycle / superseded / sensibilité / scopes autorisés.
    *

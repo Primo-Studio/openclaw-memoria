@@ -20,7 +20,8 @@ import type { LlmProvider } from '../src/llm/provider.js'
 
 describe('topicKeywordSurfaces (mots du fait, TELS QU’ÉCRITS)', () => {
   it('garde les accents et la casse — la normalisation ne sert qu’à comparer', () => {
-    expect(topicKeywordSurfaces('Préfère qu’on l’appelle Néto.')).toEqual(['Préfère', 'appelle', 'Néto'])
+    // (« Préfère », verbe de rapport des souvenirs extraits, est désormais un mot-outil : autre exemple accentué.)
+    expect(topicKeywordSurfaces('Éclairage réglé qu’on doit à Léonie.')).toEqual(['Éclairage', 'réglé', 'Léonie'])
     expect(topicKeywordSurfaces('Nouveau boîtier chez le client.')).toEqual(['Nouveau', 'boîtier', 'client'])
   })
 
