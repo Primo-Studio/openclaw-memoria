@@ -57,7 +57,10 @@ function Code({ children }: { children: ReactNode }) {
 function Sub({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="mt-6">
-      <h3 className="mb-1 text-base font-semibold">{title}</h3>
+      {/* 15 px gras (21/12/2026) : trois niveaux sous le titre de page de 22 px,
+          chacun 1,2 fois le suivant (22, 18, 15). En 16 px, l'intertitre talonnait
+          le titre de section (18 px). La graisse le distingue du texte de 15 px. */}
+      <h3 className="mb-1 text-[15px] leading-snug font-bold">{title}</h3>
       {children}
     </div>
   )
@@ -83,9 +86,9 @@ function Callout({ kind = 'info', children }: { kind?: 'info' | 'tip' | 'warn'; 
 /** Grille de tuiles (pièces du moteur, modes, familles de couches, onglets). */
 function Tiles({ items, columns = 2 }: { items: Array<{ title: string; body?: string; points?: string[] }>; columns?: 2 | 3 }) {
   return (
-    <div className={cn('my-3 grid gap-3', columns === 3 ? 'sm:grid-cols-2 xl:grid-cols-3' : 'sm:grid-cols-2')}>
+    <div className={cn('my-3 grid gap-2', columns === 3 ? 'sm:grid-cols-2 xl:grid-cols-3' : 'sm:grid-cols-2')}>
       {items.map(item => (
-        <div key={item.title} className="rounded-lg border bg-muted/40 px-3 py-2.5">
+        <div key={item.title} className="rounded-lg border bg-muted/40 px-3 py-2">
           <div className="font-medium">{item.title}</div>
           {item.body && <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{item.body}</p>}
           {item.points && (
@@ -963,10 +966,19 @@ export function Docs() {
           ))}
         </nav>
 
-        <div className="min-w-0 max-w-3xl flex-1">
+        {/* `[&_strong]:font-semibold` (21/12/2026) : le gras du texte (700)
+            égalait l'intertitre (15 px, 700). En demi-gras, il souligne sans
+            ressembler à un titre. */}
+        <div className="min-w-0 max-w-3xl flex-1 [&_strong]:font-semibold">
           {SECTIONS.map((s, i) => (
-            <section key={s.id} id={anchorId(s.id)} className={cn('scroll-mt-32 lg:scroll-mt-24', i > 0 && 'mt-8 border-t pt-8')}>
-              <h2 tabIndex={-1} className="text-xl font-semibold tracking-tight outline-none">
+            // POURQUOI `text-lg font-bold leading-tight` (21/12/2026) : en 20 px
+            // demi-gras, le titre de section perdait sur la graisse contre le gras
+            // du texte (15 px, 700) et restait trop près du titre de page (22 px,
+            // 700). `mt-6` sur la première : plus d'air au-dessus du titre qu'entre
+            // deux paragraphes. `mt-10 pt-10` entre deux sections : au moins deux
+            // fois l'écart entre une note et la tuile du dessus (42 px).
+            <section key={s.id} id={anchorId(s.id)} className={cn('scroll-mt-32 lg:scroll-mt-24', i === 0 ? 'mt-6' : 'mt-10 border-t pt-10')}>
+              <h2 tabIndex={-1} className="text-lg leading-tight font-bold tracking-tight outline-none">
                 {t(s.titleKey)}
               </h2>
               {s.render()}

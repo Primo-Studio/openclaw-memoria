@@ -87,8 +87,13 @@ export function MemFactCard({
                   largeur, les actions passent à la ligne et un `ml-auto` les
                   envoyait flotter seules à l'extrême droite, loin du souvenir
                   auquel elles s'appliquent. `gap-3` éloigne l'action principale
-                  du destructif voisin (« Approuver » / « Rejeter »). */}
-              {actions && <div className="flex flex-wrap items-center gap-3 sm:ml-auto">{actions}</div>}
+                  du destructif voisin (« Approuver » / « Rejeter »). `gap-y-0` (21/12/2026) : sur téléphone, quatre actions passent
+                  sur deux rangées de boutons de 44 px ; avec 12 px entre elles, la
+                  2e rangée flottait loin de la 1re (49 px d'encre à encre) alors que
+                  la 1re collait aux pastilles (31 px). Les rangées se touchent : le
+                  bloc d'actions se lit d'un tenant. (Un `max-sm:mt-3` essayé en plus éloignait
+                  « Oublier » de son souvenir sur Mémoire et Revue : retiré.) */}
+              {actions && <div className="flex flex-wrap items-center gap-x-3 gap-y-0 sm:ml-auto">{actions}</div>}
             </div>
           )}
         </div>
@@ -107,7 +112,10 @@ export function MemBadgeButton({
   ...props
 }: ComponentProps<'button'> & { variant?: ComponentProps<typeof Badge>['variant'] }) {
   return (
-    <Badge asChild variant={variant} className={cn('cursor-pointer hover:bg-accent hover:text-accent-foreground', className)}>
+    // `after:-inset-y-0.5` : la zone de clic passe de 20 à 24 px de haut (WCAG
+    // 2.5.8) sans changer la pastille ; l'écart de 6 px entre deux rangées de
+    // pastilles évite que deux zones se chevauchent.
+    <Badge asChild variant={variant} className={cn('relative cursor-pointer overflow-visible after:absolute after:inset-x-0 after:-inset-y-0.5 hover:bg-accent hover:text-accent-foreground', className)}>
       <button type="button" {...props} />
     </Badge>
   )

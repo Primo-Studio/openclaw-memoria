@@ -871,13 +871,16 @@ function AgentList({ agents, onRevoke, onDelete }: { agents: AgentEntry[]; onRev
   const { t } = useT()
   const nameOf = useAgentNamer()
   return (
-    <ul className="-my-3 divide-y">
+    // `py-5` entre deux agents, `gap-2` dans un agent (21/12/2026) : sur téléphone,
+    // les boutons d'un agent étaient à 37 px de son nom, le suivant à 50 px ; le
+    // filet clair seul ne suffisait pas à dire où un agent finit.
+    <ul className="-my-5 divide-y">
       {agents.map(entry => {
         const { instance, assistant_type } = entry
         const revoked = instance.revoked_at !== null
         const pending = !revoked && instance.last_seen_at === null
         return (
-          <li key={instance.id} className={cn('flex flex-col gap-3 py-3 md:flex-row md:items-start md:justify-between', revoked && 'opacity-60')}>
+          <li key={instance.id} className={cn('flex flex-col gap-2 py-5 md:flex-row md:items-start md:justify-between', revoked && 'opacity-60')}>
             <div className="flex min-w-0 flex-col gap-1.5">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-medium">{nameOf(entry)}</span>

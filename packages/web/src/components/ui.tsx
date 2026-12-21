@@ -239,14 +239,19 @@ export function EmptyState({
   // largeur du contenu (990 px sur bureau) — une grande boîte pâle et vide, qui
   // pèse plus lourd à l'écran que ce qu'elle a à dire. Bornée, elle se lit
   // comme un message, pas comme une zone de contenu manquante.
+  // POURQUOI `data-centre-permis` : une carte au contenu symétrique (pictogramme,
+  // titre court, phrase) est la seule exception à « titres à gauche » (règle de
+  // design du 13/12/2026). Titre en `text-lg` comme ceux des cartes (≥ 1,2 × la phrase de
+  // 14 px), plus d'air au-dessus qu'au-dessous : il se lit avec sa phrase, pas
+  // avec le pictogramme.
   return (
-    <div className={cn('mx-auto flex w-full max-w-xl flex-col items-center gap-2 rounded-xl border border-dashed px-6 py-8 text-center', className)}>
-      <span className="mb-1 flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground" aria-hidden="true">
+    <div data-centre-permis="" className={cn('mx-auto flex w-full max-w-xl flex-col items-center rounded-xl border border-dashed px-6 py-8 text-center', className)}>
+      <span className="mb-8 flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground" aria-hidden="true">
         {icon ?? <Inbox className="size-5" />}
       </span>
-      <h2 className="text-base font-semibold">{title}</h2>
-      {body && <p className="max-w-md text-sm text-muted-foreground">{body}</p>}
-      {action && <div className="mt-2">{action}</div>}
+      <h2 className="text-lg leading-tight font-semibold">{title}</h2>
+      {body && <p className="mt-1 max-w-md text-sm text-muted-foreground">{body}</p>}
+      {action && <div className="mt-4">{action}</div>}
     </div>
   )
 }

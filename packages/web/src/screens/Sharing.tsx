@@ -128,7 +128,7 @@ export function Sharing() {
         return (
           <button
             type="button"
-            className="inline-flex items-center gap-1 rounded-sm font-medium outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/60"
+            className="relative inline-flex items-center gap-1 rounded-sm font-medium outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/60 after:absolute after:-inset-x-1 after:-inset-y-2"
             aria-expanded={open}
             onClick={() => setExploring(open ? null : scope.id)}
           >
@@ -180,13 +180,15 @@ export function Sharing() {
             {/* Sous 640 px, le tableau serait rogné au bord de la carte et les
                 derniers agents deviendraient invisibles : une fiche par mémoire
                 partagée, un interrupteur par ligne, tout en pleine largeur. */}
-            <ul className="flex flex-col gap-3 sm:hidden">
+            {/* `gap-6` (21/12/2026) : à 12 px, deux fiches voisines étaient plus
+                proches que deux lignes d'une même fiche (44 contre 33 px). */}
+            <ul className="flex flex-col gap-6 sm:hidden">
               {scopes.map(scope => (
                 <li key={scope.id} className="overflow-hidden rounded-lg border">
                   <div className="flex items-center justify-between gap-2 border-b bg-muted/40 px-3 py-2">
                     <button
                       type="button"
-                      className="inline-flex min-w-0 items-center gap-1 rounded-sm text-sm font-medium outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/60"
+                      className="relative inline-flex min-w-0 items-center gap-1 rounded-sm text-sm font-medium outline-none hover:text-primary focus-visible:ring-2 focus-visible:ring-ring/60 after:absolute after:-inset-x-1 after:-inset-y-2"
                       aria-expanded={exploring === scope.id}
                       onClick={() => setExploring(exploring === scope.id ? null : scope.id)}
                     >
