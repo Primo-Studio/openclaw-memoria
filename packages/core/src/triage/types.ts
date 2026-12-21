@@ -391,7 +391,11 @@ export interface SuiviRunReport {
   dossiers: number
   clos: number
   non: number
-  /** Sortie illisible deux fois de suite : marqués `echec` (repris une fois au passage suivant). */
+  /**
+   * Sortie illisible deux fois de suite : marqués `echec` (repris une fois au
+   * passage suivant). Seulement si le format a marché ailleurs : une sortie
+   * toujours illisible (format cassé) ne marque rien et arrête la passe.
+   */
   echecs: number
   /** Appels faits par ce passage (renvois compris). */
   llm_calls: number
@@ -400,6 +404,12 @@ export interface SuiviRunReport {
   stopped: TriageStopReason | null
   /** Pourquoi le passage s'est arrêté avant la fin, en clair (réserve, plafond d'appels). */
   note: string | null
+  /**
+   * Moteur donné à la passe (le principal seul) : le journal et la mesure de
+   * précision savent qui a répondu. null : aucun (dry-run, réglage éteint).
+   */
+  provider?: string | null
+  model?: string | null
 }
 
 export type TriageRunState = 'idle' | 'running' | 'done' | 'cancelled' | 'paused' | 'budget' | 'error' | 'interrupted'

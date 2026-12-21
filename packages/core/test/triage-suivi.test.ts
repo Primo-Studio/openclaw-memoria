@@ -4,7 +4,7 @@
  * datée, préfixe, remplacement d'un état par un plus récent, aucun thème,
  * aucun partage). Données fictives uniquement (dépôt public).
  */
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Database } from 'better-sqlite3'
@@ -12,12 +12,14 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   dayLabel,
   FallbackLlmProvider,
+  isSensitive,
   localDay,
   Memoria,
   parseSuiviBatch,
   parseTriageBatch,
   renderTriageBatch,
   runSuiviPass,
+  SensitiveContentError,
   SubscriptionReserveError,
   TriageBudget,
   TriageRefusedError,
@@ -26,6 +28,7 @@ import {
   type LlmProvider,
   type TriageRunStatus,
 } from '../src/index.js'
+import { NOT_SUIVI_FACT } from '../src/triage/suivi.js'
 import { RecordingLlm, seedPending, setupTriage, triageRow, type TriageEnv } from './triage-fixtures.js'
 
 const DAY = 86_400_000
@@ -44,7 +47,16 @@ const ago = (days: number): string => new Date(Date.now() - days * DAY).toISOStr
 function seedEphemere(
   e: TriageEnv,
   text: string,
-  opts: { days?: number; instance?: string; suivi?: string | null; dossier?: string | null; echeance?: string | null; version?: string | null } = {},
+  opts: {
+    days?: number
+    /** Date de conversation exacte (deux faits d'une même session ont la même). */
+    at?: string
+    instance?: string
+    suivi?: string | null
+    dossier?: string | null
+    echeance?: string | null
+    version?: string | null
+  } = {},
 ): string {
   const instance = opts.instance ?? e.instance
   const id = seedPending(e, text, undefined, instance)
@@ -54,7 +66,15 @@ function seedEphemere(
                                 suivi, dossier, echeance, suivi_version)
        VALUES (?, 'ephemere', '[]', ?, ?, 'fichier', 'tri-v3', ?, ?, ?, ?)`,
     )
-    .run(id, ago(0), ago(opts.days ?? 3), opts.suivi ?? null, opts.dossier ?? null, opts.echeance ?? null, opts.version ?? (opts.suivi ? 'suivi-v1' : null))
+    .run(
+      id,
+      ago(0),
+      opts.at ?? ago(opts.days ?? 3),
+      opts.suivi ?? null,
+      opts.dossier ?? null,
+      opts.echeance ?? null,
+      opts.version ?? (opts.suivi ? 'suivi-v1' : null),
+    )
   return id
 }
 
@@ -241,17 +261,23 @@ describe('passe de rattrapage du suivi', () => {
     expect(next.suivi).toMatchObject({ candidates: 20, llm_calls: 1 })
   })
 
-  it('sortie illisible : un renvoi puis `echec` ; repris une fois au passage suivant, puis laissé', async () => {
-    env = suiviEnv({ llm: new SuiviLlm('ollama', 'suivi-fictif', () => 'pas de JSON ici') })
-    const id = seedEphemere(env, 'Le dossier Orme doit être relancé demain')
+  it('sortie illisible sur un seul lot : un renvoi puis `echec` (le format marche ailleurs) ; repris une fois au passage suivant, puis laissé', async () => {
+    // Illisible dès que le lot contient le dossier Orme ; les autres lots se lisent.
+    const reply = (entries: Array<{ texte: string }>) => (entries.some(e => e.texte.includes('Orme')) ? 'pas de JSON ici' : '{"items":[]}')
+    env = suiviEnv({ llm: new SuiviLlm('ollama', 'suivi-fictif', reply) })
+    const id = seedEphemere(env, 'Le dossier Orme doit être relancé demain', { days: 1 })
+    for (let i = 0; i < 100; i++) seedEphemere(env, `Note de chantier numéro ${i}`, { days: 2 + (i % 30) })
     const first = await run(env)
-    expect(first.suivi).toMatchObject({ llm_calls: 2, echecs: 1 })
+    // Lot 1 (100 souvenirs, dont Orme) : deux sorties illisibles ; lot 2 (1 souvenir) lu.
+    expect(first.suivi).toMatchObject({ llm_calls: 3, echecs: 100, stopped: null })
     expect(triageRow(env.db(), id)).toMatchObject({ suivi: 'echec', suivi_tentatives: 1, suivi_version: 'suivi-v1' })
-    await run(env)
+    // Passage suivant : le lot en échec, seul, est relu ; déjà raté une fois quand le format marchait : laissé.
+    const second = await run(env)
+    expect(second.suivi).toMatchObject({ candidates: 100, llm_calls: 2, echecs: 100 })
     expect(triageRow(env.db(), id)).toMatchObject({ suivi: 'echec', suivi_tentatives: 2 })
     const third = await run(env)
     expect(third.suivi).toMatchObject({ candidates: 0, llm_calls: 0 })
-    expect(llmOf(env).calls).toBe(4)
+    expect(llmOf(env).calls).toBe(5)
   })
 
   it('réglage éteint : aucun appel, rien d’écrit ; dry-run : compte sans appel ni écriture', async () => {
@@ -499,5 +525,213 @@ describe('rappel : un suivi expiré ne retire pas le nom du thème', () => {
     } finally {
       m.close()
     }
+  })
+})
+
+// ---------------------------------------------------------------- corrections de la relecture
+
+describe('relecture : remplacement par tout état plus récent, même non validé', () => {
+  const promote = () => env!.m.triage.promote({ suivi: true, return_ids: true })
+  const atOf = (id: string) => Date.parse(triageRow(env!.db(), id)!.conversation_at as string)
+  const exp = (id: string) => factRow(env!.db(), id).expires_at
+
+  it('un `clos` déjà expiré empêche l’état ouvert plus ancien d’être validé (rattrapage tardif)', () => {
+    env = suiviEnv()
+    const open = seedEphemere(env, 'Le bail du local Orme doit être signé', { days: 40, suivi: 'dossier', dossier: 'Bail du local Orme' })
+    const closed = seedEphemere(env, 'Le bail du local Orme est signé et classé', { days: 20, suivi: 'clos', dossier: 'Bail du local Orme' })
+    const r = promote()
+    // Plafond de l'état ouvert : date du `clos` + 3 j, déjà passée.
+    expect(r).toMatchObject({ promoted: 0, suivi_expired: 2 })
+    expect(factRow(env.db(), open).lifecycle_state).toBe('dormant')
+    expect(factRow(env.db(), closed).lifecycle_state).toBe('dormant')
+  })
+
+  it('un `clos` arrivé déjà expiré raccourcit un état ouvert DÉJÀ validé (validation sautée plus de 7 jours)', () => {
+    env = suiviEnv()
+    const open = seedEphemere(env, 'Le bail du local Orme doit être signé', { days: 40, suivi: 'dossier', dossier: 'Bail du local Orme' })
+    expect(promote()).toMatchObject({ promoted: 1 })
+    const closed = seedEphemere(env, 'Le bail du local Orme est signé et classé', { days: 20, suivi: 'clos', dossier: 'Bail du local Orme' })
+    const r = promote()
+    expect(r).toMatchObject({ promoted: 0, suivi_expired: 1, suivi_replaced: 1 })
+    expect(exp(open)).toBe(new Date(atOf(closed) + 3 * DAY).toISOString())
+    expect(factRow(env.db(), open)).toMatchObject({ lifecycle_state: 'active', superseded: 0 })
+  })
+
+  it('un état plus récent à l’échéance passée plafonne l’ancien (+ 14 j), même s’il n’est pas validé lui-même', () => {
+    env = suiviEnv()
+    const old = seedEphemere(env, 'Le devis Saule doit partir', { days: 40, suivi: 'dossier', dossier: 'Devis Saule' })
+    const newer = seedEphemere(env, 'Le devis Saule est parti, réponse attendue', {
+      days: 30,
+      suivi: 'dossier',
+      dossier: 'Devis Saule',
+      echeance: localDay(new Date(Date.now() - 25 * DAY).toISOString()),
+    })
+    expect(promote()).toMatchObject({ promoted: 0, suivi_expired: 2 })
+    for (const id of [old, newer]) expect(factRow(env.db(), id).lifecycle_state).toBe('dormant')
+  })
+
+  it('même date de conversation (une session) : l’ordre d’import départage, le `clos` qui suit ramène l’état ouvert à + 3 j', () => {
+    env = suiviEnv()
+    const at = ago(2)
+    const open = seedEphemere(env, 'La facture Tilleul doit être envoyée', { at, suivi: 'dossier', dossier: 'Facture Tilleul' })
+    const closed = seedEphemere(env, 'La facture Tilleul est envoyée et payée', { at, suivi: 'clos', dossier: 'Facture Tilleul' })
+    expect(promote()).toMatchObject({ promoted: 2 })
+    expect(exp(open)).toBe(new Date(Date.parse(at) + 3 * DAY).toISOString())
+    expect(exp(closed)).toBe(new Date(Date.parse(at) + 7 * DAY).toISOString())
+  })
+})
+
+describe('relecture : confidentialité des libellés de dossiers', () => {
+  it('dossiers déjà connus : ni libellé sensible, ni souvenir marqué sensible, supprimé ou au texte sensible', async () => {
+    env = suiviEnv()
+    seedEphemere(env, 'Le cabinet du dossier Orme attend le fichier', { suivi: 'dossier', dossier: 'Déclaration URSSAF du dossier Orme', version: 'tri-v4' })
+    const pin = seedEphemere(env, 'Le dossier Pin doit partir', { suivi: 'dossier', dossier: 'Dossier Pin' })
+    env.m.triage.correct({ fact_id: pin, sensible: true })
+    seedEphemere(env, 'Le dossier Saule doit partir', { suivi: 'dossier', dossier: 'Dossier Saule' })
+    const gone = seedEphemere(env, 'Le dossier Cèdre doit partir', { suivi: 'dossier', dossier: 'Dossier Cèdre' })
+    env.db().prepare('UPDATE facts SET deleted_at = ? WHERE id = ?').run(ago(0), gone)
+    seedEphemere(env, 'Le salaire de Paul Exemple doit être versé', { suivi: 'dossier', dossier: 'Dossier Hêtre' })
+    seedEphemere(env, 'Le dossier Frêne doit partir lundi')
+    await run(env)
+    const system = llmOf(env).systems.join('\n')
+    expect(system).toContain('Dossier Saule')
+    for (const hidden of ['URSSAF', 'Dossier Pin', 'Cèdre', 'Hêtre']) expect(system).not.toContain(hidden)
+  })
+
+  it('un libellé sensible rendu par le modèle n’est ni gardé ni rappelé au lot suivant', async () => {
+    let call = 0
+    env = suiviEnv({
+      llm: new SuiviLlm('ollama', 'suivi-fictif', entries => {
+        call++
+        return JSON.stringify({ items: call === 1 ? entries.map(e => ({ n: e.n, suivi: 'dossier', dossier: 'Déclaration URSSAF Orme' })) : [] })
+      }),
+    })
+    const first = seedEphemere(env, 'Le cabinet du dossier Orme attend le fichier', { days: 1 })
+    for (let i = 0; i < 100; i++) seedEphemere(env, `Note de chantier numéro ${i}`, { days: 2 + (i % 20) })
+    await run(env)
+    expect(llmOf(env).calls).toBe(2)
+    expect(llmOf(env).systems[1]).not.toContain('URSSAF')
+    expect(triageRow(env.db(), first)).toMatchObject({ suivi: 'dossier', dossier: null })
+  })
+
+  it('promotion : un libellé sensible n’entre pas dans le préfixe ; aucun texte sensible validé ni envoyé aux vecteurs', async () => {
+    env = suiviEnv()
+    const id = seedEphemere(env, 'Le cabinet du dossier Orme attend le fichier avant jeudi', {
+      days: 3,
+      suivi: 'dossier',
+      dossier: 'Déclaration URSSAF du dossier Orme',
+    })
+    expect(env.m.triage.promote({ suivi: true })).toMatchObject({ promoted: 1 })
+    const text = String(factRow(env.db(), id).fact)
+    const at = triageRow(env.db(), id)!.conversation_at as string
+    expect(text).toBe(`[suivi ${localDay(at)}] Le cabinet du dossier Orme attend le fichier avant jeudi`)
+    expect(isSensitive(text)).toBe(false)
+    await env.m.indexEmbeddings(env.instance)
+    expect(env.embedder!.texts.some(t => t.includes('URSSAF'))).toBe(false)
+  })
+})
+
+describe('relecture : reclassement, réglage relu, moteur principal', () => {
+  it('un reclassement ne touche pas un souvenir validé par le suivi : il reste hors des thèmes', async () => {
+    class Chronologie extends RecordingLlm {
+      override async completeDetailed(opts: CompleteOptions): Promise<CompletionResult> {
+        this.calls++
+        this.prompts.push(opts.prompt)
+        const entries = opts.prompt.split('\n').slice(1).filter(Boolean).map(l => JSON.parse(l) as { n: number })
+        return {
+          text: JSON.stringify({
+            items: entries.map(e => ({ n: e.n, utile_3_mois: true, genre: 'chronologie', rubriques: ['projet'], durabilite: 2, importance: 1, autonome: true })),
+          }),
+        }
+      }
+    }
+    env = setupTriage({ llm: new Chronologie(), config: 'suivi_jours = 60\n' })
+    const id = seedEphemere(env, 'Le dossier Frêne doit être déposé avant jeudi', { days: 3, suivi: 'dossier', dossier: 'Dossier Frêne' })
+    expect(env.m.triage.promote({ suivi: true }).promoted).toBe(1)
+    const eligible = () => (env!.db().prepare(`SELECT COUNT(*) AS n FROM facts f WHERE f.id = ? AND ${NOT_SUIVI_FACT}`).get(id) as { n: number }).n
+    expect(eligible()).toBe(0)
+    await env.m.triage.run({ reclassify: true })
+    expect(env.llm.prompts.join('\n')).not.toContain('Frêne')
+    expect(triageRow(env.db(), id)).toMatchObject({ genre: 'ephemere', suivi: 'dossier', dossier: 'Dossier Frêne', prompt_version: 'tri-v3' })
+    expect(eligible()).toBe(0)
+    // Même si la ligne de tri perdait sa marque : préfixe et expiration suffisent à l'écarter des thèmes.
+    env.db().prepare('UPDATE fact_triage SET suivi = NULL, dossier = NULL WHERE fact_id = ?').run(id)
+    expect(eligible()).toBe(0)
+  })
+
+  it('`suivi_jours = 0` écrit pendant que Memoria tourne : passe et validation s’arrêtent tout de suite', async () => {
+    env = suiviEnv()
+    const cfgPath = join(env.root, 'config.toml')
+    writeFileSync(cfgPath, readFileSync(cfgPath, 'utf8').replace('suivi_jours = 60', 'suivi_jours = 0'))
+    seedEphemere(env, 'Le dossier Orme doit être relancé demain')
+    const id = seedEphemere(env, 'Le dossier Saule doit partir', { suivi: 'dossier', dossier: 'Dossier Saule' })
+    expect(await run(env)).toMatchObject({ suivi_disabled: true })
+    expect(llmOf(env).calls).toBe(0)
+    expect(env.m.triage.promote({ suivi: true })).toMatchObject({ promoted: 0, suivi_disabled: true })
+    expect(factRow(env.db(), id).lifecycle_state).toBe('dormant')
+    // Fichier illisible : éteint aussi (une faute de frappe ne laisse pas le suivi tourner).
+    writeFileSync(cfgPath, '[triage\nsuivi_jours = 60\n')
+    expect(env.m.triage.promote({ suivi: true })).toMatchObject({ suivi_disabled: true })
+  })
+
+  it('moteur principal configuré absent (seul le secours répond) : aucun appel, arrêt `reserve` dit en clair', async () => {
+    env = suiviEnv({ llm: new SuiviLlm('grok', 'secours-fictif'), config: 'suivi_jours = 60\n[llm.extraction]\nprovider = "codex"\n' })
+    const id = seedEphemere(env, 'Le dossier Orme doit être relancé demain')
+    const s = await run(env)
+    expect(llmOf(env).calls).toBe(0)
+    expect(s.state).toBe('budget')
+    expect(s.suivi).toMatchObject({ stopped: 'reserve', llm_calls: 0, provider: 'grok', model: 'secours-fictif' })
+    expect(s.suivi!.note).toContain('codex')
+    expect(triageRow(env.db(), id)).toMatchObject({ suivi_version: null })
+  })
+
+  it('le bilan dit quel moteur a répondu', async () => {
+    env = suiviEnv()
+    seedEphemere(env, 'Le dossier Orme doit être relancé demain')
+    expect((await run(env)).suivi).toMatchObject({ provider: 'ollama', model: 'suivi-fictif', llm_calls: 1 })
+  })
+})
+
+describe('relecture : garde sensible du moteur et sorties illisibles', () => {
+  it('garde du moteur active + catégorie autorisée : le texte refusé par la garde n’est jamais envoyé, un seul appel', async () => {
+    env = suiviEnv({ config: 'suivi_jours = 60\nsensitive_allow = ["admin"]\n[llm]\nsensitive_gate = true\n' })
+    const admin: string[] = []
+    for (let i = 0; i < 80; i++) seedEphemere(env, `Le dossier N${i} doit partir lundi`, { days: 1 + (i % 30) })
+    for (let i = 0; i < 20; i++) admin.push(seedEphemere(env, `La déclaration URSSAF du dossier M${i} doit partir avant jeudi`, { days: 1 + (i % 30) }))
+    const s = await run(env, { maxCalls: 30 })
+    expect(llmOf(env).calls).toBe(1)
+    expect(s.suivi).toMatchObject({ sensibles: 20, sent: 80, llm_calls: 1, stopped: null })
+    expect(llmOf(env).prompts.join('\n')).not.toContain('URSSAF')
+    for (const id of admin) expect(triageRow(env.db(), id)).toMatchObject({ suivi: null, suivi_version: 'suivi-v1' })
+  })
+
+  it('arrêt au milieu d’une découpe : les réponses déjà reçues sont écrites', async () => {
+    const llm = new SuiviLlm('ollama', 'suivi-fictif', null, call => {
+      const prompt = llm.prompts[call - 1] ?? ''
+      if (call === 4) return new SubscriptionReserveError({ provider: 'ollama', model: 'suivi-fictif', reason: 'window', detail: 'fenêtre entamée' })
+      return prompt.includes('Marqueur') ? new SensitiveContentError({ purpose: 'extraction', provider: 'ollama', model: 'suivi-fictif' }) : null
+    })
+    env = suiviEnv({ llm })
+    const a = seedEphemere(env, 'Le dossier Orme doit partir', { days: 1 })
+    const b = seedEphemere(env, 'Le dossier Saule doit partir', { days: 2 })
+    const c = seedEphemere(env, 'Le dossier Tilleul doit partir', { days: 3 })
+    const m = seedEphemere(env, 'Marqueur refusé par le moteur', { days: 4 })
+    const s = await run(env)
+    expect(s.suivi).toMatchObject({ stopped: 'reserve' })
+    expect(triageRow(env.db(), a)).toMatchObject({ suivi: 'dossier', suivi_version: 'suivi-v1' })
+    expect(triageRow(env.db(), b)).toMatchObject({ suivi: 'dossier', suivi_version: 'suivi-v1' })
+    for (const id of [c, m]) expect(triageRow(env.db(), id)).toMatchObject({ suivi_version: null })
+  })
+
+  it('sortie toujours illisible (format cassé) : arrêt `circuit`, aucun souvenir marqué, même après deux passages', async () => {
+    env = suiviEnv({ llm: new SuiviLlm('ollama', 'suivi-fictif', () => 'Je ne peux pas répondre en JSON.') })
+    for (let i = 0; i < 300; i++) seedEphemere(env, `Le dossier N${i} doit partir`, { days: 1 + (i % 40) })
+    for (let pass = 0; pass < 2; pass++) {
+      const s = await run(env)
+      expect(s.state).toBe('error')
+      expect(s.suivi).toMatchObject({ stopped: 'circuit', llm_calls: 6, echecs: 0 })
+    }
+    expect(llmOf(env).calls).toBe(12)
+    expect(env.db().prepare('SELECT COUNT(*) AS n FROM fact_triage WHERE suivi_version IS NOT NULL OR suivi_tentatives > 0').get()).toEqual({ n: 0 })
   })
 })

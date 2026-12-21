@@ -106,6 +106,18 @@ export interface TriageServiceHost {
   getSetting(key: string): string | null
   setSetting(key: string, value: string): void
   config(): TriageConfig
+  /**
+   * `[triage] suivi_jours` relu dans config.toml à chaque appel (0 : éteint) :
+   * l'arrêt du suivi prend effet sans redémarrer. Absent : lu dans `config()`.
+   */
+  suiviJours?(): number
+  /**
+   * Moteur d'extraction épinglé dans la config en service (`[llm.extraction]
+   * provider`, `model`), ou null s'il n'y en a pas. Sert au suivi : quand ce
+   * moteur était indisponible au démarrage, la liste de secours se réduit aux
+   * secours, et « le principal seul » serait en fait un secours.
+   */
+  primaryExtraction?(): { provider: string; model: string | null } | null
   /** Dossier de config.toml (racine par défaut de l'archive des sessions). */
   configDir(): string
   agentOf(instanceId: string | null): string
@@ -379,7 +391,7 @@ export class TriageService implements TriageApi {
       // Réglage `[triage] suivi_jours` absent ou 0 : le suivi est éteint, rien
       // n'est lu ni envoyé. Rien n'est écrit non plus : l'état du dernier vrai
       // passage (et sa dépense à reprendre) reste intact.
-      if (suiviDays(this.host.config().suivi_jours) === 0) {
+      if ((this.host.suiviJours ? this.host.suiviJours() : suiviDays(this.host.config().suivi_jours)) === 0) {
         status.state = 'done'
         status.suivi_disabled = true
         status.finished_at = nowISO()
@@ -472,15 +484,24 @@ export class TriageService implements TriageApi {
         persistedAt = Date.now()
         this.persist(status)
       }
+      // Suivi : le moteur PRINCIPAL seul. Une réserve atteinte arrête la passe au
+      // lieu de partir chez un moteur de secours (souvent payant à l'appel, ou
+      // plafonné par jour pour la capture). Le bilan dit quel moteur a répondu.
+      const suiviEngine = suivi ? primaryEngine(extraction) : null
+      const suiviMissing = suiviEngine ? this.missingPrimary(suiviEngine) : null
+      if (suiviEngine) {
+        status.suivi!.provider = suiviEngine.name
+        status.suivi!.model = suiviEngine.model
+      }
       run.promise = (async () => {
         let reason: TriageStopReason | null = null
         try {
-          reason = suivi
+          reason = suiviMissing
+            ? this.skipSuivi(status, suiviMissing, suiviEngine!.name)
+            : suivi && suiviEngine
             ? await runSuiviPass({
                 dbs,
-                // Le moteur PRINCIPAL seul : une réserve atteinte arrête la passe au
-                // lieu de partir chez un moteur de secours (souvent payant à l'appel).
-                llm: primaryEngine(extraction),
+                llm: suiviEngine,
                 budget,
                 system: buildSuiviSystem(this.owner()),
                 since: new Date(Date.now() - suivi.depuisJours * 86_400_000).toISOString(),
@@ -544,7 +565,10 @@ export class TriageService implements TriageApi {
             this.host.audit(
               'triage_run',
               `state=${status.state} facts=${status.facts_done} spent_usd=${status.spent_usd.toFixed(4)}` +
-                (s ? ` suivi=1 calls=${s.llm_calls} dossiers=${s.dossiers} clos=${s.clos} stopped=${s.stopped ?? 'none'}` : ''),
+                (s
+                  ? ` suivi=1 provider=${s.provider ?? 'none'} model=${s.model ?? 'none'}` +
+                    ` calls=${s.llm_calls} dossiers=${s.dossiers} clos=${s.clos} stopped=${s.stopped ?? 'none'}`
+                  : ''),
             )
           } catch {
             /* l'audit ne fait jamais échouer le tri */
@@ -558,6 +582,29 @@ export class TriageService implements TriageApi {
       this.active = null
       throw err
     }
+  }
+
+  /**
+   * Moteur épinglé (`[llm.extraction]`) absent de la tête de liste : rendu
+   * lisible (« codex », « codex/modèle »), sinon null. Le principal
+   * indisponible au démarrage du daemon laisse une liste réduite aux secours,
+   * et « le principal seul » serait alors un moteur de secours. Rien d'épinglé
+   * (profil raccourci, moteur injecté) : pas de liste de secours, rien à comparer.
+   */
+  private missingPrimary(engine: LlmProvider): string | null {
+    const pinned = this.host.primaryExtraction?.() ?? null
+    if (!pinned) return null
+    if (engine.name === pinned.provider && (pinned.model === null || engine.model === pinned.model)) return null
+    return pinned.model ? `${pinned.provider}/${pinned.model}` : pinned.provider
+  }
+
+  /** Suivi sauté sans aucun appel : le moteur principal épinglé manque (arrêt `reserve`, comme une réserve atteinte). */
+  private skipSuivi(status: TriageRunStatus, missing: string, fallback: string): TriageStopReason {
+    const note = `moteur principal (${missing}) indisponible au démarrage : suivi sauté, aucun appel (jamais chez le secours ${fallback}) ; redémarrer le daemon quand il répond`
+    status.suivi!.stopped = 'reserve'
+    status.suivi!.note = note
+    status.error = note
+    return 'reserve'
   }
 
   async run(opts: TriageRunOptions = {}): Promise<TriageRunStatus> {

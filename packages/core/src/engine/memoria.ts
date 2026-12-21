@@ -390,25 +390,32 @@ const SUIVI_PROMOTE_WHERE = `f.lifecycle_state = 'dormant' AND f.superseded = 0 
  * préfixé). Un fait actif déclaré par un agent, que le tri a aussi marqué
  * `suivi`, n'a ni expiration ni préfixe : le remplacement ne lui en pose
  * jamais une (il peut être rangé dans un thème, qui perdrait son nom).
+ * `rid` (ordre d'import) départage deux états d'une même conversation.
  */
-const SUIVI_ACTIVE_SQL = `SELECT f.id AS id, f.expires_at AS expires_at, COALESCE(t.conversation_at, f.created_at) AS at, t.suivi AS suivi, t.dossier AS dossier
+const SUIVI_ACTIVE_SQL = `SELECT f.id AS id, f.rowid AS rid, f.expires_at AS expires_at, COALESCE(t.conversation_at, f.created_at) AS at,
+    t.suivi AS suivi, t.dossier AS dossier
   FROM fact_triage t JOIN facts f ON f.id = t.fact_id
   WHERE t.suivi IN ('dossier','clos') AND t.dossier IS NOT NULL
     AND f.lifecycle_state = 'active' AND f.superseded = 0 AND f.deleted_at IS NULL
     AND substr(f.fact, 1, 7) = '[suivi '`
-/** Candidat de la promotion du suivi : date de conversation, genre de suivi, clé du dossier, expiration de base (ms). */
+/** Candidat retenu par la promotion du suivi : date de conversation et expiration finale (ms), remplacement compris. */
 interface SuiviPlan {
   at: string
-  atMs: number
-  kind: 'dossier' | 'clos'
-  key: string | null
-  base: number
+  exp: number
 }
-/** État de suivi actif d'une base ; `exp` null : sans expiration. */
-interface SuiviActive {
+/**
+ * Un état de suivi d'une base, en attente ou actif, pour le remplacement.
+ * `rid` : rowid du fait, dans l'ordre d'import. Deux états d'une même session
+ * ont la même date de conversation (celle du début du fichier) : l'ordre
+ * d'import, qui suit la conversation, dit lequel vient après.
+ * `exp` (actif seulement) null : sans expiration (le propriétaire l'a rendu durable).
+ */
+interface SuiviState {
   id: string
   atMs: number
+  rid: number
   kind: 'dossier' | 'clos'
+  active: boolean
   exp: number | null
 }
 /** Genres dont les redites sont cherchées parmi les faits en attente (passe sur les messages). */
@@ -6001,6 +6008,12 @@ export class Memoria {
       getSetting: key => this.registry.getSetting(key),
       setSetting: (key, value) => this.registry.setSetting(key, value),
       config: () => this.resolved.config.triage ?? {},
+      suiviJours: () => this.liveSuiviDays(),
+      primaryExtraction: () => {
+        // Config EN SERVICE (celle dont le profil est résolu), pas le fichier : c'est elle qu'on compare au moteur obtenu.
+        const pinned = this.resolved.config.llm?.extraction
+        return pinned?.provider ? { provider: pinned.provider, model: pinned.model ?? null } : null
+      },
       configDir: () => dirname(this.resolved.configPath),
       agentOf: id => this.agentOfInstance(id),
       persons: () => this.registry.listPersons().map(p => ({ id: p.id, display_name: p.display_name })),
@@ -6071,6 +6084,132 @@ export class Memoria {
   }
 
   /**
+   * `[triage] suivi_jours` relu dans config.toml à CHAQUE passe et CHAQUE
+   * validation du suivi, et non à l'ouverture : l'arrêt documenté
+   * (`suivi_jours = 0`, ou la clé retirée) prend effet tout de suite, sans
+   * redémarrer le daemon, alors que l'import de la nuit continue de tourner.
+   * Fichier absent ou illisible : éteint (une faute de frappe dans le fichier
+   * ne laisse pas le suivi envoyer ni valider).
+   */
+  private liveSuiviDays(): number {
+    try {
+      return suiviDays(loadConfigFile(this.resolved.configPath).triage?.suivi_jours)
+    } catch {
+      return 0
+    }
+  }
+
+  /**
+   * Suivi des dossiers, avant les tranches de la promotion : expiration finale
+   * de chaque candidat et remplacement des états déjà actifs d'une base.
+   *
+   * Preuve du remplacement : TOUS les états `dossier`/`clos` de la base, en
+   * attente (candidats, même ceux dont l'expiration est déjà passée) ou actifs
+   * (validés par le suivi). Un `clos` arrivé trop tard pour être validé dit
+   * quand même que le dossier est fini : l'état ouvert plus ancien ne doit pas
+   * rester visible toute sa durée (cas du rattrapage, ou d'une validation
+   * sautée plusieurs jours). « Plus récent » : date de conversation, puis
+   * ordre d'import (`rowid`) pour deux états d'une même session.
+   *  - candidat : expiration = min(base, plafond des états plus récents) ;
+   *    déjà passée (ou date illisible) : laissé en attente, compté, sans
+   *    consommer le plafond `max` (il ne bloque pas les suivants) ;
+   *  - état actif : expiration ramenée au plafond (jamais reculée), dans une
+   *    transaction à part, même si aucun candidat n'est validé ensuite. Un
+   *    état actif sans expiration (rendu durable par le propriétaire) n'est
+   *    pas touché.
+   * Rend les candidats retenus, dans l'ordre reçu.
+   */
+  private planSuivi(
+    store: ContentStore,
+    rows: Array<Record<string, unknown>>,
+    suiviJours: number,
+    nowMs: number,
+    plans: Map<string, SuiviPlan>,
+    result: TriagePromoteResult,
+  ): Array<Record<string, unknown>> {
+    const byKey = new Map<string, SuiviState[]>()
+    const add = (key: string | null, state: SuiviState): void => {
+      if (!key || !Number.isFinite(state.atMs) || !Number.isFinite(state.rid)) return
+      const list = byKey.get(key)
+      if (list) list.push(state)
+      else byKey.set(key, [state])
+    }
+    for (const r of rows) {
+      add(suiviKey((r.dossier as string | null) ?? null), {
+        id: String(r.f_id),
+        atMs: Date.parse(String(r.s_at)),
+        rid: Number(r.f_rowid),
+        kind: r.suivi === 'clos' ? 'clos' : 'dossier',
+        active: false,
+        exp: null,
+      })
+    }
+    const actives = store.db.prepare(SUIVI_ACTIVE_SQL).all() as Array<{
+      id: string
+      rid: number
+      expires_at: string | null
+      at: string
+      suivi: string
+      dossier: string
+    }>
+    for (const a of actives) {
+      const exp = a.expires_at ? Date.parse(a.expires_at) : NaN
+      add(suiviKey(a.dossier), {
+        id: a.id,
+        atMs: Date.parse(a.at),
+        rid: a.rid,
+        kind: a.suivi === 'clos' ? 'clos' : 'dossier',
+        active: true,
+        exp: Number.isFinite(exp) ? exp : null,
+      })
+    }
+    // Plafond de chaque état : le plus court délai de remplacement parmi les
+    // états PLUS RÉCENTS du même dossier (parcours du plus récent au plus ancien).
+    const capOf = new Map<string, number>()
+    const capped: Array<{ id: string; exp: number }> = []
+    for (const list of byKey.values()) {
+      list.sort((x, y) => y.atMs - x.atMs || y.rid - x.rid)
+      let cap = Infinity
+      for (const state of list) {
+        if (cap < Infinity) {
+          capOf.set(state.id, cap)
+          if (state.active && state.exp !== null && cap < state.exp) capped.push({ id: state.id, exp: cap })
+        }
+        cap = Math.min(cap, replacedExpiry({ at: state.atMs, suivi: state.kind }))
+      }
+    }
+    if (capped.length > 0) {
+      const now = nowISO()
+      const expires = store.db.prepare('UPDATE facts SET expires_at = ?, updated_at = ? WHERE id = ?')
+      store.db.transaction(() => {
+        for (const c of capped) expires.run(new Date(c.exp).toISOString(), now, c.id)
+      })()
+      result.suivi_replaced! += capped.length
+      this.registry.audit({
+        actor_type: 'user',
+        actor_id: 'local',
+        action: 'triage_promote',
+        target_id_hash: sha256Hex(capped.map(c => c.id).sort().join(',')),
+        scope_id: null,
+        reason: `facts=0 suivi=1 replaced=${capped.length}`,
+      })
+    }
+    return rows.filter(r => {
+      const id = String(r.f_id)
+      const at = String(r.s_at)
+      const kind = r.suivi === 'clos' ? 'clos' : 'dossier'
+      const base = suiviBaseExpiry({ at, suivi: kind, echeance: (r.echeance as string | null) ?? null }, suiviJours)
+      const exp = base === null ? null : Math.min(base, capOf.get(id) ?? Infinity)
+      if (exp === null || exp <= nowMs) {
+        result.suivi_expired!++
+        return false
+      }
+      plans.set(id, { at, exp })
+      return true
+    })
+  }
+
+  /**
    * VALIDE des faits triés (→ actifs). Ce n'est pas reviewDecision (qui prend
    * des items de revue et efface au rejet) :
    *  - activation + clôture des items de revue + marqueurs de cognition remis
@@ -6093,12 +6232,16 @@ export class Memoria {
    * `suivi` (seul : ni ids, ni filtre, ni partage) valide le SUIVI DES
    * DOSSIERS, dans les bases privées d'un agent seulement (voir `suivi.ts`) :
    *  - éphémères en attente marqués `dossier` ou `clos`, dont la conversation
-   *    date de moins de `[triage] suivi_jours`, du plus ancien au plus récent ;
+   *    date de moins de `[triage] suivi_jours` (relu dans config.toml à chaque
+   *    appel), du plus ancien au plus récent ;
    *  - expiration = date de conversation + suivi_jours (ou échéance + 14 j si
-   *    elle tombe avant ; `clos` : + 7 j), ramenée par un état plus récent du
-   *    même dossier (+ 14 j, `clos` + 3 j), dans les deux sens ; rien n'est
-   *    supersédé ; une expiration déjà passée laisse le souvenir en attente ;
-   *  - préfixe daté posé sur le texte (après le masquage des secrets) ;
+   *    elle tombe avant ; `clos` : + 7 j), ramenée par TOUT état plus récent du
+   *    même dossier, validé ou non (+ 14 j, `clos` + 3 j), dans les deux sens
+   *    (voir planSuivi) ; rien n'est supersédé ; une expiration déjà passée
+   *    laisse le souvenir en attente ;
+   *  - préfixe daté posé sur le texte (après le masquage des secrets), sans
+   *    le libellé du dossier s'il est sensible pour la base ; texte final relu
+   *    par le filtre sensible ;
    *  - aucun appel de graphe (marqueur de cognition `backfill`), aucun thème ;
    *  - jamais partagé. Réglage éteint : rien n'est validé (`suivi_disabled`).
    */
@@ -6124,7 +6267,7 @@ export class Memoria {
       if (opts.share) throw new TriageRefusedError('bad-request', 'un souvenir de suivi n’est jamais partagé')
       if (opts.allow_sensitive) throw new TriageRefusedError('bad-request', 'promotion du suivi : jamais les sensibles')
     } else if (!opts.fact_ids && !opts.filter) throw new TriageRefusedError('bad-request', 'promotion : des ids ou un filtre sont requis')
-    const suiviJours = suivi ? suiviDays(this.resolved.config.triage?.suivi_jours) : 0
+    const suiviJours = suivi ? this.liveSuiviDays() : 0
     if (suivi && suiviJours === 0) return { ...result, suivi_disabled: true }
     if (suivi) {
       result.suivi_expired = 0
@@ -6150,42 +6293,19 @@ export class Memoria {
       const allow = this.sensitiveAllowFor(path)
       const db = store.db
       let rows: Array<Record<string, unknown>>
-      /** Suivi : date, clé de dossier et expiration de base de chaque candidat. */
+      /** Suivi : date et expiration finale de chaque candidat retenu. */
       const plans = new Map<string, SuiviPlan>()
-      /** Suivi : états ACTIFS de la base, par clé de dossier (remplacement). */
-      const activeByKey = new Map<string, SuiviActive[]>()
       if (suivi) {
         rows = store.db
           .prepare(
-            `SELECT f.id AS f_id, f.fact AS f_fact, f.lifecycle_state AS f_state, f.superseded AS f_superseded,
+            `SELECT f.id AS f_id, f.rowid AS f_rowid, f.fact AS f_fact, f.lifecycle_state AS f_state, f.superseded AS f_superseded,
                     COALESCE(t.conversation_at, f.created_at) AS s_at, t.*
              FROM fact_triage t JOIN facts f ON f.id = t.fact_id
              WHERE ${SUIVI_PROMOTE_WHERE}
-             ORDER BY COALESCE(t.conversation_at, f.created_at) ASC, f.id ASC`,
+             ORDER BY COALESCE(t.conversation_at, f.created_at) ASC, f.rowid ASC`,
           )
           .all(new Date(nowMs - suiviJours * 86_400_000).toISOString()) as Array<Record<string, unknown>>
-        // Expiration de base calculée AVANT les tranches : une expiration déjà
-        // passée laisse le souvenir en attente et ne consomme pas le plafond
-        // (sinon ces souvenirs rempliraient chaque appel et bloqueraient les suivants).
-        rows = rows.filter(r => {
-          const at = String(r.s_at)
-          const kind = r.suivi === 'clos' ? 'clos' : 'dossier'
-          const base = suiviBaseExpiry({ at, suivi: kind, echeance: (r.echeance as string | null) ?? null }, suiviJours)
-          if (base === null || base <= nowMs) {
-            result.suivi_expired!++
-            return false
-          }
-          plans.set(String(r.f_id), { at, atMs: Date.parse(at), kind, key: suiviKey((r.dossier as string | null) ?? null), base })
-          return true
-        })
-        for (const a of store.db.prepare(SUIVI_ACTIVE_SQL).all() as Array<{ id: string; expires_at: string | null; at: string; suivi: string; dossier: string }>) {
-          const key = suiviKey(a.dossier)
-          if (!key) continue
-          const exp = a.expires_at ? Date.parse(a.expires_at) : NaN
-          const list = activeByKey.get(key) ?? []
-          list.push({ id: a.id, atMs: Date.parse(a.at), kind: a.suivi === 'clos' ? 'clos' : 'dossier', exp: Number.isFinite(exp) ? exp : null })
-          activeByKey.set(key, list)
-        }
+        rows = this.planSuivi(store, rows, suiviJours, nowMs, plans, result)
       } else if (wanted) {
         rows = store.db
           .prepare(
@@ -6242,11 +6362,6 @@ export class Memoria {
             activated: [] as string[],
             share: [] as string[],
             used: 0,
-            suivi: { expired: 0, replaced: 0 },
-            /** États actifs ajoutés par cette tranche (rendus au tableau de la base après le commit). */
-            added: [] as Array<{ key: string; item: SuiviActive }>,
-            /** Expirations avancées par cette tranche (rendues après le commit). */
-            capped: [] as Array<{ item: SuiviActive; exp: number }>,
           }
           const sliceSeen = new Set<string>()
           for (const r of slice) {
@@ -6285,17 +6400,18 @@ export class Memoria {
               out.counts.skipped_sensitive++
               continue
             }
-            // Suivi : expiration finale, ramenée par un état PLUS RÉCENT du même
-            // dossier déjà actif (remplacement symétrique). Déjà passée : laissé en attente.
+            // Suivi : expiration finale déjà calculée (remplacement compris, planSuivi).
             const plan = suivi ? plans.get(id) : undefined
-            let suiviExp: number | null = null
-            if (plan) {
-              suiviExp = plan.base
-              for (const other of plan.key ? (activeByKey.get(plan.key) ?? []) : []) {
-                if (other.id !== id && other.atMs > plan.atMs) suiviExp = Math.min(suiviExp, replacedExpiry({ at: other.atMs, suivi: other.kind }))
-              }
-              if (suiviExp <= nowMs) {
-                out.suivi.expired++
+            // Préfixe daté. Le libellé du dossier est écrit par le modèle : sensible
+            // pour CETTE base (URSSAF, salaire, santé…), il reste hors du texte (il
+            // sert encore de clé de remplacement, en base seulement). Le texte final
+            // est relu par le filtre : rien de bloqué n'est validé ni envoyé aux vecteurs.
+            let prefix = ''
+            if (plan && !hasSuiviPrefix(text)) {
+              const label = triage?.dossier && !isTriageSensitive(triage.dossier, allow) ? triage.dossier : null
+              prefix = suiviPrefix(plan.at, label, usableEcheance(plan.at, triage?.echeance))
+              if (!ownerLifted && isTriageSensitive(prefix + text, allow)) {
+                out.counts.skipped_sensitive++
                 continue
               }
             }
@@ -6317,35 +6433,19 @@ export class Memoria {
             }
             // Préfixe daté APRÈS le masquage : un seul UPDATE, texte et hash ensemble
             // (sinon le déclencheur facts_norm_hash_reset remet le hash à NULL).
-            if (plan && !hasSuiviPrefix(finalText)) {
-              finalText = suiviPrefix(plan.at, triage?.dossier ?? null, usableEcheance(plan.at, triage?.echeance)) + finalText
-            }
+            finalText = prefix + finalText
             if (finalText !== text) sql.mask.run(finalText, factNormHash(finalText), now, id)
             if (sensible) sql.critical.run(id)
             sql.activate.run(now, id)
             sql.closeItems.run('accepted', now, id)
-            if (plan && suiviExp !== null) {
-              sql.expires.run(new Date(suiviExp).toISOString(), now, id)
+            if (plan) {
+              sql.expires.run(new Date(plan.exp).toISOString(), now, id)
               sql.cognitionDone.run(id, now)
               // Un thème posé avant (fait rangé à la main, ancienne règle) est retiré : il perdrait son nom à l'expiration.
               const topicIds = (sql.topicsOf.all(id) as Array<{ topic_id: string }>).map(t => t.topic_id)
               if (topicIds.length > 0) {
                 sql.dropTopics.run(id)
                 for (const topicId of topicIds) sql.recountTopic.run(topicId, now, topicId)
-              }
-              // États PLUS ANCIENS du même dossier : leur expiration est avancée (jamais reculée).
-              const mine: SuiviActive = { id, atMs: plan.atMs, kind: plan.kind, exp: suiviExp }
-              if (plan.key) {
-                const until = replacedExpiry({ at: plan.atMs, suivi: plan.kind })
-                for (const other of [...(activeByKey.get(plan.key) ?? []), ...out.added.filter(a => a.key === plan.key).map(a => a.item)]) {
-                  if (other.id === id || other.atMs >= plan.atMs) continue
-                  const current = out.capped.find(c => c.item === other)?.exp ?? other.exp
-                  if (current !== null && current <= until) continue
-                  sql.expires.run(new Date(until).toISOString(), now, other.id)
-                  out.capped.push({ item: other, exp: until })
-                  out.suivi.replaced++
-                }
-                out.added.push({ key: plan.key, item: mine })
               }
             } else resetBackfillMarkers(store, [id])
             out.activated.push(id)
@@ -6365,17 +6465,6 @@ export class Memoria {
           return out
         })()
         for (const [k, n] of Object.entries(outcome.counts)) result[k as keyof typeof outcome.counts] += n
-        if (suivi) {
-          result.suivi_expired! += outcome.suivi.expired
-          result.suivi_replaced! += outcome.suivi.replaced
-          // Après le commit seulement : une tranche annulée ne laisse rien dans le tableau des états actifs.
-          for (const c of outcome.capped) c.item.exp = c.exp
-          for (const a of outcome.added) {
-            const list = activeByKey.get(a.key) ?? []
-            list.push(a.item)
-            activeByKey.set(a.key, list)
-          }
-        }
         for (const id of outcome.seen) seen.add(id)
         activated.push(...outcome.activated)
         if (opts.return_ids) (result.promoted_ids ??= []).push(...outcome.activated)

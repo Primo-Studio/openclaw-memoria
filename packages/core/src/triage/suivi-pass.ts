@@ -11,19 +11,31 @@
  *  - bases PRIVÉES d'un agent seulement (`EngineDb.privateAgent`) : jamais
  *    l'espace `user`, l'espace d'équipe, ni un agent OpenClaw ;
  *  - filtre sensible de la base (catégories autorisées comprises) : un texte
- *    sensible n'est jamais envoyé, il est marqué lu ;
+ *    sensible n'est jamais envoyé, il est marqué lu. Garde du moteur active
+ *    (`[llm] sensitive_gate`) : ce qu'elle refuserait (filtre strict, sans
+ *    catégorie autorisée) est écarté AVANT l'envoi, sans appel ni découpe ;
+ *  - dossiers déjà connus rappelés au modèle (consignes, que la garde ne lit
+ *    pas) : jamais un libellé sensible, ni celui d'un souvenir supprimé, faux,
+ *    marqué sensible ou au texte sensible ; un libellé sensible rendu par le
+ *    modèle n'est pas gardé ;
  *  - secrets masqués (valeur au coffre) avant l'envoi, texte coupé à 300 caractères ;
  *  - le moteur PRINCIPAL seul (l'appelant passe `primaryEngine`) : une réserve
  *    d'abonnement atteinte arrête la passe (`reserve`), sans rien marquer et
  *    sans partir chez un moteur de secours ;
- *  - plafond d'appels par passage (`maxCalls`), plafond de dépense vérifié
- *    avant chaque appel, coupe-circuit après 3 échecs d'appel d'affilée ;
+ *  - plafond d'appels par passage (`maxCalls`, vérifié entre deux lots : un
+ *    lot commencé va au bout), plafond de dépense vérifié avant chaque appel,
+ *    coupe-circuit après 3 échecs d'affilée (appel en échec ou sortie
+ *    illisible après renvoi) ; un arrêt au milieu d'un lot écrit les réponses
+ *    déjà reçues ;
  *  - repérage par fenêtres de rowid, main rendue entre deux fenêtres (règle
  *    n°27), une transaction courte par lot ; une ligne corrigée à la main
  *    n'est jamais réécrite.
  * Reprise : une ligne lue porte `suivi_version = 'suivi-v1'` ; un second
  * passage ne fait donc aucun appel. Une sortie illisible deux fois marque le
- * lot `echec` (repris une fois au passage suivant, puis laissé).
+ * lot `echec` (repris une fois au passage suivant, puis laissé), mais
+ * seulement si le format a marché ailleurs : un format cassé (moteur mis à
+ * jour, réponse en prose) arrête la passe sans rien marquer, au lieu
+ * d'exclure pour toujours tout le stock de rattrapage.
  */
 import type { Database, Statement } from 'better-sqlite3'
 import {
@@ -35,10 +47,11 @@ import {
   LlmTruncatedError,
   type LlmProvider,
 } from '../llm/provider.js'
+import { containsSensitive, isSensitiveGated } from '../llm/sensitive-gate.js'
 import type { TriageBudget } from './budget.js'
 import { CIRCUIT_BREAKER_FAILURES, describeError, isNetworkDown, isTransient, SCAN_WINDOW, slicer, TRIAGE_LLM_TIMEOUT_MS, type EngineDb } from './engine.js'
 import { isSensitive } from './sensitive.js'
-import { cleanDossier, dayLabel, validDay } from './suivi.js'
+import { cleanDossier, dayLabel, suiviKey, validDay } from './suivi.js'
 import { SUIVI_PROMPT_VERSION, TriageBudgetError, type SuiviRunReport, type TriageRunStatus, type TriageStopReason } from './types.js'
 
 /** Souvenirs par appel : les consignes font la moitié de l'entrée, de gros lots les amortissent (environ 145 appels pour 13 600 éphémères). */
@@ -47,6 +60,8 @@ export const SUIVI_BATCH = 100
 export const SUIVI_TEXT_MAX = 300
 /** Libellés de dossiers déjà connus rappelés au modèle (un même dossier garde le même nom, clé du remplacement). */
 export const SUIVI_KNOWN_LABELS = 30
+/** Lignes relues pour trouver ces libellés (les plus récentes) : lecture bornée, filtre sensible sur chacune. */
+const SUIVI_KNOWN_LABELS_SCAN = 500
 /** Plafond d'appels d'un passage quand l'appelant n'en donne pas (un cycle de l'import automatique). */
 export const SUIVI_DEFAULT_MAX_CALLS = 30
 /** Sorties illisibles d'un même fait au-delà desquelles il n'est plus relu. */
@@ -183,6 +198,8 @@ export function emptySuiviReport(): SuiviRunReport {
     calls_estimate: 0,
     stopped: null,
     note: null,
+    provider: null,
+    model: null,
   }
 }
 
@@ -220,9 +237,32 @@ function maxFactRowid(db: Database): number {
   return (db.prepare('SELECT MAX(rowid) AS m FROM facts').get() as { m: number | null }).m ?? 0
 }
 
+/**
+ * État partagé par toutes les bases d'un passage. `consecutive` : échecs
+ * d'affilée (appel en échec, ou sortie encore illisible après son renvoi),
+ * remis à 0 seulement par une réponse LUE. `readable` : au moins une réponse
+ * lue dans ce passage (le format du moteur marche).
+ */
+interface PassHealth {
+  consecutive: number
+  readable: boolean
+}
+
+/** Ce qu'un lot a donné, fait par fait (rempli au fil des appels : un arrêt au milieu garde ce qui est déjà reçu). */
+interface BatchOutcome {
+  results: Map<string, ParsedSuiviItem>
+  answered: Set<string>
+  unreadable: Set<string>
+  refused: Set<string>
+}
+
+function emptyOutcome(): BatchOutcome {
+  return { results: new Map(), answered: new Set(), unreadable: new Set(), refused: new Set() }
+}
+
 /** Passe complète. Rend la raison d'arrêt, ou null si elle est allée au bout. */
 export async function runSuiviPass(ctx: SuiviPassContext): Promise<TriageStopReason | null> {
-  const failures = { consecutive: 0 }
+  const health: PassHealth = { consecutive: 0, readable: false }
   const report = ctx.report
   try {
     for (const target of ctx.dbs) {
@@ -234,7 +274,7 @@ export async function runSuiviPass(ctx: SuiviPassContext): Promise<TriageStopRea
         continue
       }
       report.dbs_read++
-      await new SuiviDbPass(ctx, target, failures).run()
+      await new SuiviDbPass(ctx, target, health).run()
       ctx.status.dbs_done++
       ctx.onProgress()
     }
@@ -244,6 +284,9 @@ export async function runSuiviPass(ctx: SuiviPassContext): Promise<TriageStopRea
       report.stopped = err.reason
       if (err.reason === 'reserve') report.note = `réserve de l’abonnement atteinte : ${ctx.status.error ?? 'moteur à sec'} ; la suite au prochain passage`
       if (err.reason === 'max_calls') report.note = `plafond de ${ctx.maxCalls} appels atteint ; la suite au prochain passage`
+      if (err.reason === 'circuit') {
+        report.note = `coupe-circuit après ${CIRCUIT_BREAKER_FAILURES} échecs d’affilée (${ctx.status.error ?? 'moteur en échec'}) : rien n’est marqué pour ces lots, la suite au prochain passage`
+      }
       return err.reason
     }
     throw err
@@ -254,19 +297,43 @@ class SuiviDbPass {
   private readonly db: Database
   private labels: string[] = []
   private readonly mark: Statement
+  /** Garde sensible du moteur active : ce qu'elle refuserait n'est jamais envoyé, consignes comprises. */
+  private readonly gated: boolean
+  /**
+   * Souvenirs d'un lot illisible après son renvoi, pas encore marqués `echec` :
+   * marqués dès qu'une réponse est lue dans le passage (le format marche, le
+   * raté est propre au lot), jetés au coupe-circuit (format cassé : ils
+   * repartiront tels quels quand il reviendra).
+   */
+  private pending: Candidate[] = []
 
   constructor(
     private readonly ctx: SuiviPassContext,
     private readonly target: EngineDb,
-    private readonly failures: { consecutive: number },
+    private readonly health: PassHealth,
   ) {
     this.db = target.store.db
     this.mark = this.db.prepare(MARK_SQL)
+    this.gated = isSensitiveGated(ctx.llm)
   }
 
   private checkStop(): void {
     const reason = this.ctx.shouldStop()
     if (reason) throw new StopPass(reason)
+  }
+
+  /** Libellé gardé en base : jamais sensible pour CETTE base (catégories autorisées comprises), comme les textes. */
+  private storableLabel(label: string): boolean {
+    return !isSensitive(label, this.target.sensitiveAllow)
+  }
+
+  /**
+   * Libellé rappelé dans les consignes. Celles-ci ne passent pas par la garde
+   * du moteur (elle ne lit que le contenu) : garde active, le filtre strict
+   * s'y applique aussi, comme aux textes envoyés.
+   */
+  private sendableLabel(label: string): boolean {
+    return this.storableLabel(label) && !(this.gated && isSensitive(label))
   }
 
   async run(): Promise<void> {
@@ -275,6 +342,12 @@ class SuiviDbPass {
     report.candidates += candidates.length
     // Filtre sensible de CETTE base (catégories autorisées comprises) : relu sur
     // le texte, comme le tri. Jamais envoyé ; marqué lu (aucun nouvel essai).
+    // Garde du moteur active : son test (strict, sans catégorie autorisée) est
+    // fait ICI, sur le texte brut. Sinon un texte autorisé dans la base partait
+    // dans le lot, la garde refusait le lot entier, et la découpe coûtait 10 à
+    // 40 appels par lot (jamais de progrès quand le plafond tombait au milieu).
+    // Le texte brut est jugé au moins aussi sévèrement que le texte masqué, et
+    // rien n'est mis au coffre pour un texte qui ne partira pas.
     // Des milliers de textes au premier passage : la main est rendue toutes les
     // ~10 ms (règle n°27), le filtre n'est pas gratuit.
     const sendable: Candidate[] = []
@@ -282,7 +355,7 @@ class SuiviDbPass {
     const slice = slicer()
     for (const c of candidates) {
       await slice()
-      if (isSensitive(c.text, this.target.sensitiveAllow)) sensitive.push(c.id)
+      if (isSensitive(c.text, this.target.sensitiveAllow) || (this.gated && (await containsSensitive(c.text)))) sensitive.push(c.id)
       else sendable.push(c)
     }
     report.sensibles += sensitive.length
@@ -299,13 +372,22 @@ class SuiviDbPass {
     }
     // Du plus récent au plus ancien : avec un plafond d'appels, les états les plus utiles d'abord.
     sendable.sort((a, b) => b.atMs - a.atMs || b.id.localeCompare(a.id))
-    this.labels = this.knownLabels()
-    for (let i = 0; i < sendable.length; i += size) {
-      this.checkStop()
-      await this.batch(sendable.slice(i, i + size))
-      this.ctx.onProgress()
-      await yieldToEventLoop()
+    this.labels = await this.knownLabels()
+    try {
+      for (let i = 0; i < sendable.length; i += size) {
+        this.checkStop()
+        // Plafond vérifié entre deux lots seulement : un lot commencé va au bout
+        // (renvoi, découpe), sinon ses réponses déjà payées étaient perdues.
+        if (report.llm_calls >= this.ctx.maxCalls) throw new StopPass('max_calls')
+        await this.batch(sendable.slice(i, i + size))
+        this.ctx.onProgress()
+        await yieldToEventLoop()
+      }
+    } catch (err) {
+      if (err instanceof StopPass) this.settlePending(true, err.reason)
+      throw err
     }
+    this.settlePending(true, null)
   }
 
   /** Candidats de la base, par fenêtres de rowid ; chaque fenêtre s'arrête au max relu après la cession. */
@@ -331,26 +413,64 @@ class SuiviDbPass {
     return out
   }
 
-  /** Derniers libellés de dossiers de la base (une lecture par passage, tenue à jour en mémoire ensuite). */
-  private knownLabels(): string[] {
+  /**
+   * Derniers libellés de dossiers de la base (une lecture bornée par passage,
+   * tenue à jour en mémoire ensuite). Ils partent dans les CONSIGNES, que la
+   * garde du moteur ne lit pas : seuls les libellés de souvenirs vivants (ni
+   * supprimés, ni supersédés, ni faux, ni marqués sensibles), dont ni le
+   * libellé ni le texte ne sont sensibles aujourd'hui pour cette base. Un
+   * libellé écrit quand une catégorie était autorisée, puis retirée, ne repart
+   * donc plus. Un libellé dont UN souvenir est sensible est écarté en entier.
+   */
+  private async knownLabels(): Promise<string[]> {
     const rows = this.db
       .prepare(
-        `SELECT dossier, MAX(COALESCE(conversation_at, triaged_at)) AS last FROM fact_triage
-         WHERE dossier IS NOT NULL GROUP BY dossier ORDER BY last DESC LIMIT ?`,
+        `SELECT t.dossier AS dossier, f.fact AS fact FROM fact_triage t JOIN facts f ON f.id = t.fact_id
+         WHERE t.dossier IS NOT NULL AND t.sensible = 0 AND t.verdict IS NULL AND f.deleted_at IS NULL AND f.superseded = 0
+         ORDER BY COALESCE(t.conversation_at, t.triaged_at) DESC LIMIT ?`,
       )
-      .all(SUIVI_KNOWN_LABELS) as Array<{ dossier: string }>
-    return rows.map(r => r.dossier)
+      .all(SUIVI_KNOWN_LABELS_SCAN) as Array<{ dossier: string; fact: string }>
+    const blocked = new Set<string>()
+    const slice = slicer()
+    for (const r of rows) {
+      await slice()
+      const key = suiviKey(r.dossier)
+      if (!key || blocked.has(key)) continue
+      if (!this.sendableLabel(r.dossier) || isSensitive(r.fact, this.target.sensitiveAllow) || (this.gated && isSensitive(r.fact))) blocked.add(key)
+    }
+    const seen = new Set<string>()
+    const out: string[] = []
+    for (const r of rows) {
+      const key = suiviKey(r.dossier)
+      if (!key || blocked.has(key) || seen.has(key)) continue
+      seen.add(key)
+      out.push(r.dossier)
+      if (out.length >= SUIVI_KNOWN_LABELS) break
+    }
+    return out
   }
 
+  /** Libellés rendus par le modèle, rappelés aux lots suivants : les sensibles n'y entrent pas. */
   private rememberLabels(found: Iterable<string>): void {
-    const next = [...found, ...this.labels]
+    const next = [...[...found].filter(l => this.sendableLabel(l)), ...this.labels]
     this.labels = [...new Set(next)].slice(0, SUIVI_KNOWN_LABELS)
   }
 
+  /**
+   * Un lot : un appel (renvoi et découpe compris), puis une transaction qui
+   * écrit ce qui a été reçu. Un arrêt au milieu (réserve, coupe-circuit) écrit
+   * d'abord les réponses déjà obtenues, puis remonte.
+   */
   private async batch(chunk: Candidate[]): Promise<void> {
-    const outcome = await this.classify(chunk, 0)
+    const outcome = emptyOutcome()
+    let stop: StopPass | null = null
+    try {
+      await this.classify(chunk, 0, outcome)
+    } catch (err) {
+      if (!(err instanceof StopPass)) throw err
+      stop = err
+    }
     const report = this.ctx.report
-    const results = outcome.results
     const rows: Array<[string | null, string | null, string | null, number, string]> = []
     const found: string[] = []
     for (const c of chunk) {
@@ -361,48 +481,72 @@ class SuiviDbPass {
         continue
       }
       if (outcome.unreadable.has(c.id)) {
-        rows.push(['echec', null, null, c.tries + 1, c.id])
-        report.echecs++
+        this.pending.push(c)
         continue
       }
       if (!outcome.answered.has(c.id)) continue
-      const item = results.get(c.id)
+      const item = outcome.results.get(c.id)
       report.sent++
       if (!item) {
         rows.push(['non', null, null, c.tries, c.id])
         report.non++
         continue
       }
-      rows.push([item.suivi, item.dossier, item.echeance, c.tries, c.id])
+      // Libellé sensible pour cette base (le texte ne l'était pas) : le suivi est
+      // gardé sans lui. Il n'entrerait ni dans le préfixe validé, ni dans les
+      // consignes des lots suivants (que la garde du moteur ne lit pas).
+      const dossier = item.dossier && this.storableLabel(item.dossier) ? item.dossier : null
+      rows.push([item.suivi, dossier, item.echeance, c.tries, c.id])
       if (item.suivi === 'dossier') report.dossiers++
       else report.clos++
-      if (item.dossier) found.push(item.dossier)
+      if (dossier) found.push(dossier)
     }
-    if (rows.length === 0) return
-    // Une transaction par lot.
-    this.db.transaction(() => {
-      for (const r of rows) this.mark.run(...r)
-    })()
-    this.ctx.status.facts_done += rows.length
-    this.rememberLabels(found)
+    if (rows.length > 0) {
+      // Une transaction par lot.
+      this.db.transaction(() => {
+        for (const r of rows) this.mark.run(...r)
+      })()
+      this.ctx.status.facts_done += rows.length
+      this.rememberLabels(found)
+    }
+    if (stop) throw stop
+    this.settlePending(false, null)
   }
 
   /**
-   * Un appel (et ses renvois). Rend, par fait : la réponse lue (`answered`,
-   * `results`), une sortie illisible deux fois (`unreadable`) ou un refus de la
-   * garde sensible isolé (`refused`). Un appel en échec ne rend rien : le lot
-   * n'est pas marqué, il repartira au passage suivant.
+   * Sorties illisibles en attente. Une réponse lue dans le passage : marquées
+   * `echec` (le raté est propre au lot). Sinon, en fin de base ou à l'arrêt :
+   * au coupe-circuit, rien (format cassé) ; ailleurs, seulement les souvenirs
+   * déjà ratés une fois quand le format marchait (un lot seul et toujours
+   * illisible n'est pas relu à chaque passage) ; les autres repartiront.
    */
-  private async classify(
-    chunk: Candidate[],
-    attempt: number,
-    retried = false,
-  ): Promise<{ results: Map<string, ParsedSuiviItem>; answered: Set<string>; unreadable: Set<string>; refused: Set<string> }> {
-    const empty = () => ({ results: new Map<string, ParsedSuiviItem>(), answered: new Set<string>(), unreadable: new Set<string>(), refused: new Set<string>() })
+  private settlePending(final: boolean, reason: TriageStopReason | null): void {
+    if (this.pending.length === 0) return
+    if (!this.health.readable && !final) return
+    const keep = this.health.readable ? this.pending : reason === 'circuit' ? [] : this.pending.filter(c => c.tries >= 1)
+    const dropped = this.pending.length - keep.length
+    this.pending = []
+    if (dropped > 0 && reason !== 'circuit' && !this.ctx.report.note) {
+      this.ctx.report.note = `${dropped} souvenir(s) aux sorties illisibles, sans aucune réponse lue dans ce passage : rien de marqué, repris au prochain passage`
+    }
+    if (keep.length === 0) return
+    this.db.transaction(() => {
+      for (const c of keep) this.mark.run('echec', null, null, c.tries + 1, c.id)
+    })()
+    this.ctx.report.echecs += keep.length
+    this.ctx.status.facts_done += keep.length
+  }
+
+  /**
+   * Un appel (et ses renvois), résultats ajoutés à `out` au fil de l'eau : la
+   * réponse lue (`answered`, `results`), une sortie illisible deux fois
+   * (`unreadable`) ou un refus de la garde sensible isolé (`refused`). Un appel
+   * en échec n'ajoute rien : le lot n'est pas marqué, il repartira au passage suivant.
+   */
+  private async classify(chunk: Candidate[], attempt: number, out: BatchOutcome, retried = false): Promise<void> {
     const llm = this.ctx.llm
     if (!llm) throw new StopPass('circuit')
     const report = this.ctx.report
-    if (report.llm_calls >= this.ctx.maxCalls) throw new StopPass('max_calls')
     // Masquage au moment d'envoyer (pas au repérage) : un plafond d'appels
     // atteint ne met au coffre aucun secret d'un texte jamais envoyé.
     const items = chunk.map(c => ({ date: dayLabel(c.at), texte: this.ctx.redact(c.text).text.slice(0, SUIVI_TEXT_MAX) }))
@@ -422,7 +566,6 @@ class SuiviDbPass {
       this.ctx.budget.settleCompletion(reservation, res.usage, res.text.length)
       text = res.text
       report.llm_calls++
-      this.failures.consecutive = 0
       this.syncCounters()
     } catch (err) {
       // Réserve d'abonnement atteinte, ou tous les moteurs mis de côté : rien
@@ -438,42 +581,58 @@ class SuiviDbPass {
       if (!refused) report.llm_calls++
       this.syncCounters()
       if (refused) {
-        // Garde sensible du moteur (`llm.sensitive_gate`) : le lot est coupé en
-        // deux jusqu'à isoler le souvenir refusé, comme au tri.
-        if (chunk.length === 1) return { ...empty(), refused: new Set([chunk[0]!.id]) }
+        // Garde sensible du moteur malgré le tri fait avant (motif à cheval sur
+        // deux souvenirs) : le lot est coupé en deux jusqu'à isoler le souvenir refusé.
+        if (chunk.length === 1) {
+          out.refused.add(chunk[0]!.id)
+          return
+        }
         const half = Math.ceil(chunk.length / 2)
-        return merge(await this.classify(chunk.slice(0, half), attempt), await this.classify(chunk.slice(half), attempt))
+        await this.classify(chunk.slice(0, half), attempt, out)
+        await this.classify(chunk.slice(half), attempt, out)
+        return
       }
       // Sortie coupée : traitée comme une sortie illisible (renvoi, puis échec).
-      if (err instanceof LlmTruncatedError) return this.unreadable(chunk, attempt)
+      if (err instanceof LlmTruncatedError) return this.unreadable(chunk, attempt, out)
       if (!retried && isTransient(err) && !this.ctx.shouldStop()) {
         await new Promise(resolve => setTimeout(resolve, this.ctx.retryDelayMs))
-        return this.classify(chunk, attempt, true)
+        return this.classify(chunk, attempt, out, true)
       }
-      this.failures.consecutive++
-      this.ctx.status.error = describeError(err)
-      if (this.failures.consecutive >= CIRCUIT_BREAKER_FAILURES) throw new StopPass('circuit')
-      return empty()
+      this.failure(describeError(err))
+      return
     }
     let parsed: Map<number, ParsedSuiviItem>
     try {
       parsed = parseSuiviBatch(text, chunk.length)
     } catch {
-      return this.unreadable(chunk, attempt)
+      return this.unreadable(chunk, attempt, out)
     }
-    const out = empty()
+    // Réponse LUE : le format du moteur marche, le coupe-circuit repart de zéro.
+    this.health.consecutive = 0
+    this.health.readable = true
     chunk.forEach((c, i) => {
       out.answered.add(c.id)
       const item = parsed.get(i + 1)
       if (item) out.results.set(c.id, item)
     })
-    return out
   }
 
-  /** Sortie illisible : un renvoi du même lot, puis le lot est marqué `echec`. */
-  private async unreadable(chunk: Candidate[], attempt: number) {
-    if (attempt === 0) return this.classify(chunk, 1)
-    return { results: new Map<string, ParsedSuiviItem>(), answered: new Set<string>(), unreadable: new Set(chunk.map(c => c.id)), refused: new Set<string>() }
+  /**
+   * Sortie illisible : un renvoi du même lot. Encore illisible : un échec
+   * d'affilée de plus (une réponse qui revient mais ne se lit pas n'est pas un
+   * succès), et le lot attend son marquage `echec` (settlePending).
+   */
+  private async unreadable(chunk: Candidate[], attempt: number, out: BatchOutcome): Promise<void> {
+    if (attempt === 0) return this.classify(chunk, 1, out)
+    this.failure('sortie du modèle illisible deux fois de suite (format de réponse changé ?)')
+    for (const c of chunk) out.unreadable.add(c.id)
+  }
+
+  /** Un échec d'affilée de plus ; au 3e, coupe-circuit (le lot en cours n'est pas marqué). */
+  private failure(error: string): void {
+    this.health.consecutive++
+    this.ctx.status.error = error
+    if (this.health.consecutive >= CIRCUIT_BREAKER_FAILURES) throw new StopPass('circuit')
   }
 
   private syncCounters(): void {
@@ -483,17 +642,5 @@ class SuiviDbPass {
     s.tokens_in = c.tokens_in
     s.tokens_out = c.tokens_out
     s.llm_calls = c.llm_calls
-  }
-}
-
-function merge(
-  a: { results: Map<string, ParsedSuiviItem>; answered: Set<string>; unreadable: Set<string>; refused: Set<string> },
-  b: { results: Map<string, ParsedSuiviItem>; answered: Set<string>; unreadable: Set<string>; refused: Set<string> },
-) {
-  return {
-    results: new Map([...a.results, ...b.results]),
-    answered: new Set([...a.answered, ...b.answered]),
-    unreadable: new Set([...a.unreadable, ...b.unreadable]),
-    refused: new Set([...a.refused, ...b.refused]),
   }
 }

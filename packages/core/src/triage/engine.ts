@@ -90,8 +90,13 @@ export const SCAN_WINDOW = 2000
  * fait et sa source : il les effacerait. Les lignes du moteur dont l'auteur a
  * été vérifié dans la transcription (`auteur_source = 'message'`) restent
  * reclassées : la vérification est refaite au passage.
+ * Jamais non plus un souvenir VALIDÉ par le suivi des dossiers (actif, texte
+ * préfixé, ligne `dossier`/`clos`) : le reclassement effacerait sa marque
+ * (autre genre, ou éphémère sans suivi), et avec elle sa place dans le
+ * remplacement par un état plus récent. Il garde sa ligne jusqu'à expiration.
  */
-const RECLASSIFY_ROW = "t.corrected_at IS NULL AND t.sensible = 0 AND f.source != 'user-messages'"
+const RECLASSIFY_ROW = `t.corrected_at IS NULL AND t.sensible = 0 AND f.source != 'user-messages'
+  AND NOT (substr(f.fact, 1, 7) = '[suivi ' AND t.suivi IN ('dossier','clos') AND f.lifecycle_state = 'active')`
 /** Taille maximale d'une unité (faits d'une source traités ensemble). */
 const UNIT_MAX = 2000
 /** Faits sans source regroupés par unités de cette taille. */
@@ -893,7 +898,9 @@ class DbPass {
       // Le suivi est lu ICI pour chaque éphémère (dossier, clos, ou rien) :
       // la passe de rattrapage ne reprend que les lignes sans `suivi_version`.
       row.suivi = item.suivi
-      row.dossier = item.dossier
+      // Libellé écrit par le modèle, sensible pour CETTE base alors que le texte
+      // ne l'était pas : gardé sans lui (il entrerait dans le préfixe validé).
+      row.dossier = item.dossier && !isSensitive(item.dossier, this.target.sensitiveAllow) ? item.dossier : null
       row.echeance = item.echeance
       row.suivi_version = TRIAGE_PROMPT_VERSION
     }
