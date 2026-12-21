@@ -1,7 +1,9 @@
 import { mkdtempSync, rmSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { Memoria } from '/Users/primostudio/openclaw-memoria/packages/core/dist/index.js'
+// Chemin relatif au script : la vérification porte sur le dist de CETTE copie
+// du dépôt (npx tsc -b avant), pas sur une installation d'un autre poste.
+import { Memoria, scoreFact, detectContradiction } from '../packages/core/dist/index.js'
 
 const root = mkdtempSync(join(tmpdir(), 'verify-'))
 const m = Memoria.init({ storageRoot: root, configPath: join(root,'config.toml'), llm: { extraction: null }, secretsVault: 'aes-vault' })
@@ -13,16 +15,16 @@ const results = []
 const check = (n, name, cond, evidence) => results.push([n, name, cond ? '✅' : '❌', evidence])
 
 // seed
-const f1 = m.storeFact({ instance:I, content:'Le déploiement Vercel utilise le compte Hello-Primo et le port 8080' })
-m.storeFact({ instance:I, content:'Vercel échoue quand le cache Hello-Primo est corrompu' })
-m.storeFact({ instance:I, content:'Néto préfère les réponses courtes en français' })
+const f1 = m.storeFact({ instance:I, content:'Le déploiement Vercel utilise le compte Atelier-Demo et le port 8080' })
+m.storeFact({ instance:I, content:'Vercel échoue quand le cache Atelier-Demo est corrompu' })
+m.storeFact({ instance:I, content:'Camille préfère les réponses courtes en français' })
 m.storeFact({ instance:I, content:'Le serveur écoute désormais sur le port 9090 et non 8080' })
 for (let i=0;i<4;i++) m.storeFact({ instance:I, content:`Je préfère commiter sur main proprement (note ${i})` })
 
 // 1 db
 check(1,'db', store.countFacts()>=8, `${store.countFacts()} faits`)
 // 4 lifecycle
-const r4 = m.recall({ instance:I, query:'vercel hello-primo' })
+const r4 = m.recall({ instance:I, query:'vercel atelier-demo' })
 check(4,'lifecycle', r4.items.length>0, `recall actif: ${r4.items.length}`)
 // 5 budget
 const r5 = m.recall({ instance:I, query:'vercel port deploiement', token_budget:30 })
@@ -39,12 +41,18 @@ check(13,'graph', ent>0 && rel>0, `${ent} entités, ${rel} relations`)
 check(15,'observations', obs>0, `${obs} observations`)
 const topics = m.listTopics(I,1)
 check(14,'topics', topics.length>0, `${topics.length} thèmes`)
-// 2 hot-tier + 3 contradiction
-const { scoreFact } = await import('/Users/primostudio/openclaw-memoria/packages/core/dist/index.js')
+// 2 scoring + 3 contradiction
+// Couche 2 : depuis le 21/12/2026, être rappelé (recall_count, dernier accès)
+// ne fait plus monter un fait, car chaque rappel les écrit pour tout fait
+// rendu, même à tort ; seuls les retours « utile » départagent (historique).
 const row = store.db.prepare('SELECT * FROM facts LIMIT 1').get()
-const hot = scoreFact({...row, last_accessed_at:new Date().toISOString()},1,undefined,Date.now()).hot
-check(2,'hot-tier', hot>1, `boost ${hot.toFixed(2)}`)
-const { detectContradiction } = await import('/Users/primostudio/openclaw-memoria/packages/core/dist/index.js')
+const now = Date.now()
+const base = { ...row, used_count:0, recall_count:0, relevance_weight:1, last_accessed_at:null }
+const neutre = scoreFact(base,1,undefined,now)
+const rappele = scoreFact({ ...base, recall_count:30, last_accessed_at:new Date(now).toISOString() },1,undefined,now)
+const utile = scoreFact({ ...base, used_count:2, relevance_weight:1.2 },1,undefined,now)
+check(2,'scoring', rappele.total===neutre.total && utile.total>neutre.total,
+  `30 rappels ×${(rappele.total/neutre.total).toFixed(2)}, 2 retours utiles ×${(utile.total/neutre.total).toFixed(2)}`)
 const contra = await detectContradiction(store, 'Le serveur écoute sur le port 7000', priv)
 check(3,'contradiction', Array.isArray(contra), `${contra.length} contradiction(s) détectée(s) pour port`)
 // 6 procedural
