@@ -51,7 +51,7 @@ SESSIONS = [
         "La sync Banqo se fait via une action Convex, pas un script bash."
     ]},
     {"id": "s3", "messages": [
-        "Remi travaille depuis la Bretagne, timezone Europe/Paris (GMT-3).",
+        "Remi travaille depuis la Bretagne, timezone Europe/Paris (GMT+1).",
         "Il préfère le step-by-step et déteste les régressions.",
         "Sa machine principale est un Mac Studio avec 64 Go de RAM."
     ]},
@@ -89,7 +89,7 @@ SESSIONS = [
     ]},
     {"id": "s10", "messages": [
         "Cloudflare gère le DNS de studio.example avec proxy vers Vercel (front) et tunnel vers NAS (Directus).",
-        "Le zone ID Cloudflare est 403c7dc0dfe5c1ec6e94d92d8d0765ba.",
+        "Le zone ID Cloudflare est 0123456789abcdef0123456789abcdef.",
         "Transport Ondine est un MVP offline-first avec signatures intégrées au parcours terrain."
     ]}
 ]

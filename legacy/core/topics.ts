@@ -694,7 +694,7 @@ export class TopicManager {
       }
 
       // Strategy 2: Shared significant words in name
-      // e.g., "Capella Memory" and "Capella Succès" share "sol" → broader one (more facts) is parent
+      // e.g., "Capella Memory" and "Capella Succès" share "capella" → broader one (more facts) is parent
       const topicNameWords = topicNameLower.split(/[\s/,—–-]+/).filter(w => w.length >= 3 && !stopWords.has(w));
       const sharedWords = newNameWords.filter(w => topicNameWords.includes(w));
       if (sharedWords.length > 0 && topic.fact_count > 3) {

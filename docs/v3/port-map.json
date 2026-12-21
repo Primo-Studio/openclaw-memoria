@@ -938,7 +938,7 @@
      "file_line": "~/openclaw-memoria/legacy/core/fact-clusters.ts:197-206",
      "description": "findCluster : variable `pattern` (ligne 198) construite avec wildcards mais jamais utilisée ; la 1re requête utilise `source LIKE ?` avec un paramètre SANS wildcard (équivalent égalité) et la 2e requête 'fallback' est identique à la 1re (même colonne, même paramètre) → ne peut jamais retourner autre chose. Code mort + intention perdue (le LIKE %…% prévu n'est jamais appliqué).",
      "fix": "Une seule requête `WHERE source = ?` ; en V3, lookup par colonne dédiée (cluster entity) indexée.",
-     "test": "Test unitaire findCluster : retrouve le cluster créé pour 'sol' et pas celui de 'solaris' (pas de sur-matching), une seule requête exécutée."
+     "test": "Test unitaire findCluster : retrouve le cluster créé pour 'capella' et pas celui de 'capellas' (pas de sur-matching), une seule requête exécutée."
     },
     {
      "id": "B11",

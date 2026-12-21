@@ -183,14 +183,14 @@ db.storeFact({
 });
 
 // Verify the facts are stored and searchable
-const solFacts = db.searchFacts("Capella", 10);
-assert(solFacts.length >= 3, "Capella facts stored and searchable via FTS");
+const capellaFacts = db.searchFacts("Capella", 10);
+assert(capellaFacts.length >= 3, "Capella facts stored and searchable via FTS");
 
 // Verify cluster type can be stored
 db.storeFact({
   id: "cluster_test_1",
   fact: "Capella (Mac Mini): machine dev 24/7, Ollama gemma3:4b + nomic-embed, disponible en permanence",
-  category: "outil", confidence: 0.85, source: "cluster:sol",
+  category: "outil", confidence: 0.85, source: "cluster:capella",
   tags: JSON.stringify({ memberIds: ["ent_1", "ent_2", "ent_3"], entityName: "Capella", generatedAt: Date.now(), stale: false }),
   agent: "memoria", created_at: Date.now(), updated_at: Date.now(),
   fact_type: "cluster" as any,

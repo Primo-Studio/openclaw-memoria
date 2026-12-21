@@ -252,7 +252,7 @@ Règles communes durcies le 03/09 :
 ## 9. Assistance à distance : ce qu'on peut faire une fois parti
 
 ⚠️ **Point dur** : aujourd'hui l'accès se fait en **SSH sur le WiFi local** (`<compte>@<adresse locale du PC>`).
-**Dès qu'on quitte les lieux, cet accès disparaît.** L'IP publique du site (82.123.158.238) n'est pas
+**Dès qu'on quitte les lieux, cet accès disparaît.** L'IP publique du site (`<IP publique>`) n'est pas
 exploitable sans ouverture de ports (à éviter). Les options, de la meilleure à la plus limitée :
 
 | Option | Ce qu'on peut faire | Ce qu'il faut | État |

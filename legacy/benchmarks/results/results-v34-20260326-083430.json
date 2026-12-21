@@ -117,9 +117,9 @@
     {
       "question": "Quelle est la timezone de Remi ?",
       "expected": "Europe/Paris",
-      "answer": "La timezone de Remi est **Europe/Paris (GMT‑3)**.",
+      "answer": "La timezone de Remi est **Europe/Paris (GMT+1)**.",
       "verdict": "correct",
-      "reason": "L’explication indique clairement que la timezone de Remi est Europe/Paris (GMT‑3), ce qui correspond à la réponse attendue.",
+      "reason": "L’explication indique clairement que la timezone de Remi est Europe/Paris (GMT+1), ce qui correspond à la réponse attendue.",
       "category": "SSU",
       "retrieval_hit": true,
       "latency_s": 1.34,
@@ -129,17 +129,17 @@
         "Remi"
       ],
       "context_facts": [
-        "Remi works from French Guiana, timezone Europe/Paris (GMT-3).",
+        "Remi works from Brittany, timezone Europe/Paris (GMT+1).",
         "Remi prefers a step-by-step approach and dislikes regressions.",
         "La sync Banqo se fait via une action Convex",
-        "Remi travaille depuis la Bretagne, avec un fuseau horaire de GMT-3, et privilégie une approche méthodique, détestant les régessions. Son environnement de travail principal est un Mac Studio équipé de 64 Go de RAM. Il utilise cet outil pour ses activités, sans indication de version spécifique.",
+        "Remi travaille depuis la Bretagne, avec un fuseau horaire de GMT+1, et privilégie une approche méthodique, détestant les régessions. Son environnement de travail principal est un Mac Studio équipé de 64 Go de RAM. Il utilise cet outil pour ses activités, sans indication de version spécifique.",
         "Remi's main machine is a Mac Studio with 64 GB of RAM."
       ]
     },
     {
       "question": "Comment se fait le deploy de Maskly ?",
       "expected": "GitHub vers Vercel auto-deploy",
-      "answer": "Le déploiement de Maskly se fait automatiquement depuis GitHub vers Vercel : chaque push déclenche un auto‑deploy sur Vercel, qui utilise le token « Hello‑Azur » et gère le DNS de azur‑studio.fr via Cloudflare.",
+      "answer": "Le déploiement de Maskly se fait automatiquement depuis GitHub vers Vercel : chaque push déclenche un auto‑deploy sur Vercel, qui utilise le token « Hello‑Azur » et gère le DNS de studio.example via Cloudflare.",
       "verdict": "correct",
       "reason": "L’answer indique que le déploiement se fait automatiquement depuis GitHub vers Vercel et que chaque push déclenche un auto-deploy sur Vercel, ce qui correspond à l’attendu (GitHub → Vercel auto-deploy). Des détails supplémentaires sur le token et le DNS sont ajoutés sans contredire.",
       "category": "SSU",
@@ -228,7 +228,7 @@
     {
       "question": "Quelles sont les 3 machines de l'équipe et leurs rôles ?",
       "expected": "Mac Studio (Remi), iMac Mira (emails/cal), Mac Mini Capella (dev 24/7)",
-      "answer": "- **Capella** (Mac Mini) : plateforme de développement 24/7, hébergeant Ollama avec le modèle gemma3:4b pour l’extraction et les tests.  \n- **Mac Studio de Remi** : poste principal de travail, utilisé depuis la Bretagne (GMT‑3) pour les activités quotidiennes.  \n- **Serveur Convex** : backend du système Bureau, responsable de la synchronisation Banqo via l’action Convex.",
+      "answer": "- **Capella** (Mac Mini) : plateforme de développement 24/7, hébergeant Ollama avec le modèle gemma3:4b pour l’extraction et les tests.  \n- **Mac Studio de Remi** : poste principal de travail, utilisé depuis la Bretagne (GMT+1) pour les activités quotidiennes.  \n- **Serveur Convex** : backend du système Bureau, responsable de la synchronisation Banqo via l’action Convex.",
       "verdict": "partial",
       "reason": "L’answer mentionne bien 3 machines, dont Mac Studio de Remi et une machine “Capella” (Mac Mini) pour le dev 24/7. En revanche, il manque l’iMac Mira (emails/cal) et remplace ce point par “Serveur Convex”, donc le rôle de la 3e machine attendue n’est pas couvert.",
       "category": "SSA",
@@ -243,7 +243,7 @@
         "Sur un Mac Mini nommé Capella, l'outil Ollama a été configuré avec le modèle d'extraction gemma3:4b. Capella est disponible 24 heures sur 24 et 7 jours sur 7 pour les tâches de développement, constituant ainsi une plateforme accessible en continu pour l'expérimentation avec ce modèle spécifique.",
         "Ollama a été configuré sur Capella avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil.",
         "Convex est utilisé comme backend par l'outil Bureau, notamment pour la synchronisation de Banqo via une action Convex, et non via un script bash. Cette action Convex est actuellement en cours d'utilisation pour la synchronisation Banqo, bien que son implémentation initiale ait été une action et non un script bash. L'utilisation de Convex est donc centrale à la fonctionnalité de synchronisation Banqo au sein de l'écosystème Bureau.",
-        "Remi travaille depuis la Bretagne, avec un fuseau horaire de GMT-3, et privilégie une approche méthodique, détestant les régessions. Son environnement de travail principal est un Mac Studio équipé de 64 Go de RAM. Il utilise cet outil pour ses activités, sans indication de version spécifique."
+        "Remi travaille depuis la Bretagne, avec un fuseau horaire de GMT+1, et privilégie une approche méthodique, détestant les régessions. Son environnement de travail principal est un Mac Studio équipé de 64 Go de RAM. Il utilise cet outil pour ses activités, sans indication de version spécifique."
       ]
     },
     {
@@ -271,7 +271,7 @@
     {
       "question": "Quels services Cloudflare fournit pour studio.example ?",
       "expected": "DNS, proxy Vercel front, tunnel NAS Directus",
-      "answer": "Cloudflare gère le DNS de azur‑studio.fr, fournit un proxy vers Vercel pour l’hébergement front‑end et ouvre un tunnel vers le NAS via Directus.",
+      "answer": "Cloudflare gère le DNS de studio.example, fournit un proxy vers Vercel pour l’hébergement front‑end et ouvre un tunnel vers le NAS via Directus.",
       "verdict": "correct",
       "reason": "L’answer mentionne bien : gestion DNS de studio.example, un proxy vers Vercel pour le front-end, et un tunnel vers le NAS via Directus. Aucun élément clé n’est manquant ou contredit.",
       "category": "SSA",
@@ -284,7 +284,7 @@
       ],
       "context_facts": [
         "Cloudflare manages the DNS for studio.example with a proxy to Vercel (front) and a tunnel to NAS (Directus).",
-        "The Cloudflare zone ID is 403c7dc0dfe5c1ec6e94d92d8d0765ba.",
+        "The Cloudflare zone ID is 0123456789abcdef0123456789abcdef.",
         "Vercel est une plateforme de déploiement d'applications, notamment via l'intégration avec GitHub pour un déploiement automatique. Elle utilise le token \"Hello-Azur\" pour les projets Bureau et gère le DNS de studio.example via Cloudflare, avec un proxy vers Vercel et un tunnel vers NAS via Directus.  Ces configurations permettent une infrastructure optimisée pour les applications déployées sur Vercel.",
         "QuaiGroups est une app macOS menu bar pour organiser le Dock.",
         "Maskly is a planning app developed by Azur Studio."
@@ -638,7 +638,7 @@
         "Memoria v3.2.0 adds support for models with reasoning (Ollama/OpenAI-compatible).",
         "Ollama a été configuré sur Capella avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil.",
         "Remi's main machine is a Mac Studio with 64 GB of RAM.",
-        "Remi travaille depuis la Bretagne, avec un fuseau horaire de GMT-3, et privilégie une approche méthodique, détestant les régessions. Son environnement de travail principal est un Mac Studio équipé de 64 Go de RAM. Il utilise cet outil pour ses activités, sans indication de version spécifique."
+        "Remi travaille depuis la Bretagne, avec un fuseau horaire de GMT+1, et privilégie une approche méthodique, détestant les régessions. Son environnement de travail principal est un Mac Studio équipé de 64 Go de RAM. Il utilise cet outil pour ses activités, sans indication de version spécifique."
       ]
     },
     {
