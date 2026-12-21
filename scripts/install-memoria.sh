@@ -3,14 +3,25 @@
 # Installs Memoria on a new Mac — written for people who don't code.
 # Messages en français si la langue du système est le français, sinon en anglais.
 # Une seule commande :
-#   curl -fsSL https://raw.githubusercontent.com/Primo-Studio/openclaw-memoria/memoria-v1/scripts/install-memoria.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/Primo-Studio/openclaw-memoria/stable/scripts/install-memoria.sh | sh
 # ou, dépôt déjà cloné :  sh scripts/install-memoria.sh
 #
 # Fait : vérifie git + Node, clone/maj le dépôt, installe, construit, démarre le
 # daemon, configure le PATH, active le lancement au login (macOS) et OUVRE
 # l'interface web. Idempotent (relançable sans risque sur une machine propre).
 #
+# Canal suivi : la branche `stable`, avancée seulement à chaque version publiée.
+# Une installation neuve la clone ; `memoria update` (git pull --ff-only) suit
+# ensuite la branche du clone, donc les versions publiées et rien d'autre. Un tag
+# seul ne marcherait pas : un clone de tag ne voit jamais la version suivante et
+# `memoria update` répondrait « Déjà à jour » pour toujours.
+#
 # Variables d'environnement (défauts sensés — utiles surtout pour les tests) :
+#   MEMORIA_BRANCH    canal à suivre : stable (défaut d'une installation neuve)
+#                     ou memoria-v1 (développement, chaque correctif dès qu'il
+#                     est poussé). Une installation EXISTANTE garde la branche
+#                     de son clone tant que cette variable n'est pas donnée.
+#   MEMORIA_REPO_URL  dépôt à cloner          (défaut : le dépôt GitHub public)
 #   MEMORIA_REPO_DIR  dossier du dépôt        (défaut $HOME/openclaw-memoria)
 #   MEMORIA_HOME      dossier de données      (défaut $HOME/.memoria/data)
 #   MEMORIA_BIN_DIR   dossier du raccourci    (défaut $HOME/.local/bin)
@@ -18,7 +29,11 @@
 set -eu
 
 REPO_URL="${MEMORIA_REPO_URL:-https://github.com/Primo-Studio/openclaw-memoria.git}"
-BRANCH="${MEMORIA_BRANCH:-memoria-v1}"
+DEFAULT_BRANCH=stable
+# Branche demandée explicitement (vide = défaut). Gardée à part : une
+# installation existante ne doit changer de canal que si on le demande.
+BRANCH_ASKED="${MEMORIA_BRANCH:-}"
+BRANCH="${BRANCH_ASKED:-$DEFAULT_BRANCH}"
 # MEMORIA_HOME_REPO = ancien nom, accepté pour compatibilité.
 DEST="${MEMORIA_REPO_DIR:-${MEMORIA_HOME_REPO:-$HOME/openclaw-memoria}}"
 BIN_DIR="${MEMORIA_BIN_DIR:-$HOME/.local/bin}"
@@ -49,7 +64,13 @@ if [ "$OS" = "Darwin" ]; then
     # Terminal a souvent été fermé et elle n'est plus sous les yeux. On la
     # RÉÉCRIT EN ENTIER plutôt que de dire « relance la même commande ».
     printf '\n\033[1;36m▸ %s\033[0m\n' "$(t "Quand l’installation est terminée, laisse cette fenêtre ouverte et recopie la ligne ci-dessous :" "When the installation is done, keep this window open and paste the line below again:")"
-    printf '\n  curl -fsSL https://raw.githubusercontent.com/Primo-Studio/openclaw-memoria/%s/scripts/install-memoria.sh | sh\n\n' "$BRANCH"
+    # Un canal choisi à la main est réécrit lui aussi : sans lui, la commande
+    # recopiée installerait le canal par défaut.
+    if [ -n "$BRANCH_ASKED" ]; then
+      printf '\n  curl -fsSL https://raw.githubusercontent.com/Primo-Studio/openclaw-memoria/%s/scripts/install-memoria.sh | MEMORIA_BRANCH=%s sh\n\n' "$BRANCH" "$BRANCH"
+    else
+      printf '\n  curl -fsSL https://raw.githubusercontent.com/Primo-Studio/openclaw-memoria/%s/scripts/install-memoria.sh | sh\n\n' "$BRANCH"
+    fi
     exit 0
   fi
 else
@@ -68,6 +89,31 @@ if [ $((NODE_MAJOR % 2)) -ne 0 ]; then
 fi
 say "Node $(node -v) OK"
 
+# Vérifie que la branche existe sur le dépôt distant AVANT de cloner ou de
+# tirer : sinon git répond « Remote branch stable not found in upstream origin »,
+# en anglais et sans dire quoi faire. C'est le cas tant qu'aucune version n'a été
+# publiée sur le canal stable. `ls-remote --exit-code` rend 2 quand le dépôt
+# répond mais que la branche manque ; tout autre échec vient du réseau ou du
+# dépôt lui-même. $1 = dépôt (URL, ou « origin » avec $2 = dossier du clone).
+check_branch() {
+  rc=0
+  if [ -n "${2:-}" ]; then
+    git -C "$2" ls-remote --exit-code --heads "$1" "refs/heads/$BRANCH" >/dev/null 2>&1 || rc=$?
+  else
+    git ls-remote --exit-code --heads "$1" "refs/heads/$BRANCH" >/dev/null 2>&1 || rc=$?
+  fi
+  [ "$rc" = 0 ] && return 0
+  if [ "$rc" = 2 ] && [ "$BRANCH" = "$DEFAULT_BRANCH" ]; then
+    err "$(t "La branche « $BRANCH » n’existe pas encore sur le dépôt : aucune version n’a encore été publiée sur ce canal. Pour installer la version en cours de développement, colle plutôt :
+  curl -fsSL https://raw.githubusercontent.com/Primo-Studio/openclaw-memoria/memoria-v1/scripts/install-memoria.sh | MEMORIA_BRANCH=memoria-v1 sh" "The “${BRANCH}” branch does not exist on the repository yet: no version has been released on this channel. To install the development version instead, paste:
+  curl -fsSL https://raw.githubusercontent.com/Primo-Studio/openclaw-memoria/memoria-v1/scripts/install-memoria.sh | MEMORIA_BRANCH=memoria-v1 sh")"
+  elif [ "$rc" = 2 ]; then
+    err "$(t "La branche « $BRANCH » (MEMORIA_BRANCH) n’existe pas sur le dépôt. Canaux possibles : stable (versions publiées) ou memoria-v1 (développement)." "The “${BRANCH}” branch (MEMORIA_BRANCH) does not exist on the repository. Possible channels: stable (released versions) or memoria-v1 (development).")"
+  else
+    err "$(t "Impossible de joindre le dépôt Memoria ($1). Vérifie la connexion Internet, puis relance la même commande." "Could not reach the Memoria repository ($1). Check the Internet connection, then run the same command again.")"
+  fi
+}
+
 # 2) cloner ou mettre à jour — avec GARDE ANTI-ÉCRASEMENT : si le dépôt local
 #    contient des modifications, on REFUSE de faire un reset --hard dessus
 #    (protège une machine de développement d'une relance accidentelle).
@@ -75,12 +121,45 @@ if [ -d "$DEST/.git" ]; then
   if [ -n "$(git -C "$DEST" status --porcelain)" ]; then
     err "$(t "Des modifications locales existent dans $DEST : ce script est réservé aux installations propres. Utilise plutôt : memoria update" "$DEST has local changes: this script is only for clean installs. Use this instead: memoria update")"
   fi
-  say "$(t "Mise à jour du dépôt dans $DEST" "Updating the repository in $DEST")"
-  git -C "$DEST" fetch --depth 1 origin "$BRANCH"
-  git -C "$DEST" checkout "$BRANCH"
-  git -C "$DEST" reset --hard "origin/$BRANCH"
+  # Installation existante : elle garde SA branche (celle que `memoria update`
+  # suit déjà), sauf demande explicite. Sans cela, une relance de l'installateur
+  # basculait un clone de développement (memoria-v1) sur le canal stable, par
+  # un reset --hard. Tête détachée (aucune branche) : canal par défaut.
+  if [ -z "$BRANCH_ASKED" ]; then
+    BRANCH="$(git -C "$DEST" symbolic-ref --short -q HEAD || true)"
+    [ -n "$BRANCH" ] || BRANCH="$DEFAULT_BRANCH"
+  fi
+  check_branch origin "$DEST"
+  say "$(t "Mise à jour du dépôt dans $DEST (branche $BRANCH)" "Updating the repository in $DEST (branch $BRANCH)")"
+  # Un clone partiel ne suit qu'UNE branche (celle du clone) : pour changer de
+  # canal, on ajoute la nouvelle à ce que suit origin. Sans cela origin/<branche>
+  # n'était jamais créée, `checkout` ne la trouvait pas et `memoria update` ne
+  # pouvait pas la suivre ensuite.
+  FETCH_SPECS="$(git -C "$DEST" config --get-all remote.origin.fetch || true)"
+  if ! printf '%s\n' "$FETCH_SPECS" | grep -qxF -e '+refs/heads/*:refs/remotes/origin/*' -e "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"; then
+    git -C "$DEST" remote set-branches --add origin "$BRANCH"
+  fi
+  # --depth 1 seulement sur un clone déjà partiel : sur un clone complet, il le
+  # rendrait partiel et couperait son historique.
+  if [ "$(git -C "$DEST" rev-parse --is-shallow-repository)" = true ]; then
+    git -C "$DEST" fetch --depth 1 origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+  else
+    git -C "$DEST" fetch origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH"
+    # Clone complet = sans doute un poste de développement : des commits locaux
+    # pas encore publiés seraient effacés par le reset --hard ci-dessous. La
+    # garde ci-dessus ne voit que les fichiers modifiés, pas les commits. (Sur un
+    # clone partiel, l'historique coupé rendrait ce calcul faux, et l'installateur
+    # n'y laisse jamais de commit local.)
+    if git -C "$DEST" show-ref --verify -q "refs/heads/$BRANCH" &&
+      [ "$(git -C "$DEST" rev-list --count "origin/$BRANCH..refs/heads/$BRANCH")" != 0 ]; then
+      err "$(t "La branche $BRANCH de $DEST contient des commits qui ne sont pas sur le dépôt : ce script les effacerait. Utilise plutôt : memoria update" "The $BRANCH branch in $DEST has commits that are not on the repository: this script would erase them. Use this instead: memoria update")"
+    fi
+  fi
+  git -C "$DEST" checkout -q "$BRANCH"
+  git -C "$DEST" reset -q --hard "origin/$BRANCH"
 else
-  say "$(t "Clonage de Memoria dans $DEST" "Cloning Memoria into $DEST")"
+  check_branch "$REPO_URL"
+  say "$(t "Clonage de Memoria dans $DEST (branche $BRANCH)" "Cloning Memoria into $DEST (branch $BRANCH)")"
   git clone --branch "$BRANCH" --depth 1 "$REPO_URL" "$DEST"
 fi
 
@@ -89,17 +168,22 @@ fi
 # AUCUNE compilation native — better-sqlite3 et sqlite-vec passent par des binaires
 # précompilés (prebuild-install). Le piège classique « Xcode / node-gyp » ne se
 # produit pas. Sur une connexion lente, compter plutôt 1 à 3 min.
-# ⚠️ `install` et non `ci` alors qu'un package-lock.json est versionné : le lock
-#    peut être réécrit et résoudre d'autres versions que celles sur lesquelles la
-#    suite de tests est verte. À basculer sur `npm ci` — voir docs/v3/TODO.md T18.
+# `ci` et non `install` : les dépendances installées sont EXACTEMENT celles du
+# package-lock.json versionné, celles sur lesquelles la suite de tests est verte.
+# `install` pouvait réécrire le lock et résoudre d'autres versions (et salir le
+# clone, ce qui bloquait ensuite `memoria update`).
 say "$(t "Installation des dépendances (1 à 2 min)…" "Installing dependencies (1 to 2 min)…")"
-npm --prefix "$DEST" install --no-audit --no-fund
-# ⚠️ Ce build ne pose PAS le marqueur `.memoria-built-sha` (seul `memoria update`
-#    l'écrit) : après une installation neuve, `GET /v1/health` renvoie donc
-#    `built_sha: null` et on ne peut pas savoir à distance quelle version tourne.
-#    Voir docs/v3/TODO.md T18 et docs/v3/INSTALLER-ET-METTRE-A-JOUR.md § 9.
+npm --prefix "$DEST" ci --no-audit --no-fund
 say "$(t "Construction…" "Building…")"
 npm --prefix "$DEST" run build
+# Marqueur de build : la révision réellement construite, posée APRÈS le build
+# seulement (set -e : un build raté sort avant, et rien ne prétend qu'il a eu
+# lieu). Sans lui, après une installation neuve, GET /v1/health renvoyait
+# `built_sha: null` : impossible de savoir quelle révision tournait, et le
+# premier `memoria update` reconstruisait pour rien. Format COURT, comme
+# `memoria update` le compare (packages/daemon/src/update.ts, gitSha) : un SHA
+# long ne serait jamais égal et relancerait un build à chaque mise à jour.
+git -C "$DEST" rev-parse --short HEAD >"$DEST/.memoria-built-sha"
 
 # 4) raccourci CLI 'memoria' dans ~/.local/bin — node est résolu AU RUNTIME
 #    (command -v node), avec repli sur le chemin figé au moment de l'install
