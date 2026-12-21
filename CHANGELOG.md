@@ -49,7 +49,11 @@ publiées. Pour suivre le développement au jour le jour, ajoutez `MEMORIA_BRANC
 - `memoria doctor` signale l'absence de moteur d'intelligence ou de moteur de recherche par le sens.
 
 **Votre vie privée**
-- Rien qui touche à la paie, à la santé ou à l'identité ne part vers un modèle.
+- Par défaut, rien qui touche à la paie, à la santé ou à l'identité ne part vers un modèle.
+- Le filtre sensible est rangé par catégories (paie, administratif, banque, identité, santé, accès…).
+  Vous pouvez en autoriser pour vos propres agents, par exemple votre administratif
+  (`[triage] sensitive_allow = ["admin"]`) : ces souvenirs restent dans la mémoire privée de l'agent et
+  n'entrent jamais dans l'espace d'équipe.
 - Les secrets sont masqués avant tout envoi : codes à usage unique, IBAN, numéros de carte, jetons
   d'accès.
 - Un journal montre ce qui a quitté la machine.
@@ -58,6 +62,10 @@ publiées. Pour suivre le développement au jour le jour, ajoutez `MEMORIA_BRANC
 - Épingler un souvenir, lui donner une date d'expiration.
 - Chaque souvenir rappelé indique pourquoi il remonte et s'il est contesté ou remplacé.
 - Les agents peuvent dire quels souvenirs les ont aidés : le classement apprend de ces retours.
+- Un rappel plus juste : un souvenir qui n'a qu'un mot en commun avec la question ne passe plus pour
+  proche par le sens, et être souvent rappelé ne fait plus monter un souvenir (seuls les retours « utile »
+  comptent). Mesuré sur 25 questions réelles : le bon souvenir arrive en tête 22 fois au lieu de 18, et
+  la part de hors-sujet dans les trois premiers passe de 40 % à 13 %.
 - Nouveaux outils pour les agents : `memoria_brief` (où en est un sujet), `memoria_correct`,
   `memoria_pin`, `memoria_set_expiry`, `memoria_feedback`, `memoria_capture_status`, `memoria_ideas`.
 
@@ -90,6 +98,12 @@ publiées. Pour suivre le développement au jour le jour, ajoutez `MEMORIA_BRANC
   modifications ou des commits locaux.
 
 **Rapidité et stabilité**
+- Sur macOS, le service tourne avec la priorité d'une application au lieu d'être bridé comme un service
+  de fond : un rappel qui pouvait prendre 30 s quand le disque était occupé répond en une seconde.
+- L'écran des récurrences s'affiche tout de suite : le calcul se fait après, borné, au plus toutes les
+  6 heures (il pouvait figer le service deux minutes sur une grosse mémoire).
+- Chaque rappel note le temps de processeur et les attentes, pour savoir si une lenteur vient du calcul,
+  du disque ou d'un verrou.
 - Le rappel ne cherche plus que dans les souvenirs rappelables : il est nettement plus rapide sur une
   grosse mémoire.
 - Le service ne se fige plus pendant les gros travaux (carte, tri, réparation de l'index, imports).
@@ -217,7 +231,10 @@ day-to-day development instead, put `MEMORIA_BRANCH=memoria-v1` before `sh` in t
 - `memoria doctor` reports a missing intelligence engine or a missing embedding engine.
 
 **Your privacy**
-- Nothing about payroll, health or identity is ever sent to a model.
+- By default, nothing about payroll, health or identity is ever sent to a model.
+- The sensitive filter is grouped by category (payroll, admin, banking, identity, health, access…).
+  You can allow some for your own agents, for example your paperwork (`[triage] sensitive_allow =
+  ["admin"]`): those memories stay in the agent's private memory and never enter the team space.
 - Secrets are masked before anything leaves: one-time codes, IBANs, card numbers, access tokens.
 - A log shows what left the machine.
 
@@ -225,6 +242,10 @@ day-to-day development instead, put `MEMORIA_BRANCH=memoria-v1` before `sh` in t
 - Pin a memory, or give it an expiry date.
 - Every recalled memory says why it came up and whether it is disputed or replaced.
 - Agents can report which memories helped them, and ranking learns from that feedback.
+- Fairer recall: a memory that shares a single word with the question no longer counts as close in
+  meaning, and being recalled often no longer pushes a memory up (only "useful" feedback counts).
+  Measured on 25 real questions: the right memory comes first 22 times instead of 18, and off-topic
+  results in the top three drop from 40% to 13%.
 - New tools for agents: `memoria_brief` (where a topic stands), `memoria_correct`, `memoria_pin`,
   `memoria_set_expiry`, `memoria_feedback`, `memoria_capture_status`, `memoria_ideas`.
 
@@ -255,6 +276,11 @@ day-to-day development instead, put `MEMORIA_BRANCH=memoria-v1` before `sh` in t
   changes or commits.
 
 **Speed and stability**
+- On macOS, the service runs with an app's priority instead of being throttled like a background job: a
+  recall that could take 30 s while the disk was busy now answers in about a second.
+- The recurrences screen shows up at once: the detection runs afterwards, bounded, at most every 6 hours
+  (it could freeze the service for two minutes on a large memory).
+- Every recall logs its CPU time and its waits, so a slowdown can be traced to computing, disk or a lock.
 - Recall now searches only the memories that can be recalled, so it is much faster on a large memory.
 - The service no longer freezes during heavy work (map, triage, index repair, imports).
 - Updating from the interface button also works when the service runs in the background, and it resumes
