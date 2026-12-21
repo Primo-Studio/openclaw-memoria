@@ -1386,6 +1386,7 @@ export const de: Messages = {
   'patterns.dismiss_body': 'Memoria schlägt es nicht mehr vor. Die betroffenen Erinnerungen bleiben unverändert.',
   'patterns.consolidated_toast': 'Muster zu einer einzigen Erinnerung zusammengeführt.',
   'patterns.dismissed_toast': 'Muster verworfen.',
+  'patterns.changed_toast': 'Dieses Muster hat sich inzwischen geändert, nichts wurde ausgeführt. Prüfe die aktualisierte Karte, bevor du entscheidest.',
   'procedures.list_title': 'Gelerntes Know-how',
   'procedures.list_hint': 'Jede Ausführung zählt: Was funktioniert, steigt auf; was scheitert, wird notiert.',
   'procedures.no_execution': 'Nie ausgeführt',

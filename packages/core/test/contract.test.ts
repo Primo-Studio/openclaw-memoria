@@ -85,11 +85,14 @@ describe('storeFact & recall', () => {
     expect(result.tokens).toBeGreaterThan(0)
   })
 
-  it('le recall incrémente recall_count (compteurs vivants, pas morts)', () => {
+  it('le recall incrémente recall_count (compteurs vivants, pas morts)', async () => {
     const a = m.pairAssistant({ type: 'claude-code' })
     const fact = m.storeFact({ instance: a.assistant_instance_id, content: 'Néto préfère le café sans sucre' })
     m.recall({ instance: a.assistant_instance_id, query: 'café sucre' })
     const store = m['openContent'](m.paths.assistantDb(a.assistant_instance_id))
+    // Écrits après la réponse, au tour suivant de la boucle d'événements.
+    expect(store.getFact(fact.id)!.recall_count).toBe(0)
+    await new Promise(r => setImmediate(r))
     const updated = store.getFact(fact.id)!
     expect(updated.recall_count).toBe(1)
     expect(updated.last_accessed_at).not.toBeNull()

@@ -156,9 +156,22 @@ export function queryTokens(query: string): string[] {
     .filter(t => t.length > 0)
 }
 
-/** Échappe une requête utilisateur en expression FTS5 sûre (tokens cités, OR). */
+/**
+ * Mots au plus envoyés à la recherche plein texte (les premiers de la
+ * requête, doublons compris). Pourquoi : chaque mot est un OU de plus pour
+ * FTS5, et la coupe à 2 000 caractères (MAX_RECALL_QUERY_CHARS) laisse encore
+ * environ 250 mots. Mesuré le 21/12/2026 sur une base de 22 000 faits actifs,
+ * requêtes de 2 000 caractères faites de faits réels mis bout à bout :
+ * rappel plein texte 234 à 298 ms à chaud, jusqu'à 707 ms à froid. Les
+ * requêtes des agents font moins de 20 mots : 64 ne changent rien pour elles.
+ * Les filtres qui exigent TOUS les mots (oubli par requête) relisent toute la
+ * requête avec queryTokens, non bornée.
+ */
+export const MAX_FTS_QUERY_TOKENS = 64
+
+/** Échappe une requête utilisateur en expression FTS5 sûre (tokens cités, OR, MAX_FTS_QUERY_TOKENS au plus). */
 export function toFtsQuery(query: string): string | null {
-  const tokens = queryTokens(query)
+  const tokens = queryTokens(query).slice(0, MAX_FTS_QUERY_TOKENS)
   if (tokens.length === 0) return null
   return tokens.map(t => `"${t.replaceAll('"', '')}"`).join(' OR ')
 }

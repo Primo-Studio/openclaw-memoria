@@ -16,12 +16,85 @@ export const LOOP_BLOCK_WARN_MS = 5_000
 const SLOT_MS = 60_000
 const SLOTS = 15
 
+/** Retard de la boucle au-delà duquel le détecteur de blocage écrit une ligne. */
+export const LOOP_STALL_LOG_MS = 2_000
+/** Période du détecteur de blocage. */
+export const LOOP_STALL_CHECK_MS = 500
+
 export interface LoopMonitor {
   snapshot(): DaemonResponsiveness
   stop(): void
 }
 
-export function startLoopMonitor(slotMs: number = SLOT_MS): LoopMonitor {
+export interface StallDetectorOptions {
+  /** Période de la minuterie (défaut LOOP_STALL_CHECK_MS). */
+  intervalMs?: number
+  /** Retard au-delà duquel une ligne est écrite (défaut LOOP_STALL_LOG_MS). */
+  thresholdMs?: number
+  /** Sortie (défaut : sortie d'erreur du processus). */
+  write?: (line: string) => void
+}
+
+/**
+ * Détecteur léger de blocage de la boucle d'événements. Pourquoi : les
+ * blocages de 25 à 30 s du daemon ne se voyaient que par leur durée ; sans
+ * savoir si le processus CALCULAIT ou ATTENDAIT (disque, verrou SQLite,
+ * bridage du système), la cause restait supposée.
+ *
+ * Une minuterie de 500 ms relève l'heure, le processeur consommé
+ * (process.cpuUsage, utilisateur + système) et les changements de contexte
+ * volontaires (process.resourceUsage). Quand elle se réveille avec plus de
+ * 2 s de retard, une ligne part sur la sortie d'erreur :
+ *   [memoria-daemon] boucle bloquée retard=30367 ms=30867 cpu=812 vcsw=2950 (attente)
+ * `ms` = temps écoulé depuis le relevé précédent (le blocage compris), sur
+ * lequel `cpu` (ms) et `vcsw` sont comptés. Processeur au moins égal à la
+ * moitié de `ms` : « calcul » ; sinon « attente ».
+ *
+ * Lecture de vcsw sous macOS, qui compte les attentes de LECTURE DISQUE mais
+ * pas les sommeils ni les verrous : cpu bas et vcsw élevé, attente disque
+ * (pages froides) ; cpu bas et vcsw proche de 0, verrou SQLite, sommeil ou
+ * bridage du processus par l'ordonnanceur ; cpu proche de `ms`, calcul.
+ * Mesuré le 21/12/2026 (Node 22) : 3 000 lectures de 4 Ko hors du cache =
+ * 2 906 vcsw (371 à 382 ms, 44 à 53 ms de processeur) ; les mêmes en cache,
+ * Atomics.wait ou setTimeout de 300 ms, et 2 s d'attente d'un verrou SQLite
+ * tenu par un autre processus = 0. Linux compte TOUTES les attentes
+ * volontaires (sommeil, verrou, disque) : vcsw n'y départage pas.
+ * Pas d'étiquette « attente disque » écrite d'office : les compteurs couvrent
+ * tout l'intervalle depuis le relevé précédent, y compris le travail juste
+ * avant le blocage (un rappel à froid fait à lui seul environ 1 500 vcsw) ;
+ * un verrou de 5 s qui le suit serait mal nommé. Les chiffres bruts restent
+ * sur la ligne. Coût : trois lectures de compteurs toutes les 500 ms.
+ */
+export function startStallDetector(opts: StallDetectorOptions = {}): { stop(): void } {
+  const intervalMs = opts.intervalMs ?? LOOP_STALL_CHECK_MS
+  const thresholdMs = opts.thresholdMs ?? LOOP_STALL_LOG_MS
+  const write = opts.write ?? ((line: string) => void process.stderr.write(`${line}\n`))
+  let lastAt = performance.now()
+  let lastCpu = process.cpuUsage()
+  let lastVcsw = process.resourceUsage().voluntaryContextSwitches
+  const timer = setInterval(() => {
+    const now = performance.now()
+    const cpu = process.cpuUsage()
+    const vcsw = process.resourceUsage().voluntaryContextSwitches
+    const elapsed = now - lastAt
+    const lag = elapsed - intervalMs
+    if (lag > thresholdMs) {
+      const cpuMs = Math.round((cpu.user - lastCpu.user + cpu.system - lastCpu.system) / 1000)
+      const kind = cpuMs * 2 >= elapsed ? 'calcul' : 'attente'
+      write(
+        `[memoria-daemon] boucle bloquée retard=${Math.round(lag)} ms=${Math.round(elapsed)} cpu=${cpuMs} vcsw=${vcsw - lastVcsw} (${kind})`,
+      )
+    }
+    lastAt = now
+    lastCpu = cpu
+    lastVcsw = vcsw
+  }, intervalMs)
+  timer.unref()
+  return { stop: () => clearInterval(timer) }
+}
+
+export function startLoopMonitor(slotMs: number = SLOT_MS, stall: StallDetectorOptions = {}): LoopMonitor {
+  const detector = startStallDetector(stall)
   const histogram = monitorEventLoopDelay({ resolution: 20 })
   histogram.enable()
   /** Maxima des minutes écoulées, la plus récente en dernier. */
@@ -46,6 +119,7 @@ export function startLoopMonitor(slotMs: number = SLOT_MS): LoopMonitor {
     },
     stop: () => {
       clearInterval(timer)
+      detector.stop()
       histogram.disable()
     },
   }

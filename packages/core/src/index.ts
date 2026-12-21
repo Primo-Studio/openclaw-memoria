@@ -17,9 +17,11 @@ export { scoreFact, passesClientIsolation } from './engine/scoring.js'
 export {
   applyRecallCutoff,
   buildRecallBlocks,
+  clampRecallQuery,
   compactRecall,
   formatRecallBlocks,
   rankEntities,
+  MAX_RECALL_QUERY_CHARS,
   RECALL_CUTOFF_FLOOR,
 } from './engine/recall-format.js'
 export type { EntityCandidate, FormatRecallBlocksOptions } from './engine/recall-format.js'

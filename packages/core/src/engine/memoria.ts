@@ -124,7 +124,7 @@ import { DEFAULT_GROK_MAX_CALLS_PER_DAY } from '../llm/grok.js'
 import { CapturePipeline, type CaptureTurnInput, type CaptureTurnResult } from './capture.js'
 import type { WalReplaySummary } from './wal.js'
 import { isProceduralQuery, passesClientIsolation, scoreFact } from './scoring.js'
-import { applyRecallCutoff, buildRecallBlocks, rankEntities } from './recall-format.js'
+import { applyRecallCutoff, buildRecallBlocks, clampRecallQuery, rankEntities } from './recall-format.js'
 import { localMachineId, nextRev } from '../sync/clock.js'
 import { contentHash } from '../sync/merge.js'
 import { SyncEngine, type SyncConfig } from '../sync/engine.js'
@@ -341,8 +341,6 @@ export const COGNITION_LLM_PER_PASS = 100
 export const DEFAULT_SUBSCRIPTION_WINDOWS_PER_CALL = 5
 /** Graphe : faits par appel avec un moteur par abonnement (même raison). */
 export const DEFAULT_SUBSCRIPTION_FACTS_PER_CALL = 10
-/** Faits rangés par thème entre deux retours à la boucle d'événements. */
-const COGNITION_TOPIC_SLICE = 20
 /**
  * Extractions ratées d'affilée qui arrêtent un rattrapage LLM. Chez un
  * fournisseur cloud, isAvailable() veut dire « clé présente » : une API en
@@ -351,6 +349,29 @@ const COGNITION_TOPIC_SLICE = 20
 const COGNITION_LLM_MAX_CONSECUTIVE_FAILURES = 3
 /** Les amas se recalculent au plus une fois par jour hors rattrapage. */
 const CLUSTER_REBUILD_INTERVAL_MS = 24 * 60 * 60 * 1000
+/**
+ * Attente maximale du verrou d'écriture pour les compteurs différés du rappel,
+ * le temps de leur seule transaction (5 000 ms pour toute autre écriture). Les
+ * compteurs ne valent pas de figer le daemon : derrière le verrou d'un autre
+ * processus, la boucle restait bloquée 5,5 s après le rappel (mesuré).
+ */
+const RECALL_TOUCH_BUSY_MS = 50
+/**
+ * Réessais des compteurs d'une base verrouillée : 1, 2, 4, 8 puis 16 s après
+ * l'échec précédent (31 s en tout), puis abandon journalisé. Un verrou d'import
+ * ou de synchronisation dure quelques secondes ; chaque essai raté coûte au
+ * plus RECALL_TOUCH_BUSY_MS.
+ */
+const RECALL_TOUCH_RETRY_MS = [1_000, 2_000, 4_000, 8_000, 16_000]
+/**
+ * Les récurrences d'une instance se recalculent au plus une fois toutes les
+ * 6 heures (écran Récurrences, option de fond auto_patterns). Pourquoi : l'écran
+ * relançait la détection à chaque ouverture, d'un bloc, avant de répondre ; le
+ * 20/12/2026 une ouverture a figé le daemon 2 min 15 s. Bornée, elle coûte
+ * encore 250 ms sur la plus grosse base : inutile de la refaire à chaque
+ * ouverture, les récurrences se forment sur des jours.
+ */
+export const PATTERN_DETECT_INTERVAL_MS = 6 * 60 * 60 * 1000
 /**
  * Au-delà, le recalcul des amas est sauté : son coût croît comme le carré du
  * nombre de faits (mesuré sur données fictives : 0,1 s pour 1 000 faits, 0,9 s
@@ -700,6 +721,16 @@ export class Memoria {
   private cognitionEngines = new WeakMap<ContentStore, CognitionEngine>()
   private topicEngines = new WeakMap<ContentStore, TopicEngine>()
   private readonly patternEngines = new WeakMap<ContentStore, PatternEngine>()
+  /** Compteurs d'usage du rappel pas encore écrits, par base (voir queueRecallTouches). */
+  private readonly pendingRecallTouches = new Map<ContentStore, string[]>()
+  private recallTouchFlushQueued = false
+  /** Bases verrouillées à l'écriture des compteurs : essais ratés et heure du prochain (voir writeRecallTouches). */
+  private readonly recallTouchRetries = new Map<ContentStore, { attempts: number; dueAt: number }>()
+  private recallTouchRetryTimer: NodeJS.Timeout | null = null
+  /** Dernière détection de récurrences lancée, par instance (voir PATTERN_DETECT_INTERVAL_MS). */
+  private readonly patternDetectedAt = new Map<string, number>()
+  /** Instances dont une détection différée attend son tour (une seule à la fois par instance). */
+  private readonly patternDetectQueued = new Set<string>()
   private readonly proceduralEngines = new WeakMap<ContentStore, ProceduralEngine>()
   private readonly feedbackEngines = new WeakMap<ContentStore, FeedbackEngine>()
   private readonly clusterEngines = new WeakMap<ContentStore, ClusterEngine>()
@@ -1747,6 +1778,9 @@ export class Memoria {
    */
   async recallSemantic(input: RecallInput): Promise<RecallResult> {
     this.assertOpen()
+    // Coupée AVANT la garde sensible et les vecteurs : ils lisaient sinon
+    // toute la requête (voir MAX_RECALL_QUERY_CHARS).
+    input = { ...input, query: clampRecallQuery(input.query) }
     const provider = await this.ensureEmbeddings()
     // Sans moteur : panne seulement si un moteur est épinglé dans la config et
     // indisponible (Ollama arrêté…), notée à la résolution du profil. Aucun
@@ -1796,11 +1830,129 @@ export class Memoria {
     return this.engines.snapshot()
   }
 
+  /**
+   * Met de côté les compteurs d'usage d'un rappel (recall_count, dernier
+   * accès) ; ils sont écrits par lot après la réponse, au tour suivant de la
+   * boucle (setImmediate), une transaction par base pour tous les rappels en
+   * attente. Pourquoi : c'était la seule écriture du rappel, faite pendant la
+   * réponse ; derrière un verrou SQLite elle la retenait jusqu'à 5 s
+   * (busy_timeout), et 2 963 ms sur 3 066 ms dans l'essai du verrou tenu 3 s.
+   * Un même fait rappelé deux fois compte deux fois, comme avant.
+   */
+  private queueRecallTouches(byStore: Map<ContentStore, string[]>): void {
+    for (const [store, ids] of byStore) {
+      const pending = this.pendingRecallTouches.get(store)
+      if (pending) pending.push(...ids)
+      else this.pendingRecallTouches.set(store, [...ids])
+    }
+    if (this.recallTouchFlushQueued || this.pendingRecallTouches.size === 0) return
+    this.recallTouchFlushQueued = true
+    setImmediate(() => {
+      this.recallTouchFlushQueued = false
+      this.writeRecallTouches(false)
+    })
+  }
+
+  /**
+   * Écrit tout de suite TOUS les compteurs d'usage en attente, en attendant
+   * le verrou d'écriture comme toute écriture (busy_timeout de 5 s). Appelé à
+   * la fermeture et par les tests qui relisent recall_count.
+   */
+  flushRecallTouches(): void {
+    this.writeRecallTouches(true)
+  }
+
+  /**
+   * Écriture des compteurs en attente. `all` (fermeture, tests) : tout, avec
+   * l'attente normale du verrou. Sinon (après une réponse, au réessai) :
+   * attente du verrou bornée à RECALL_TOUCH_BUSY_MS ; une base verrouillée
+   * garde ses compteurs et sera réessayée (RECALL_TOUCH_RETRY_MS), les bases
+   * en attente de réessai sont laissées jusqu'à leur heure. Pourquoi :
+   * derrière le verrou d'un autre processus, l'écriture figeait la boucle
+   * pendant tout le busy_timeout, 5 523 ms mesurés après un rappel, et 5 s de
+   * plus par base verrouillée ; /v1/health et les appels MCP attendaient.
+   * Une autre erreur (base fermée…) est journalisée : les compteurs sont
+   * perdus, rien d'autre.
+   */
+  private writeRecallTouches(all: boolean): void {
+    if (all && this.recallTouchRetryTimer) {
+      clearTimeout(this.recallTouchRetryTimer)
+      this.recallTouchRetryTimer = null
+    }
+    const now = Date.now()
+    for (const [store, ids] of [...this.pendingRecallTouches]) {
+      const retry = this.recallTouchRetries.get(store)
+      if (!all && retry && retry.dueAt > now) continue
+      this.pendingRecallTouches.delete(store)
+      try {
+        if (all) store.touchFacts(ids)
+        else withBusyTimeout(store.db, RECALL_TOUCH_BUSY_MS, () => store.touchFacts(ids))
+        this.recallTouchRetries.delete(store)
+      } catch (err) {
+        if (!all && isSqliteBusy(err)) {
+          this.deferRecallTouches(store, ids, retry?.attempts ?? 0)
+          continue
+        }
+        this.recallTouchRetries.delete(store)
+        console.warn(`[memoria] compteurs du rappel non écrits (${ids.length} faits) :`, (err as Error).message)
+      }
+    }
+    this.armRecallTouchRetry()
+  }
+
+  /** Base verrouillée : compteurs remis en attente pour l'essai suivant, ou abandonnés après le dernier. */
+  private deferRecallTouches(store: ContentStore, ids: string[], failed: number): void {
+    const delay = RECALL_TOUCH_RETRY_MS[failed]
+    if (delay === undefined) {
+      this.recallTouchRetries.delete(store)
+      console.warn(`[memoria] compteurs du rappel abandonnés (${ids.length} faits) : base verrouillée à ${failed + 1} essais`)
+      return
+    }
+    const pending = this.pendingRecallTouches.get(store)
+    if (pending) pending.push(...ids)
+    else this.pendingRecallTouches.set(store, ids)
+    this.recallTouchRetries.set(store, { attempts: failed + 1, dueAt: Date.now() + delay })
+  }
+
+  /** Minuterie du prochain réessai (la plus proche des bases en attente), sans retenir le processus. */
+  private armRecallTouchRetry(): void {
+    if (this.recallTouchRetryTimer) {
+      clearTimeout(this.recallTouchRetryTimer)
+      this.recallTouchRetryTimer = null
+    }
+    if (this.closed) return
+    let next = Infinity
+    for (const [store, retry] of this.recallTouchRetries) {
+      if (this.pendingRecallTouches.has(store)) next = Math.min(next, retry.dueAt)
+      else this.recallTouchRetries.delete(store)
+    }
+    if (next === Infinity) return
+    this.recallTouchRetryTimer = setTimeout(() => {
+      this.recallTouchRetryTimer = null
+      this.writeRecallTouches(false)
+    }, Math.max(0, next - Date.now()))
+    this.recallTouchRetryTimer.unref()
+  }
+
   private performRecall(
     input: RecallInput,
     search: (store: ContentStore, query: string, opts: FtsSearchOptions) => FtsHit[],
   ): RecallResult {
     const startedAt = Date.now()
+    // Processeur et changements de contexte VOLONTAIRES consommés pendant le
+    // rappel, notés à l'audit à côté de ms=. Lecture sous macOS, qui compte
+    // les attentes de lecture disque mais pas les sommeils ni les verrous :
+    // cpu bas et vcsw élevé, attente disque (pages froides) ; cpu bas et vcsw
+    // proche de 0, verrou SQLite, sommeil ou bridage du processus ; cpu
+    // proche de ms=, calcul. Mesuré le 21/12/2026 sur la plus grosse base :
+    // premier rappel à froid « ms=230 cpu=61 vcsw=1503 », le même à chaud
+    // « ms=13 cpu=11 vcsw=0 » ; 2 s d'attente d'un verrou SQLite, vcsw=0.
+    // Linux compte toutes les attentes volontaires, sommeils compris.
+    // Coût de la mesure : quelques microsecondes.
+    const cpuAtStart = process.cpuUsage()
+    const vcswAtStart = process.resourceUsage().voluntaryContextSwitches
+    // Requête bornée aussi pour l'appel direct au moteur (voir MAX_RECALL_QUERY_CHARS).
+    input = { ...input, query: clampRecallQuery(input.query) }
     const instance = this.mustInstance(input.instance)
     const budget = input.token_budget ?? DEFAULT_TOKEN_BUDGET
     const limit = input.limit ?? DEFAULT_RECALL_LIMIT
@@ -2016,7 +2168,9 @@ export class Memoria {
       byStore.set(s.store, arr)
     }
     // Un aperçu ne laisse aucune trace : ni compteur, ni « dernier accès ».
-    if (!input.preview) for (const [store, ids] of byStore) store.touchFacts(ids)
+    // Écrits APRÈS la réponse (voir queueRecallTouches) : c'était la seule
+    // écriture du rappel, une transaction par base dans le temps de la réponse.
+    if (!input.preview) this.queueRecallTouches(byStore)
 
     // Marque les souvenirs CONTESTÉS (révision proposée, pas encore tranchée).
     // Fait après la sélection : une seule requête par DB, sur les seuls ids
@@ -2060,7 +2214,7 @@ export class Memoria {
         // Format PARSABLE (`clé=valeur`) : `doctor` en dérive latence et coût en
         // tokens sans table de métriques dédiée ni migration. Aucune donnée
         // sensible — que des compteurs.
-        reason: `returned=${selected.length} tokens=${tokens} ms=${Date.now() - startedAt}`,
+        reason: `returned=${selected.length} tokens=${tokens} ms=${Date.now() - startedAt} ${recallCpuMetrics(cpuAtStart, vcswAtStart)}`,
       })
     }
 
@@ -2472,7 +2626,10 @@ export class Memoria {
           // en pause. Les autres (validés, partagés, hérités, thèmes supprimés
           // par un oubli) n'ont pas à partir au LLM hors du rattrapage plafonné.
           await topics.assignFact(id, { labelLlm: processedNow.has(id) && !overBudgetNow.has(id) && this.isEnabled() })
-          if ((i + 1) % COGNITION_TOPIC_SLICE === 0) await yieldToEventLoop()
+          // La main est rendue après CHAQUE fait. Tous les 20 faits, une rafale
+          // de 200 store_fact faisait des blocs de 0,5 à 0,7 s sur une base
+          // de 13 178 thèmes (mesuré le 21/12/2026).
+          await yieldToEventLoop()
         }
       } catch (err) {
         result.errors++
@@ -2821,6 +2978,38 @@ export class Memoria {
     return { proposed: result.proposed.length }
   }
 
+  /**
+   * Détection des récurrences en arrière-plan, pour l'écran : programmée APRÈS
+   * l'appel (setImmediate, la réponse part d'abord), au plus une fois toutes les
+   * PATTERN_DETECT_INTERVAL_MS par instance. La détection est synchrone : deux
+   * ne peuvent pas tourner en même temps, et l'heure est vérifiée au moment de
+   * lancer, donc deux ouvertures rapprochées n'en lancent qu'une. Une erreur est
+   * journalisée, jamais levée (elle tuerait le daemon hors de toute requête).
+   */
+  schedulePatternDetection(instanceId: string): void {
+    if (this.closed || this.patternDetectQueued.has(instanceId)) return
+    this.patternDetectQueued.add(instanceId)
+    setImmediate(() => {
+      this.patternDetectQueued.delete(instanceId)
+      this.detectPatternsIfDue(instanceId)
+    })
+  }
+
+  /** Lance la détection si la dernière date de plus de PATTERN_DETECT_INTERVAL_MS. Vrai si elle a tourné. */
+  private detectPatternsIfDue(instanceId: string): boolean {
+    if (this.closed) return false
+    const last = this.patternDetectedAt.get(instanceId)
+    if (last !== undefined && Date.now() - last < PATTERN_DETECT_INTERVAL_MS) return false
+    this.patternDetectedAt.set(instanceId, Date.now())
+    try {
+      this.detectPatterns(instanceId)
+      return true
+    } catch (err) {
+      console.warn(`[memoria] détection des récurrences sur ${instanceId} en échec :`, (err as Error).message)
+      return false
+    }
+  }
+
   listPatterns(instanceId: string): Pattern[] {
     this.assertOpen()
     const db = this.registry.dbForInstance(instanceId)
@@ -2837,13 +3026,28 @@ export class Memoria {
    * navigable et réversible. Avant : accept() ne changeait rien à la mémoire ;
    * PatternEngine.consolidate (jamais câblé) aurait supersédé TOUS les
    * membres sans remplaçant — perte nette de souvenirs.
+   *
+   * `shown` = la récurrence telle que l'écran l'a affichée (membres et fait
+   * canonique). Si la ligne en base diffère, ou n'est plus proposée, rien
+   * n'est tranché et `changed` est vrai : l'écran recharge la carte. Pourquoi :
+   * la détection tourne après la liste (voir schedulePatternDetection) et
+   * peut, entre l'affichage et le clic, changer les membres et le fait
+   * canonique ; « Consolider » supersédait alors des faits que la carte ne
+   * montrait pas (reproduit : 4 faits supersédés au lieu de 2, le fait
+   * canonique affiché supersédé lui aussi).
    */
-  decidePattern(instanceId: string, patternId: string, decision: 'accept' | 'dismiss'): { ok: boolean; superseded: number } {
+  decidePattern(
+    instanceId: string,
+    patternId: string,
+    decision: 'accept' | 'dismiss',
+    shown?: { member_fact_ids: string[]; canonical_fact: string },
+  ): { ok: boolean; superseded: number; changed?: true } {
     this.assertOpen()
     const db = this.registry.dbForInstance(instanceId)
     if (!db || !existsSync(db.path)) return { ok: false, superseded: 0 }
     const store = this.openContent(db.path)
     const engine = this.patternFor(store)
+    if (shown && !samePattern(engine.getPattern(patternId), shown)) return { ok: false, superseded: 0, changed: true }
     let superseded = 0
     const result = decision === 'accept' ? engine.accept(patternId) : engine.dismiss(patternId)
     if (decision === 'accept' && result) {
@@ -5241,7 +5445,8 @@ export class Memoria {
             await this.proposeRevisions(inst.id)
             break
           case 'auto_patterns':
-            this.detectPatterns(inst.id)
+            // Même cadence que l'écran : au plus une fois toutes les 6 h par instance.
+            this.detectPatternsIfDue(inst.id)
             break
           case 'markdown_export':
             this.exportMarkdown(inst.id, join(this.paths.root, 'exports', inst.id), true)
@@ -6895,6 +7100,8 @@ export class Memoria {
       clearTimeout(this.cognitionTimer)
       this.cognitionTimer = null
     }
+    // Les compteurs du dernier rappel avant les bases qui les reçoivent.
+    this.flushRecallTouches()
     for (const store of this.pool.values()) store.close()
     this.pool.clear()
     this.registry.close()
@@ -7348,6 +7555,48 @@ function hideValue(message: string, value: string): string {
 function field(reason: string, key: string): string | undefined {
   const m = new RegExp(`\\b${key}=([^\\s]+)`).exec(reason)
   return m ? m[1] : undefined
+}
+
+/**
+ * `cpu=<ms> vcsw=<n>` depuis un relevé de départ : processeur utilisateur +
+ * système (process.cpuUsage, en ms) et changements de contexte volontaires
+ * (process.resourceUsage) consommés depuis.
+ */
+function recallCpuMetrics(cpuAtStart: NodeJS.CpuUsage, vcswAtStart: number): string {
+  const cpu = process.cpuUsage(cpuAtStart)
+  const vcsw = process.resourceUsage().voluntaryContextSwitches - vcswAtStart
+  return `cpu=${Math.round((cpu.user + cpu.system) / 1000)} vcsw=${vcsw}`
+}
+
+/** SQLITE_BUSY et ses variantes : une autre connexion tient le verrou. */
+function isSqliteBusy(err: unknown): boolean {
+  const code = (err as { code?: unknown } | null)?.code
+  return typeof code === 'string' && code.startsWith('SQLITE_BUSY')
+}
+
+/**
+ * Exécute `write` avec un busy_timeout de `ms`, puis remet le précédent. Sûr :
+ * tout est synchrone, aucune autre écriture ne peut passer entre les deux.
+ */
+function withBusyTimeout(db: ContentStore['db'], ms: number, write: () => void): void {
+  const previous = Number(db.pragma('busy_timeout', { simple: true }))
+  db.pragma(`busy_timeout = ${Math.max(0, Math.floor(ms))}`)
+  try {
+    write()
+  } finally {
+    db.pragma(`busy_timeout = ${previous}`)
+  }
+}
+
+/**
+ * Vrai si la récurrence en base est encore proposée, avec les mêmes membres
+ * (dans n'importe quel ordre) et le même fait canonique que ceux affichés.
+ */
+function samePattern(stored: Pattern | null, shown: { member_fact_ids: string[]; canonical_fact: string }): boolean {
+  if (!stored || stored.status !== 'proposed' || stored.canonical_fact !== shown.canonical_fact) return false
+  const a = [...stored.member_fact_ids].sort()
+  const b = [...shown.member_fact_ids].sort()
+  return a.length === b.length && a.every((id, i) => id === b[i])
 }
 
 /** Lit `clé=nombre` dans une raison d'audit (`returned=3 tokens=120 ms=41`). */

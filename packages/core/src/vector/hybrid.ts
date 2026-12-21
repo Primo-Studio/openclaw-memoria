@@ -27,6 +27,39 @@ const RRF_K = 60
  */
 const MEANING_TOP_RANK = 10
 
+/**
+ * Requête de re-filtrage des candidats du KNN : les faits de `ids` que le rappel
+ * a le droit de rendre (mêmes clauses que searchFacts).
+ *
+ * Le « + » devant superseded, lifecycle_state et scope_id interdit à SQLite de
+ * passer par leurs index : sans statistiques (ANALYZE jamais lancé), il
+ * préférait idx_facts_lifecycle et parcourait TOUS les faits actifs pour une
+ * centaine d'ids. Mesuré sur une base d'environ 22 000 faits actifs : 17,7 ms en
+ * médiane et jusqu'à 23,5 s sous bridage disque, contre 0,27 ms par la clé
+ * primaire (id=?). Les conditions sont les mêmes, les lignes rendues aussi.
+ */
+export function allowedFactsQuery(
+  ids: string[],
+  opts: Pick<FtsSearchOptions, 'includeDormant' | 'maxSensitivity' | 'scopeIds'>,
+): { sql: string; params: unknown[] } {
+  const lifecycleStates = opts.includeDormant ? ['active', 'dormant'] : ['active']
+  const maxSens = opts.maxSensitivity ?? 'normal'
+  const sensRank = maxSens === 'critical' ? 2 : maxSens === 'sensitive' ? 1 : 0
+
+  const conditions = [
+    `f.id IN (${ids.map(() => '?').join(',')})`,
+    `+f.superseded = 0`,
+    `+f.lifecycle_state IN (${lifecycleStates.map(() => '?').join(',')})`,
+    `(CASE f.sensitivity WHEN 'normal' THEN 0 WHEN 'sensitive' THEN 1 ELSE 2 END) <= ?`,
+  ]
+  const params: unknown[] = [...ids, ...lifecycleStates, sensRank]
+  if (opts.scopeIds && opts.scopeIds.length > 0) {
+    conditions.push(`+f.scope_id IN (${opts.scopeIds.map(() => '?').join(',')})`)
+    params.push(...opts.scopeIds)
+  }
+  return { sql: `SELECT f.* FROM facts f WHERE ${conditions.join(' AND ')}`, params }
+}
+
 export function hybridSearchFacts(store: ContentStore, query: string, opts: HybridSearchOptions = {}): FtsHit[] {
   const ftsHits = store.searchFacts(query, opts)
 
@@ -43,24 +76,8 @@ export function hybridSearchFacts(store: ContentStore, query: string, opts: Hybr
   if (knnHits.length === 0) return ftsHits
 
   // Re-filtrage permissions des candidats vectoriels (mêmes clauses que searchFacts)
-  const lifecycleStates = opts.includeDormant ? ['active', 'dormant'] : ['active']
-  const maxSens = opts.maxSensitivity ?? 'normal'
-  const sensRank = maxSens === 'critical' ? 2 : maxSens === 'sensitive' ? 1 : 0
-
-  const conditions = [
-    `f.id IN (${knnHits.map(() => '?').join(',')})`,
-    `f.superseded = 0`,
-    `f.lifecycle_state IN (${lifecycleStates.map(() => '?').join(',')})`,
-    `(CASE f.sensitivity WHEN 'normal' THEN 0 WHEN 'sensitive' THEN 1 ELSE 2 END) <= ?`,
-  ]
-  const params: unknown[] = [...knnHits.map(h => h.fact_id), ...lifecycleStates, sensRank]
-  if (opts.scopeIds && opts.scopeIds.length > 0) {
-    conditions.push(`f.scope_id IN (${opts.scopeIds.map(() => '?').join(',')})`)
-    params.push(...opts.scopeIds)
-  }
-  const allowedRows = store.db
-    .prepare(`SELECT f.* FROM facts f WHERE ${conditions.join(' AND ')}`)
-    .all(...params) as FactRow[]
+  const allowed = allowedFactsQuery(knnHits.map(h => h.fact_id), opts)
+  const allowedRows = store.db.prepare(allowed.sql).all(...allowed.params) as FactRow[]
   const allowedById = new Map(allowedRows.map(r => [r.id, r]))
 
   // Fusion RRF : score(d) = Σ 1/(k + rang) par branche, ramené ~0..1 par ×k/2

@@ -1386,6 +1386,7 @@ export const es: Messages = {
   'patterns.dismiss_body': 'Memoria no la volverá a proponer. Los recuerdos implicados quedan intactos.',
   'patterns.consolidated_toast': 'Recurrencia consolidada en un único recuerdo.',
   'patterns.dismissed_toast': 'Recurrencia descartada.',
+  'patterns.changed_toast': 'Esta recurrencia cambió mientras tanto, no se hizo nada. Revisa la tarjeta actualizada antes de decidir.',
   'procedures.list_title': 'Saber hacer aprendido',
   'procedures.list_hint': 'Cada ejecución cuenta: lo que funciona sube, lo que falla se anota.',
   'procedures.no_execution': 'Nunca ejecutado',

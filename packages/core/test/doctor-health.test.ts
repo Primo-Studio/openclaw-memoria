@@ -73,6 +73,18 @@ describe('doctor — activité', () => {
     expect(r.activity.recall_tokens_avg).toBeGreaterThan(0)
   })
 
+  it('la ligne d’audit du rappel porte cpu= et vcsw= (calcul ou attente), la latence reste lue', () => {
+    m.storeFact({ instance, content: 'Le studio travaille sur un Mac fixe', category: 'general' })
+    m.recall({ instance, query: 'Mac fixe' })
+    const reason = m.registry.auditTail(10).find(a => a.action === 'recall')!.reason!
+    // cpu = processeur utilisateur + système consommé par le rappel, en ms ;
+    // vcsw = changements de contexte volontaires : sous macOS, les attentes de
+    // lecture disque (pages froides), pas les sommeils ni les verrous.
+    expect(reason).toMatch(/^returned=\d+ tokens=\d+ ms=(\d+) cpu=(\d+) vcsw=\d+$/)
+    const ms = Number(/ms=(\d+)/.exec(reason)![1])
+    expect(m.doctor().activity.recall_ms_avg).toBe(ms)
+  })
+
   it('une capture est auditée — « la dernière capture a-t-elle réussi ? »', async () => {
     await m.captureTurn({ instance, messages: [{ role: 'user', content: 'Le studio ferme le 15 août.' }] })
 

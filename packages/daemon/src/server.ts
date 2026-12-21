@@ -20,6 +20,7 @@ import {
   AUTOSTART_LABEL,
   Memoria,
   OPENCLAW_RECALL_DEFAULTS,
+  clampRecallQuery,
   compactRecall,
   estimateTokens,
   formatRecallBlocks,
@@ -531,9 +532,12 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<RunningDaem
       case 'GET /v1/admin/patterns': {
         const instance = url.searchParams.get('instance')
         if (!instance) throw new HttpError(400, 'instance requise')
-        // détection à la demande (puis liste des propositions)
-        memoria.detectPatterns(instance)
+        // La liste part tout de suite. La détection ne tourne plus avant la
+        // réponse : elle a figé le daemon 2 min 15 s le 20/12/2026. Elle est
+        // programmée après, au plus une fois toutes les 6 h par instance ; ses
+        // résultats s'affichent à l'ouverture suivante.
         sendJson(res, 200, { patterns: memoria.listPatterns(instance) })
+        memoria.schedulePatternDetection(instance)
         return
       }
       case 'POST /v1/admin/pattern_decision': {
@@ -542,7 +546,18 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<RunningDaem
         const id = String(body['id'] ?? '')
         const decision = body['decision'] === 'accept' ? 'accept' : 'dismiss'
         if (!instance || !id) throw new HttpError(400, 'instance et id requis')
-        sendJson(res, 200, memoria.decidePattern(instance, id, decision))
+        // La carte affichée (membres, fait canonique) : la détection tourne
+        // après la liste et peut changer la récurrence avant le clic. Une
+        // récurrence qui a changé n'est pas tranchée (409), l'écran la recharge.
+        const members = body['member_fact_ids']
+        const canonical = body['canonical_fact']
+        const shown =
+          Array.isArray(members) && typeof canonical === 'string'
+            ? { member_fact_ids: members.map(m => String(m)), canonical_fact: canonical }
+            : undefined
+        const decided = memoria.decidePattern(instance, id, decision, shown)
+        if (decided.changed) throw new HttpError(409, 'la récurrence a changé depuis son affichage : recharge la liste avant de trancher')
+        sendJson(res, 200, decided)
         return
       }
       case 'GET /v1/admin/procedures': {
@@ -2037,7 +2052,9 @@ const PAUSED_MEMORY_RESPONSES: Record<string, Record<string, unknown>> = {
  * approbation ». Ces drapeaux internes restent réservés au moteur/admin.
  */
 function recallInputFromBody(body: Record<string, unknown>): Omit<RecallInput, 'instance'> {
-  const input: Omit<RecallInput, 'instance'> = { query: String(body['query'] ?? '') }
+  // Requête coupée à MAX_RECALL_QUERY_CHARS (2 000) : 20 000 caractères
+  // bloquaient le daemon 5,7 s sur une grosse base.
+  const input: Omit<RecallInput, 'instance'> = { query: clampRecallQuery(String(body['query'] ?? '')) }
   // Bornes identiques au schéma zod de l'outil MCP. Le token d'instance suffit
   // pour appeler cette route sans passer par lui : sans borne, `limit: 100000`
   // avec `links: true` faisait enrichir et sérialiser toute la base.
