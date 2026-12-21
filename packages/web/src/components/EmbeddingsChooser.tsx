@@ -303,9 +303,9 @@ export function EmbeddingsChooser({
 
   if (variant === 'plain') {
     return (
-      <section className="flex flex-col gap-3" aria-labelledby="embed-title">
-        <div>
-          <h2 id="embed-title" className="text-sm font-medium">
+      <section className="mt-4 flex flex-col gap-3" aria-labelledby="embed-title">
+        <div className="flex flex-col gap-1">
+          <h2 id="embed-title" className="text-lg font-semibold tracking-tight">
             {t('settings.embed.title')}
           </h2>
           <p className="text-xs text-muted-foreground">{t('settings.embed.lead')}</p>

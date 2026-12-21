@@ -15,7 +15,26 @@ export interface CompleteOptions {
   temperature?: number
   /** Délai de CET appel (ms) ; défaut : celui du fournisseur. Un gros lot (tri) peut demander plus. */
   timeoutMs?: number
+  /**
+   * Ce qui appelle (import, capture, graphe, thèmes, tri…) : noté dans le
+   * compteur de consommation, jamais envoyé au modèle. Sert à savoir quelle
+   * fonction consomme l'abonnement.
+   */
+  task?: LlmTask
 }
+
+/** Fonctions de Memoria qui appellent le modèle d'extraction (compteur de consommation). */
+export type LlmTask =
+  | 'import'
+  | 'import-temoin'
+  | 'capture'
+  | 'graphe'
+  | 'themes'
+  | 'contradiction'
+  | 'dialectique'
+  | 'tri'
+  | 'essai'
+
 
 /**
  * Tokens consommés par UN appel, tels que rapportés par le fournisseur.

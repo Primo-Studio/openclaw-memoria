@@ -278,6 +278,7 @@ export class CapturePipeline {
         json: true,
         maxTokens: 1024,
         temperature: 0.1,
+        task: 'capture',
       })
     } catch (err) {
       // Panne du moteur qui ne vient pas de ce message (plafond de l'abonnement,

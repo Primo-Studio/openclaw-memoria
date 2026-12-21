@@ -588,7 +588,7 @@ export class TriageService implements TriageApi {
         if (!llm) throw new TriageRefusedError('no-llm', 'aucun LLM d’extraction configuré')
         const r = budget.reserveCompletion((callOpts.system?.length ?? 0) + callOpts.prompt.length, callOpts.maxTokens ?? 1024)
         try {
-          const res = await completeDetailed(llm, { timeoutMs: TRIAGE_LLM_TIMEOUT_MS, ...callOpts })
+          const res = await completeDetailed(llm, { timeoutMs: TRIAGE_LLM_TIMEOUT_MS, task: 'tri', ...callOpts })
           budget.settleCompletion(r, res.usage, res.text.length)
           return res
         } catch (err) {

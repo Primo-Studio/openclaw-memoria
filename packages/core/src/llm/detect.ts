@@ -35,6 +35,8 @@ import {
 import { DEFAULT_LMSTUDIO_BASE_URL, lmstudioListModels } from './lmstudio.js'
 import { ANTHROPIC_API_VERSION, DEFAULT_ANTHROPIC_BASE_URL } from './anthropic.js'
 import { DEFAULT_OPENAI_BASE_URL, DEFAULT_OPENROUTER_BASE_URL } from './openai.js'
+import { resolveCodexCommand } from './codex.js'
+import { cliEnv, runProcess } from './cli-process.js'
 
 // ------------------------------------------------------------------- types
 
@@ -83,7 +85,24 @@ export interface OpenClawOption {
   detail: string
 }
 
+/**
+ * Abonnement ChatGPT par la CLI Codex : aucune clé, aucun crédit à acheter.
+ * Sert à l'extraction seulement ; la recherche par le sens demande encore
+ * Ollama (local) ou une clé OpenAI.
+ */
+export interface CodexOption {
+  kind: 'codex'
+  /** CLI présente ET session ChatGPT ouverte : utilisable tout de suite. */
+  available: boolean
+  /** Binaire `codex` trouvé. */
+  installed: boolean
+  /** `codex login status` a répondu « connecté ». */
+  loggedIn: boolean
+  detail: string
+}
+
 export interface LlmOptions {
+  codex: CodexOption
   ollama: OllamaOption
   lmstudio: LmStudioOption
   openai: ApiKeyOption
@@ -104,6 +123,29 @@ export interface DetectLlmOptionsInput {
   /** Vérificateur « binaire présent dans le PATH » injectable (tests). */
   hasCommand?: (cmd: string) => boolean
   timeoutMs?: number
+  /** Chemin de la CLI Codex (tests) ; null = absente. Défaut : recherche habituelle. */
+  codexCommand?: string | null
+  /** « Session ChatGPT ouverte ? » injectable (tests). Défaut : `codex login status`, en cache 10 min. */
+  codexLoggedIn?: (command: string) => Promise<boolean>
+}
+
+/** Réponse de `codex login status` gardée 10 min : l'écran redemande l'état souvent. */
+const CODEX_LOGIN_CACHE_MS = 10 * 60_000
+let codexLoginCache: { command: string; at: number; ok: Promise<boolean> } | null = null
+
+function defaultCodexLoggedIn(command: string, env: NodeJS.ProcessEnv): Promise<boolean> {
+  const at = Date.now()
+  if (codexLoginCache && codexLoginCache.command === command && at - codexLoginCache.at < CODEX_LOGIN_CACHE_MS) return codexLoginCache.ok
+  const ok = runProcess(command, ['login', 'status'], '', cliEnv(command, env), 20_000).then(
+    r => r.code === 0 && !r.timedOut,
+    () => false,
+  )
+  // Un « non connecté » n'est pas gardé : l'utilisateur vient peut-être de se connecter.
+  void ok.then(yes => {
+    if (!yes && codexLoginCache?.ok === ok) codexLoginCache = null
+  })
+  codexLoginCache = { command, at, ok }
+  return ok
 }
 
 // ------------------------------------------------------------------ helpers
@@ -498,5 +540,20 @@ export async function detectLlmOptions(opts: DetectLlmOptionsInput = {}): Promis
     }
   }
 
-  return { ollama, lmstudio, openai, anthropic, openrouter, openclaw }
+  // --- Abonnement ChatGPT (CLI Codex)
+  const codexCommand = opts.codexCommand !== undefined ? opts.codexCommand : resolveCodexCommand({ env })
+  const codexLoggedIn = codexCommand ? await (opts.codexLoggedIn ?? (c => defaultCodexLoggedIn(c, env)))(codexCommand) : false
+  const codex: CodexOption = {
+    kind: 'codex',
+    available: codexCommand !== null && codexLoggedIn,
+    installed: codexCommand !== null,
+    loggedIn: codexLoggedIn,
+    detail: !codexCommand
+      ? 'CLI Codex non trouvée — installe-la (npm install -g @openai/codex) puis connecte-toi avec « codex login »'
+      : !codexLoggedIn
+        ? 'CLI Codex présente mais pas connectée — lance « codex login » et connecte-toi avec ton compte ChatGPT'
+        : 'prête (abonnement ChatGPT)',
+  }
+
+  return { codex, ollama, lmstudio, openai, anthropic, openrouter, openclaw }
 }

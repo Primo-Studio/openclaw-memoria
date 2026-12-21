@@ -31,6 +31,11 @@ const LOCAL_PROVIDERS = new Set(['ollama', 'lmstudio', 'null'])
  */
 const SUBSCRIPTION_PROVIDERS = new Set(['codex', 'grok', 'antigravity'])
 
+/** Vrai pour un moteur payé par abonnement (CLI Codex, Grok, Antigravity) : chaque appel y paie une grosse part fixe. */
+export function isSubscriptionProvider(provider: string): boolean {
+  return SUBSCRIPTION_PROVIDERS.has(provider)
+}
+
 /**
  * Clé = nom de modèle NORMALISÉ (minuscules, sans préfixe fournisseur, sans
  * suffixe de date). Le `resolve` ci-dessous tente l'exact, puis le plus long

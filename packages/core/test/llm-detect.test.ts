@@ -92,6 +92,30 @@ describe('detectLlmOptions', () => {
     },
     openclawDir: join(tmp, 'absent-openclaw'),
     hasCommand: () => false,
+    // Jamais la vraie CLI Codex de la machine qui lance les tests.
+    codexCommand: null as string | null,
+  })
+
+  it('abonnement ChatGPT (CLI Codex) : absente, présente sans session, prête', async () => {
+    stubServers({ ollamaModels: null, lmModels: null })
+    const absent = await detectLlmOptions(baseInput())
+    expect(absent.codex).toMatchObject({ kind: 'codex', available: false, installed: false, loggedIn: false })
+    expect(absent.codex.detail).toContain('codex login')
+
+    const out = await detectLlmOptions({ ...baseInput(), codexCommand: '/fictif/codex', codexLoggedIn: () => Promise.resolve(false) })
+    expect(out.codex).toMatchObject({ available: false, installed: true, loggedIn: false })
+
+    const asked: string[] = []
+    const ready = await detectLlmOptions({
+      ...baseInput(),
+      codexCommand: '/fictif/codex',
+      codexLoggedIn: c => {
+        asked.push(c)
+        return Promise.resolve(true)
+      },
+    })
+    expect(ready.codex).toMatchObject({ available: true, installed: true, loggedIn: true })
+    expect(asked).toEqual(['/fictif/codex'])
   })
 
   it('ollama : serveur up + les deux modèles → available, champs séparés corrects', async () => {

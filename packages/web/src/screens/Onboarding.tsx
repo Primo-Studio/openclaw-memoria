@@ -70,9 +70,33 @@ function EngineBadge({ state }: { state: EngineState }) {
   return <StatusBadge tone={tone}>{label}</StatusBadge>
 }
 
+/** Étapes ouvrables par l'adresse (`?etape=moteur`) : aperçu, contrôle de chaque état, aide à distance. */
+const STEP_PARAM = ['accueil', 'stockage', 'moteur', 'agent']
+
+function initialStep(): number {
+  try {
+    const asked = new URLSearchParams(window.location.search).get('etape')
+    const index = asked ? STEP_PARAM.indexOf(asked) : -1
+    return index >= 0 ? index : 0
+  } catch {
+    return 0
+  }
+}
+
+const ENGINE_PARAM: EngineChoice[] = ['codex', 'ollama', 'lmstudio', 'openai', 'openrouter', 'anthropic']
+
+function initialEngine(): EngineChoice | null {
+  try {
+    const asked = new URLSearchParams(window.location.search).get('moteur')
+    return ENGINE_PARAM.find(e => e === asked) ?? null
+  } catch {
+    return null
+  }
+}
+
 export function Onboarding({ onDone }: { onDone: () => void }) {
   const { t } = useT()
-  const [step, setStep] = useState(0)
+  const [step, setStep] = useState(initialStep)
   const [doctor, setDoctor] = useState<DoctorReport | null>(null)
   const [type, setType] = useState<AgentType>('claude-code')
   const [pair, setPair] = useState<PairResult | null>(null)
@@ -84,7 +108,8 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
   const [health, setHealth] = useState<LlmHealth | null>(null)
   const [healthUnavailable, setHealthUnavailable] = useState(false)
   const [checking, setChecking] = useState(false)
-  const [selected, setSelected] = useState<EngineChoice | null>(null)
+  // `?moteur=codex` : carte affichée comme choisie, SANS rien enregistrer (contrôle de l'état « guide »).
+  const [selected, setSelected] = useState<EngineChoice | null>(initialEngine)
   const [chosenNote, setChosenNote] = useState<string | null>(null)
   const [engineError, setEngineError] = useState<string | null>(null)
   const [degraded, setDegraded] = useState(false)
@@ -272,7 +297,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
         <>
           <p className="text-base font-medium">{t('onboarding.welcome.lead')}</p>
           <p className="text-muted-foreground">
-            {t('onboarding.welcome.body')} <strong className="text-foreground">{t('onboarding.welcome.bodyStrong')}</strong>
+            {t('onboarding.welcome.body')} <strong className="font-semibold text-foreground">{t('onboarding.welcome.bodyStrong')}</strong>
           </p>
           <p className="text-xs text-muted-foreground">{t('onboarding.welcome.duration')}</p>
         </>
@@ -481,6 +506,13 @@ function EngineStep({
 
   const o = health.options
   const cards: Array<{ id: EngineChoice; label: string; hint: string; state: EngineState }> = [
+    // En premier : sans clé ni crédit, l'abonnement ChatGPT que beaucoup ont déjà.
+    {
+      id: 'codex',
+      label: t('onboarding.engine.codexLabel'),
+      hint: t('onboarding.engine.codexHint'),
+      state: o.codex.available ? 'ready' : o.codex.installed ? 'config' : 'off',
+    },
     {
       id: 'ollama',
       label: 'Ollama',
@@ -508,11 +540,14 @@ function EngineStep({
 
   return (
     <>
-      <p className="text-muted-foreground">
-        {t('onboarding.engine.lead')} <strong className="text-foreground">{t('onboarding.engine.leadStrong')}</strong>.
+      {/* data-pret : la détection des moteurs a répondu (contrôle d'écran, --attendre-pret). */}
+      <p className="text-muted-foreground" data-pret>
+        {t('onboarding.engine.lead')} <strong className="font-semibold text-foreground">{t('onboarding.engine.leadStrong')}</strong>.
       </p>
 
-      <div role="radiogroup" aria-label={t('onboarding.engine.choicesLabel')} className="grid gap-2 sm:grid-cols-2">
+      {/* UN groupe, des lignes dedans (skill designer-interface, règle 6) : avant, 7 cartes
+          séparées. La ligne choisie a un rond plein en plus de son fond : jamais la couleur seule. */}
+      <div role="radiogroup" aria-label={t('onboarding.engine.choicesLabel')} data-cle className="flex flex-col divide-y overflow-hidden rounded-lg border">
         {cards.map(c => {
           const active = selected === c.id
           return (
@@ -523,15 +558,23 @@ function EngineStep({
               aria-checked={active}
               onClick={() => onChoose(c.id)}
               className={cn(
-                'flex flex-col gap-1 rounded-lg border p-3 text-left transition-colors outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring/60',
-                active && 'border-primary bg-primary/5 ring-1 ring-primary',
+                'flex items-start gap-3 px-3 py-2.5 text-left transition-colors outline-none hover:bg-muted focus-visible:bg-muted focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/60',
+                active && 'bg-primary/5 hover:bg-primary/10',
               )}
             >
-              <span className="flex items-center justify-between gap-2">
-                <span className="font-medium">{c.label}</span>
-                <EngineBadge state={c.state} />
+              <span
+                aria-hidden="true"
+                className={cn('mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-full border', active ? 'border-primary' : 'border-muted-foreground/60')}
+              >
+                {active && <span className="size-2 rounded-full bg-primary" />}
               </span>
-              <span className="text-xs text-muted-foreground">{c.hint}</span>
+              <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <span className="flex items-center justify-between gap-2">
+                  <span className="font-medium">{c.label}</span>
+                  <EngineBadge state={c.state} />
+                </span>
+                <span className="text-xs text-muted-foreground">{c.hint}</span>
+              </span>
             </button>
           )
         })}
@@ -545,21 +588,21 @@ function EngineStep({
         </p>
       )}
 
+      {selected === 'codex' && <CodexGuide o={o.codex} onReverify={onReverify} checking={checking} />}
       {selected === 'ollama' && <OllamaGuide o={o.ollama} pulling={pulling} pullStatus={pullStatus} onPull={onPull} onReverify={onReverify} checking={checking} />}
       {selected === 'lmstudio' && <LmStudioGuide o={o.lmstudio} onReverify={onReverify} checking={checking} />}
       {(selected === 'openai' || selected === 'openrouter' || selected === 'anthropic') && (
         <ApiKeyGuide provider={selected} available={o[selected].available} onReverify={onReverify} checking={checking} />
       )}
 
-      <div className="rounded-lg border p-3">
-        <EmbeddingsChooser
-          health={health}
-          current={health.embeddings.available ? health.embeddings.provider : undefined}
-          currentModel={health.embeddings.available ? health.embeddings.model : undefined}
-          onChanged={onReverify}
-          variant="plain"
-        />
-      </div>
+      {/* Section à part entière, titrée, sans cadre de plus : plus de carte dans une carte. */}
+      <EmbeddingsChooser
+        health={health}
+        current={health.embeddings.available ? health.embeddings.provider : undefined}
+        currentModel={health.embeddings.available ? health.embeddings.model : undefined}
+        onChanged={onReverify}
+        variant="plain"
+      />
 
       <div className="flex flex-col gap-2">
         <Button type="button" variant="outline" size="sm" className="self-start" disabled={checking} onClick={onTest}>
@@ -689,6 +732,39 @@ function OllamaGuide({
           </div>
         )
       })}
+    </Guide>
+  )
+}
+
+/**
+ * Abonnement ChatGPT : installer la CLI Codex, s'y connecter, re-vérifier. La
+ * note dit franchement ce que l'abonnement ne couvre pas (la recherche par le
+ * sens) : sans elle, l'accueil se finissait avec un rappel dégradé, en silence.
+ */
+function CodexGuide({ o, onReverify, checking }: { o: LlmHealth['options']['codex']; onReverify: () => void; checking: boolean }) {
+  const { t } = useT()
+  return (
+    <Guide>
+      {o.available ? (
+        <p className="flex items-center gap-1.5 text-success">
+          <CircleCheck className="size-4 shrink-0" aria-hidden="true" />
+          {t('onboarding.codex.ready')}
+        </p>
+      ) : (
+        <>
+          {!o.installed && (
+            <>
+              <p>{t('onboarding.codex.step1')}</p>
+              <CommandBlock text="npm install -g @openai/codex" copyLabel={t('common.copy')} />
+            </>
+          )}
+          <p>{o.installed ? t('onboarding.codex.loginOnly') : t('onboarding.codex.step2')}</p>
+          <CommandBlock text="codex login" copyLabel={t('common.copy')} />
+        </>
+      )}
+      <p className="text-xs text-muted-foreground">{t('onboarding.codex.reserveNote')}</p>
+      <p className="text-xs text-muted-foreground">{t('onboarding.codex.searchNote')}</p>
+      <RecheckButton label={t('onboarding.codex.recheck')} checking={checking} onClick={onReverify} />
     </Guide>
   )
 }

@@ -278,4 +278,17 @@ export const registryMigrations: Migration[] = [
       `)
     },
   },
+  {
+    version: 6,
+    name: 'llm-usage-task',
+    up(db) {
+      // QUI CONSOMME (20/12/2026) : tous les appels d'extraction étaient notés
+      // « extraction », impossible de dire si l'abonnement partait dans
+      // l'import, la capture ou le graphe. NULL = appel d'avant, non précisé.
+      db.exec(`
+        ALTER TABLE llm_usage ADD COLUMN task TEXT;
+        CREATE INDEX idx_llm_usage_task ON llm_usage(task, ts);
+      `)
+    },
+  },
 ]

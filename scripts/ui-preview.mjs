@@ -5,6 +5,11 @@
  *   npm run ui:preview                      → affiche l'URL, reste ouvert (Ctrl+C pour quitter)
  *   npm run ui:preview -- --screenshot DIR  → capture chaque écran (clair/sombre × bureau/mobile)
  *                                             avec Chrome headless (DevTools), puis ferme tout
+ *   npm run ui:preview -- --vide            → service SANS agent ni souvenir : l'UI s'ouvre sur
+ *                                             l'accueil (premier lancement) ; `?etape=moteur` avant
+ *                                             le `#` ouvre directement une étape. Moteurs détectés
+ *                                             pour de vrai (CLI Codex, Ollama) ; MEMORIA_CODEX_BIN=/x
+ *                                             simule un ordinateur sans Codex.
  *
  * POURQUOI : relire une refonte d'interface sur des écrans VIDES ne dit rien.
  * Ici, un stockage temporaire reçoit 3 agents (Claude Code / Codex / Koda),
@@ -311,12 +316,13 @@ const REVIEW_TURNS = [
 // ------------------------------------------------------------ script
 
 function parseArgs(argv) {
-  const out = { screenshot: null, routes: null }
+  const out = { screenshot: null, routes: null, empty: false }
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--screenshot') out.screenshot = resolve(argv[++i] ?? '')
     else if (argv[i] === '--routes') out.routes = (argv[++i] ?? '').split(',').filter(r => ROUTES.includes(r))
+    else if (argv[i] === '--vide') out.empty = true
     else if (argv[i] === '--help' || argv[i] === '-h') {
-      console.log('usage : node scripts/ui-preview.mjs [--screenshot DOSSIER] [--routes dashboard,triage]')
+      console.log('usage : node scripts/ui-preview.mjs [--screenshot DOSSIER] [--routes dashboard,triage] [--vide]')
       process.exit(0)
     }
   }
@@ -406,12 +412,14 @@ async function main() {
   process.on('SIGTERM', () => void shutdown().then(() => process.exit(0)))
 
   try {
-    await seed(memoria, fake, root)
-    // Carte : vecteurs puis positions calculés AVANT les captures (sinon l'écran
-    // est pris en plein calcul).
-    await memoria.indexEmbeddings()
-    memoria.rebuildMemoryMap()
-    await memoria.memoryMapSettled()
+    if (!args.empty) {
+      await seed(memoria, fake, root)
+      // Carte : vecteurs puis positions calculés AVANT les captures (sinon l'écran
+      // est pris en plein calcul).
+      await memoria.indexEmbeddings()
+      memoria.rebuildMemoryMap()
+      await memoria.memoryMapSettled()
+    }
     const url = `http://127.0.0.1:${state.port}/ui/#token=${state.admin_token}`
     console.log(`\nAperçu Memoria : ${url}`)
     console.log(`  stockage temporaire : ${root}`)

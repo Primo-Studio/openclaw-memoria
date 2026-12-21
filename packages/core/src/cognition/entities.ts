@@ -184,8 +184,74 @@ export async function llmExtract(llm: LlmProvider, factText: string): Promise<Ex
     json: true,
     maxTokens: 512,
     temperature: 0.1,
+    task: 'graphe',
   })
   return parseExtraction(raw)
+}
+
+/**
+ * Même extraction pour PLUSIEURS faits en un appel (20/12/2026). Avec un
+ * moteur par abonnement, chaque appel paie ~5 000 jetons fixes pour une
+ * réponse de 50 à 150 : le graphe faisait un tiers des appels. Chaque fait
+ * garde ses propres entités (numérotées), aucun mélange : une entrée absente,
+ * en double ou illisible n'est simplement pas rendue, et l'appelant refait ce
+ * fait seul. Échec de l'appel entier : l'erreur remonte (repli fait par fait).
+ */
+const LLM_EXTRACT_BATCH_SYSTEM = `You extract the entities and relations of SEVERAL numbered facts, for a knowledge graph.
+Treat each fact ON ITS OWN: never move a name from one fact to another.
+Reply in JSON ONLY, no surrounding text, one item per fact, same numbers:
+{"items":[{"n":1,"entities":[{"name":"ExactName","type":"person|project|tool|concept|place|company"}],
+ "relations":[{"from":"ExactName1","to":"ExactName2","type":"uses|part_of|works_on|manages|created_by|depends_on|deployed_on|related_to"}]}]}
+Rules: copy proper names EXACTLY as written in the fact, in their original language;
+strict types; only the most important relations (max 3 per fact);
+nothing of interest in a fact -> {"n":<its number>,"entities":[],"relations":[]}.`
+
+export async function llmExtractBatch(llm: LlmProvider, facts: Array<{ id: string; text: string }>): Promise<Map<string, Extraction>> {
+  const out = new Map<string, Extraction>()
+  if (facts.length === 0) return out
+  if (!(await llm.isAvailable())) return out
+  const prompt = facts.map((f, i) => `Fact ${i + 1}: "${f.text}"`).join('\n')
+  const raw = await llm.complete({
+    system: LLM_EXTRACT_BATCH_SYSTEM,
+    prompt: `${prompt}\n\nJSON {"items":[...]} with ${facts.length} items:`,
+    json: true,
+    maxTokens: Math.min(4096, 300 * facts.length),
+    temperature: 0.1,
+    task: 'graphe',
+  })
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    const start = raw.indexOf('{')
+    const end = raw.lastIndexOf('}')
+    if (start === -1 || end <= start) throw new Error(`extraction graphe groupée sans JSON : « ${excerpt(raw)} »`)
+    try {
+      parsed = JSON.parse(raw.slice(start, end + 1))
+    } catch {
+      throw new Error(`extraction graphe groupée illisible : « ${excerpt(raw.slice(start, end + 1))} »`)
+    }
+  }
+  const items = (parsed as { items?: unknown } | null)?.items
+  if (!Array.isArray(items)) throw new Error('extraction graphe groupée : liste « items » absente')
+  const seen = new Set<number>()
+  const doubles = new Set<number>()
+  for (const item of items) {
+    const n = typeof (item as { n?: unknown } | null)?.n === 'number' ? (item as { n: number }).n : NaN
+    if (!Number.isInteger(n) || n < 1 || n > facts.length) continue
+    if (seen.has(n)) doubles.add(n)
+    seen.add(n)
+  }
+  for (const item of items) {
+    const n = (item as { n?: unknown } | null)?.n
+    if (typeof n !== 'number' || !seen.has(n) || doubles.has(n)) continue
+    try {
+      out.set(facts[n - 1]!.id, parseExtraction(JSON.stringify(item)))
+    } catch {
+      /* entrée illisible : ce fait sera refait seul */
+    }
+  }
+  return out
 }
 
 /** Parse robuste de la sortie LLM (objet ou bloc JSON noyé dans du texte). */

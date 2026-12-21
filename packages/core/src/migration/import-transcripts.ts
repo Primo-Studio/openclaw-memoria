@@ -155,6 +155,13 @@ export interface ImportTranscriptsInput {
   /** Garde-fou anti-explosion : nb max de fenêtres envoyées au LLM par fichier et par import (défaut 20). */
   maxWindowsPerFile?: number
   /**
+   * Fenêtres VOISINES d'une même conversation envoyées en UN appel (défaut 1 :
+   * une par appel). Utile quand chaque appel paie une grosse part fixe (CLI
+   * Codex, Grok, Antigravity) ; les fenêtres gardent leur identité et leur
+   * état, et un lot en échec est rejoué fenêtre par fenêtre.
+   */
+  windowsPerCall?: number
+  /**
    * Délai de repos (ms) d'une conversation en cours : la dernière fenêtre,
    * encore incomplète, d'un fichier DÉJÀ suivi n'est extraite que si le
    * fichier n'a pas été modifié depuis ce délai. Défaut 30 min ; 0 = jamais
@@ -227,6 +234,10 @@ export interface ImportTranscriptsReport {
    * qu'un vrai import sauterait.
    */
   windows_sensitive_skipped?: number
+  /** Fenêtres de `windows` extraites en lot (plusieurs par appel) ; absent si aucune. */
+  windows_grouped?: number
+  /** Appels groupés réussis (chacun couvre plusieurs fenêtres de `windows_grouped`). */
+  grouped_calls?: number
   facts_extracted: number
   facts_quarantined: number
   facts_skipped_duplicates: number
@@ -278,6 +289,11 @@ export const LLM_CIRCUIT_BREAKER_FAILURES = 5
 /** Cible de regroupement d'une fenêtre : ~6 tours OU ~2000 chars (borne le coût). */
 const MAX_TURNS_PER_WINDOW = 6
 const MAX_CHARS_PER_WINDOW = 2000
+/**
+ * Texte au plus d'un appel groupé (plusieurs fenêtres voisines en une
+ * demande, voir `windowsPerCall`) : ~5 fenêtres pleines, hors prompt système.
+ */
+const GROUP_MAX_CHARS = 10_000
 
 interface ConversationWindow {
   turns: Turn[]
@@ -333,6 +349,8 @@ function isOpenWindow(window: ConversationWindow): boolean {
 }
 
 const WINDOW_HEAD = 'Extrait de conversation :\n'
+/** Ajouté aux seuls appels groupés, avant la demande finale (jamais dans le hash d'une fenêtre). */
+const GROUP_HINT = '\n\n(Extrait long, fait de plusieurs passages qui se suivent : lis-le en entier, du début à la fin, et relève chaque fait durable de chaque passage.)'
 const WINDOW_TAIL = '\n\nObjet JSON {"facts": [...]} des faits durables :'
 
 /**
@@ -1045,6 +1063,7 @@ async function importOneUnit(unit: TranscriptUnit, ctx: FileContext): Promise<vo
 
 async function importLoaded(ctx: FileContext, u: LoadedUnit): Promise<void> {
   const { input, report, store, scopeId, maxWindows, tailQuietMs, llmReady, alreadyStored, seenInRun, breaker } = ctx
+  const windowsPerCall = input.windowsPerCall ?? 1
   const { key, label, size, mtimeMs, sourceHash, state, canRetryNow } = u
 
   // Retry = même contenu qu'au passage incomplet (sinon c'est un nouveau contenu).
@@ -1362,20 +1381,14 @@ async function importLoaded(ctx: FileContext, u: LoadedUnit): Promise<void> {
   let blamedOnOutage = 0
   let abandoned = 0
   const slice = slicer()
-  for (const index of todo) {
+
+  /**
+   * UNE fenêtre, UN appel : le chemin historique, avec appel témoin,
+   * coupe-circuit et essais comptés. Sert aussi de repli quand un appel
+   * groupé échoue.
+   */
+  const extractOne = async (index: number, prompt: { text: string; secrets: DetectedSecret[] }): Promise<void> => {
     const windowHash = hashes[index]!
-    if (breaker.open) {
-      keepForLater(windowHash)
-      continue
-    }
-    const prompt = promptFor(index)
-    // GARDE SENSIBLE : fenêtre sautée AVANT tout envoi, comptée, notée traitée
-    // (son texte ne changera pas : la retenter donnerait le même refus). Ni
-    // échec ni réussite pour le coupe-circuit : rien n'est parti.
-    if (await windowIsSensitive(ctx, prompt.text, slice)) {
-      markDone.run(windowHash, nowISO())
-      continue
-    }
     report.windows++
     if (prompt.secrets.length > 0) {
       report.windows_with_secrets++
@@ -1389,7 +1402,7 @@ async function importLoaded(ctx: FileContext, u: LoadedUnit): Promise<void> {
       report.windows--
       report.windows_sensitive_skipped = (report.windows_sensitive_skipped ?? 0) + 1
       markDone.run(windowHash, nowISO())
-      continue
+      return
     }
     let kind: FailureKind
     const engineFailure = failure.error === undefined ? null : classifyEngineFailure(failure.error)
@@ -1413,7 +1426,7 @@ async function importLoaded(ctx: FileContext, u: LoadedUnit): Promise<void> {
         markDone.run(windowHash, nowISO())
         breaker.streak = 0
         breaker.probeFailed = false
-        continue
+        return
       } catch (err) {
         // ÉCRITURE REFUSÉE (base occupée, moteur fermé, fait que storeFact
         // rejette) : la fenêtre est classée en échec et on passe à la suivante.
@@ -1443,6 +1456,104 @@ async function importLoaded(ctx: FileContext, u: LoadedUnit): Promise<void> {
       failed.set(windowHash, tries)
     }
   }
+
+  /**
+   * PLUSIEURS fenêtres voisines, UN appel (20/12/2026). Avec un moteur par
+   * abonnement (codex, grok, antigravity), chaque appel paie une part fixe
+   * d'environ 5 000 jetons ajoutée par la CLI : 88 % de la consommation
+   * mesurée du 15 au 20/12, pour des fenêtres de 2 000 caractères dont 4 sur
+   * 10 ne donnaient aucun fait. Les fenêtres gardent leur identité (hash,
+   * état), seule la demande est groupée : elles sont notées traitées
+   * ensemble, après l'écriture des faits. Le moindre échec du lot (appel,
+   * réponse illisible, refus, écriture) rejoue ses fenêtres UNE À UNE par le
+   * chemin historique, avec ses essais comptés : un lot ne fait jamais
+   * abandonner une fenêtre saine. Seule une panne durable (crédit, clé)
+   * ouvre le coupe-circuit sans rejouer.
+   */
+  const extractGroup = async (items: Array<{ index: number; prompt: { text: string; secrets: DetectedSecret[] } }>): Promise<void> => {
+    const grouped = maskedLlmPrompt({ turns: items.flatMap(item => windows[item.index]!.turns) }, u.context, ctx.maskPrompt)
+    // Un extrait long fait relever moins de faits (mesuré le 20/12/2026 : 25 au
+    // lieu de 37 sur 27 fenêtres) : on demande de le parcourir en entier.
+    grouped.text = grouped.text.endsWith(WINDOW_TAIL) ? `${grouped.text.slice(0, -WINDOW_TAIL.length)}${GROUP_HINT}${WINDOW_TAIL}` : grouped.text
+    const failure: { message?: string; error?: unknown } = {}
+    const groupLabel = `${label}, lot de ${items.length} fenêtres`
+    const facts = await extractWindow(input.extraction!, ctx.systemPrompt, grouped.text, report, groupLabel, failure, {
+      maxTokens: Math.min(4096, 1024 * items.length),
+      quiet: true,
+    })
+    if (facts !== null && facts !== 'sensitive') {
+      try {
+        if (grouped.secrets.length > 0) vaultSecrets(ctx, grouped.secrets, label)
+        await storeWindowFacts(facts)
+        for (const item of items) {
+          markDone.run(hashes[item.index]!, nowISO())
+          report.windows++
+          if (item.prompt.secrets.length > 0) report.windows_with_secrets++
+        }
+        report.windows_grouped = (report.windows_grouped ?? 0) + items.length
+        report.grouped_calls = (report.grouped_calls ?? 0) + 1
+        breaker.streak = 0
+        breaker.probeFailed = false
+        return
+      } catch (err) {
+        console.warn(`[memoria] import transcripts : écriture d'un lot en échec (${groupLabel}), fenêtres rejouées une à une : ${(err as Error).message}`)
+      }
+    }
+    const engineFailure = failure.error === undefined ? null : classifyEngineFailure(failure.error)
+    if (facts === null && isPersistentEngineFailure(engineFailure)) {
+      // Panne durable (crédit, clé) : rejouer ne servirait à rien.
+      breaker.open = true
+      breaker.stop = engineFailure!.cause
+      blamedOnOutage += items.length
+      for (const item of items) keepForLater(hashes[item.index]!)
+      return
+    }
+    if (facts === null) console.warn(`[memoria] import transcripts : lot en échec (${groupLabel}), fenêtres rejouées une à une : ${failure.message ?? 'réponse illisible'}`)
+    for (const item of items) {
+      if (breaker.open) {
+        keepForLater(hashes[item.index]!)
+        continue
+      }
+      await extractOne(item.index, item.prompt)
+    }
+  }
+
+  // Fenêtres voisines (indices qui se suivent) mises en lot, dans la limite
+  // du réglage et de GROUP_MAX_CHARS. Une fenêtre sautée (déjà extraite,
+  // sensible) coupe le lot : on ne recoud jamais deux passages éloignés.
+  const perCall = Math.max(1, Math.floor(windowsPerCall))
+  let batch: Array<{ index: number; prompt: { text: string; secrets: DetectedSecret[] } }> = []
+  const flush = async (): Promise<void> => {
+    const items = batch
+    batch = []
+    if (items.length === 1) await extractOne(items[0]!.index, items[0]!.prompt)
+    else if (items.length > 1) await extractGroup(items)
+  }
+  for (const index of todo) {
+    const windowHash = hashes[index]!
+    if (breaker.open) {
+      keepForLater(windowHash)
+      continue
+    }
+    const prompt = promptFor(index)
+    // GARDE SENSIBLE : fenêtre sautée AVANT tout envoi, comptée, notée traitée
+    // (son texte ne changera pas : la retenter donnerait le même refus). Ni
+    // échec ni réussite pour le coupe-circuit : rien n'est parti.
+    if (await windowIsSensitive(ctx, prompt.text, slice)) {
+      markDone.run(windowHash, nowISO())
+      continue
+    }
+    const last = batch.at(-1)
+    const chars = batch.reduce((n, item) => n + item.prompt.text.length, 0) + prompt.text.length
+    if (last && (last.index !== index - 1 || batch.length >= perCall || chars > GROUP_MAX_CHARS)) await flush()
+    if (breaker.open) {
+      keepForLater(windowHash)
+      continue
+    }
+    batch.push({ index, prompt })
+    if (perCall === 1) await flush()
+  }
+  await flush()
 
   if (blamedOnWindow + blamedOnOutage > 0) {
     const parts: string[] = []
@@ -1499,25 +1610,29 @@ async function extractWindow(
   report: ImportTranscriptsReport,
   label: string,
   failure?: { message?: string; error?: unknown },
+  opts: { maxTokens?: number; quiet?: boolean } = {},
 ): Promise<ExtractedFact[] | null | 'sensitive'> {
   try {
     const raw = await extraction.complete({
       system,
       prompt,
       json: true,
-      maxTokens: 1024,
+      maxTokens: opts.maxTokens ?? 1024,
       temperature: 0.1,
+      task: 'import',
     })
     return parseFactArray(raw)
   } catch (err) {
     if (isSensitiveContentError(err)) return 'sensitive'
-    const msg = `extraction de fenêtre en échec (${label}) : ${errorDetail(err)}`
-    console.warn(`[memoria] import transcripts : ${msg}`)
-    report.errors.push(msg)
     if (failure) {
       failure.message = errorDetail(err)
       failure.error = err
     }
+    // Lot rejoué fenêtre par fenêtre ensuite : l'appelant le dit lui-même.
+    if (opts.quiet) return null
+    const msg = `extraction de fenêtre en échec (${label}) : ${errorDetail(err)}`
+    console.warn(`[memoria] import transcripts : ${msg}`)
+    report.errors.push(msg)
     return null
   }
 }
@@ -1538,6 +1653,7 @@ async function probeLlm(extraction: LlmProvider, system: string): Promise<boolea
       json: true,
       maxTokens: 1024,
       temperature: 0.1,
+      task: 'import-temoin',
     })
     parseFactArray(raw)
     return true

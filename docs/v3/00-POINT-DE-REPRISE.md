@@ -2,10 +2,45 @@
 
 > **À lire en premier** après une pause. Mis à jour le **16 novembre 2026**, complété le **19 novembre**
 > (fin de session le 20 au matin : §3 premier import, §4 décisions 6 et 7, §5 point 0)
-> et le **7 décembre** (§0 : extraction par l'abonnement ChatGPT, liste de secours, relance d'Ollama).
+> le **7 décembre** (§0 : extraction par l'abonnement ChatGPT, liste de secours, relance d'Ollama)
+> et le **21 décembre** (§00 : carte sans blocage, appels groupés, accueil, installateur).
 > Ce qui reste à faire, classé : [`TODO.md`](TODO.md) (T15, T29, T30, T31, T32).
 > Partage entre Mac, pas à pas : [`INSTALLATION-RESEAU.md`](INSTALLATION-RESEAU.md).
 > Installer ou mettre à jour un poste : [`INSTALLER-ET-METTRE-A-JOUR.md`](INSTALLER-ET-METTRE-A-JOUR.md).
+
+## 00. Le 20 et 21 décembre 2026 : carte sans blocage, moins d'appels, accueil pour un nouvel utilisateur
+
+Objectif : que d'autres personnes puissent installer et utiliser Memoria.
+
+- **Carte des souvenirs** : ouvrir l'écran Carte avait figé le daemon environ deux minutes sur un Mac
+  saturé (27 000 souvenirs). Mesuré sur une copie : le calcul prend 69 s et près de 2 Go.
+  - Il tourne maintenant dans un **processus à part** (`cognition/projection-child.ts`), en priorité basse
+    (nice 15), avec une mémoire bornée (4 Go). Un processus qui meurt fait échouer le calcul avec un
+    message ; avant, un worker mort laissait la carte « en calcul » pour toujours.
+  - Lectures et écritures **par pages**, la main rendue entre deux (`MAP_VECTOR_PAGE_ROWS`,
+    `MAP_POINT_PAGE_ROWS`, `MAP_PAGE_ROWS`). Pendant un calcul, l'écran reçoit la dernière lecture
+    sans relire la base.
+  - Pire blocage mesuré pendant tout le calcul : 11 ms (projection), 46 ms (collecte), 21 ms (écriture).
+- **Consommation de l'abonnement** : chaque appel à la CLI Codex paie ~5 000 jetons fixes.
+  - Import : **5 fenêtres voisines par appel** (`windows_per_call`, défaut 5 pour codex, grok et
+    antigravity, 1 sinon). Les fenêtres gardent leur hash et leur état ; un lot en échec est rejoué
+    fenêtre par fenêtre. Essai réel sur 27 fenêtres : 9 appels au lieu de 27, 64 000 jetons au lieu de
+    160 000, et 52 faits au lieu de 37, de même nature (consigne « lis tout l'extrait » ajoutée aux lots ;
+    sans elle, 25 seulement).
+  - Graphe : **10 souvenirs par appel** (`facts_per_call`, même règle). Essai réel sur 20 souvenirs :
+    2 appels au lieu de 20, 9 fois moins de jetons ; les noms propres restent, les concepts génériques
+    baissent. Un souvenir absent de la réponse est refait seul.
+  - Chaque appel note maintenant **qui l'a fait** (`llm_usage.task` : import, capture, graphe, thèmes,
+    tri…), migration 6 du registre.
+- **Accueil** : l'abonnement ChatGPT (CLI Codex) est proposé en premier, détecté (installée, connectée),
+  avec son guide ; l'écran dit que la recherche par le sens demande encore Ollama ou une clé OpenAI.
+  Moteurs en une liste groupée. Passe du skill designer-interface : 0 rouge (étapes Accueil et Moteur,
+  et Moteur sans Codex). `?etape=moteur&moteur=codex` ouvre un état précis ; `npm run ui:preview -- --vide`
+  démarre un service vide (premier lancement).
+- **Installateur** en anglais, ou en français si le système l'est ; plus aucun nom interne dans
+  l'installateur ni dans les textes de l'interface. README réécrit pour un inconnu.
+- **CI** : `lock-race` gardait le verrou 60 à 80 ms puis quittait (le verrou était sain, le test faux) ;
+  `vector-repair` jugeait un chrono fixe de 100 ms, il juge maintenant la part du travail.
 
 ## 0. Le 7 décembre 2026 : extraction par l'abonnement, liste de secours, relance d'Ollama
 

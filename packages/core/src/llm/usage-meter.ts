@@ -29,6 +29,8 @@ export interface LlmCall {
   provider: string
   model: string
   purpose: 'extraction' | 'embeddings'
+  /** Fonction de Memoria à l'origine de l'appel (import, capture, graphe…) ; null = non précisée. */
+  task: string | null
   /** Vrai si le modèle tourne sur la machine (rien ne sort, coût nul). */
   local: boolean
   /** 1 requête d'extraction, N textes à embedder. */
@@ -67,7 +69,7 @@ export function meterExtraction(provider: LlmProvider, sink: UsageSink): LlmProv
   const run = async (opts: CompleteOptions): Promise<CompletionResult> => {
     const chars = (opts.system?.length ?? 0) + opts.prompt.length
     const started = Date.now()
-    const base = { provider: provider.name, model: provider.model, purpose: 'extraction' as const, local, items: 1, chars }
+    const base = { provider: provider.name, model: provider.model, purpose: 'extraction' as const, task: opts.task ?? null, local, items: 1, chars }
     try {
       const result = await completeDetailed(provider, opts)
       safeSink(sink, { ...base, ms: Date.now() - started, ok: true, ...tokensOf(result.usage) })
@@ -94,7 +96,7 @@ export function meterEmbeddings(provider: EmbeddingProvider, sink: UsageSink): E
   const run = async (texts: string[]): Promise<EmbeddingResult> => {
     const chars = texts.reduce((n, t) => n + t.length, 0)
     const started = Date.now()
-    const base = { provider: provider.name, model: provider.model, purpose: 'embeddings' as const, local, items: texts.length, chars }
+    const base = { provider: provider.name, model: provider.model, purpose: 'embeddings' as const, task: null, local, items: texts.length, chars }
     try {
       const result = await embedDetailed(provider, texts)
       safeSink(sink, { ...base, ms: Date.now() - started, ok: true, ...tokensOf(result.usage) })

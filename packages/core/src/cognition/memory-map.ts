@@ -84,34 +84,51 @@ const NEIGHBOUR_CANDIDATES = 40
 /** Plafond de la demande élargie (40, 160, 640, 2 560) : sous la limite de l'index (4 096). */
 const NEIGHBOUR_CANDIDATES_MAX = 2560
 
-export function readMapPoints(source: MemoryMapSource, model: string): MemoryMapPoint[] {
-  const rows = source.store.db
-    .prepare(
-      `SELECT f.id, p.x, p.y, f.fact, f.category, f.created_at, f.recall_count, f.pinned
-       FROM fact_projection p JOIN facts f ON f.id = p.fact_id
-       WHERE p.model = ? AND ${ACTIVE}`,
-    )
-    .all(model) as Array<{
-    id: string
-    x: number
-    y: number
-    fact: string
-    category: string
-    created_at: string
-    recall_count: number
-    pinned: number
-  }>
-  return rows.map(r => ({
-    id: r.id,
-    x: r.x,
-    y: r.y,
-    label: r.fact.length > LABEL_MAX ? `${r.fact.slice(0, LABEL_MAX - 1)}…` : r.fact,
-    category: r.category,
-    agent: source.agent,
-    created_at: r.created_at,
-    recall_count: r.recall_count,
-    pinned: r.pinned === 1,
-  }))
+/**
+ * Points placés d'une base, lus par pages de MAP_POINT_PAGE_ROWS avec la main
+ * rendue entre deux : la plus grosse base (22 000 points) bloquait le daemon
+ * jusqu'à 570 ms d'un seul tenant quand elle n'était pas en mémoire.
+ */
+export async function readMapPoints(source: MemoryMapSource, model: string, opts: { pageRows?: number } = {}): Promise<MemoryMapPoint[]> {
+  const pageRows = Math.max(1, opts.pageRows ?? MAP_POINT_PAGE_ROWS)
+  const page = source.store.db.prepare(
+    `SELECT p.rowid AS rid, f.id, p.x, p.y, f.fact, f.category, f.created_at, f.recall_count, f.pinned
+     FROM fact_projection p JOIN facts f ON f.id = p.fact_id
+     WHERE p.model = ? AND p.rowid > ? AND ${ACTIVE}
+     ORDER BY p.rowid LIMIT ?`,
+  )
+  const out: MemoryMapPoint[] = []
+  let after = -1
+  for (let first = true; ; first = false) {
+    if (!first) await yieldToLoop()
+    const rows = page.all(model, after, pageRows) as Array<{
+      rid: number
+      id: string
+      x: number
+      y: number
+      fact: string
+      category: string
+      created_at: string
+      recall_count: number
+      pinned: number
+    }>
+    for (const r of rows) {
+      out.push({
+        id: r.id,
+        x: r.x,
+        y: r.y,
+        label: r.fact.length > LABEL_MAX ? `${r.fact.slice(0, LABEL_MAX - 1)}…` : r.fact,
+        category: r.category,
+        agent: source.agent,
+        created_at: r.created_at,
+        recall_count: r.recall_count,
+        pinned: r.pinned === 1,
+      })
+    }
+    if (rows.length < pageRows) break
+    after = rows[rows.length - 1]!.rid
+  }
+  return out
 }
 
 /** Souvenirs actifs sans position pour ce modèle. */
@@ -169,6 +186,24 @@ export interface CollectedVectors {
   candidates: number
 }
 
+/**
+ * Lignes lues (ou écrites) d'un seul tenant, sans rendre la main. Mesuré le
+ * 20/12/2026 sur une copie de la plus grosse base (22 000 vecteurs de 1 024
+ * dimensions) : lue d'un bloc, elle figeait le daemon 260 à 390 ms sur un Mac
+ * peu chargé, et bien plus quand le Mac est saturé.
+ */
+export const MAP_PAGE_ROWS = 2000
+/**
+ * Vecteurs lus d'un seul tenant (4 Ko chacun en 1 024 dimensions, donc 2 Mo
+ * par page). Base froide (pas en mémoire), 2 000 vecteurs d'un coup
+ * bloquaient le daemon plus d'une seconde le 20/12/2026.
+ */
+export const MAP_VECTOR_PAGE_ROWS = 500
+/** Points de la carte lus d'un seul tenant (texte court, ~200 octets chacun). */
+export const MAP_POINT_PAGE_ROWS = 2000
+
+const yieldToLoop = (): Promise<void> => new Promise<void>(resolve => setImmediate(resolve))
+
 function isFiniteVector(vec: Float32Array): boolean {
   for (let i = 0; i < vec.length; i++) if (!Number.isFinite(vec[i]!)) return false
   return true
@@ -176,54 +211,93 @@ function isFiniteVector(vec: Float32Array): boolean {
 
 /**
  * Vecteurs de tous les souvenirs actifs de toutes les sources, à plat.
- * La lecture d'une base est synchrone : on rend la main entre deux bases pour
- * que le daemon continue de répondre pendant la collecte (ticket #27).
+ * Lus par pages de MAP_VECTOR_PAGE_ROWS (ordre des lignes de l'index, stable d'un
+ * calcul à l'autre), avec la main rendue entre deux pages : le daemon
+ * continue de répondre pendant la collecte (ticket #27). Les vecteurs vont
+ * directement dans un seul tableau, dimensionné d'après un premier compte :
+ * pas de copie intermédiaire qui doublerait la mémoire.
  */
-export async function collectVectors(sources: MemoryMapSource[], key: VecIndexKey): Promise<CollectedVectors> {
+export async function collectVectors(
+  sources: MemoryMapSource[],
+  key: VecIndexKey,
+  opts: { pageRows?: number; onPage?: () => void } = {},
+): Promise<CollectedVectors> {
+  const pageRows = Math.max(1, opts.pageRows ?? MAP_VECTOR_PAGE_ROWS)
   const owners: CollectedVectors['owners'] = []
-  const chunks: Float32Array[] = []
+  let expected = 0
+  for (const source of sources) expected += countVectors(source, key)
+  let flat = new Float32Array(Math.max(1, expected) * key.dimensions)
+  let n = 0
   let candidates = 0
   for (const [index, source] of sources.entries()) {
-    if (index > 0) await new Promise<void>(resolve => setImmediate(resolve))
-    const rows = source.store.db
-      .prepare(
-        `SELECT e.owner_id AS id, e.vector AS vector FROM embeddings e JOIN facts f ON f.id = e.owner_id
-         WHERE e.owner_type = 'fact' AND e.model = ? AND e.dimensions = ? AND ${ACTIVE}
-         ORDER BY f.created_at, f.id`,
-      )
-      .all(key.model, key.dimensions) as Array<{ id: string; vector: Buffer }>
-    candidates += rows.length
-    for (const row of rows) {
-      const vec = bufferToVector(row.vector)
-      // Une seule valeur NaN ou infinie fait échouer tout le calcul (débordement
-      // de pile dans la projection) : ce souvenir reste « pas encore placé ».
-      if (vec.length !== key.dimensions || !isFiniteVector(vec)) continue
-      owners.push({ source: index, id: row.id })
-      chunks.push(vec)
+    const page = source.store.db.prepare(
+      `SELECT e.rowid AS rid, e.owner_id AS id, e.vector AS vector FROM embeddings e JOIN facts f ON f.id = e.owner_id
+       WHERE e.owner_type = 'fact' AND e.model = ? AND e.dimensions = ? AND e.rowid > ? AND ${ACTIVE}
+       ORDER BY e.rowid LIMIT ?`,
+    )
+    let after = -1
+    for (;;) {
+      await yieldToLoop()
+      const rows = page.all(key.model, key.dimensions, after, pageRows) as Array<{ rid: number; id: string; vector: Buffer }>
+      opts.onPage?.()
+      if (rows.length === 0) break
+      after = rows[rows.length - 1]!.rid
+      candidates += rows.length
+      for (const row of rows) {
+        const vec = bufferToVector(row.vector)
+        // Une seule valeur NaN ou infinie fait échouer tout le calcul (débordement
+        // de pile dans la projection) : ce souvenir reste « pas encore placé ».
+        if (vec.length !== key.dimensions || !isFiniteVector(vec)) continue
+        if ((n + 1) * key.dimensions > flat.length) {
+          // Des souvenirs sont arrivés depuis le premier compte : on agrandit.
+          const bigger = new Float32Array(Math.max(flat.length * 2, (n + 1) * key.dimensions))
+          bigger.set(flat)
+          flat = bigger
+        }
+        flat.set(vec, n * key.dimensions)
+        owners.push({ source: index, id: row.id })
+        n++
+      }
+      if (rows.length < pageRows) break
     }
   }
-  const flat = new Float32Array(owners.length * key.dimensions)
-  chunks.forEach((vec, i) => flat.set(vec, i * key.dimensions))
-  return { owners, flat, n: owners.length, candidates }
+  // Tableau exact (le worker ou le processus de calcul vérifie n × dim) ; une
+  // vue suffit quand rien n'a été écarté, sinon une copie à la bonne taille.
+  const exact = flat.length === n * key.dimensions ? flat : flat.slice(0, n * key.dimensions)
+  return { owners, flat: exact, n, candidates }
 }
 
 /**
- * Remplace TOUTES les positions d'une base par celles de ce calcul (une
- * transaction). Les positions d'un ancien modèle partent aussi : elles ne
- * servent plus à rien et rien d'autre ne les supprimerait.
+ * Remplace TOUTES les positions d'une base par celles de ce calcul. Écrit par
+ * paquets de MAP_PAGE_ROWS (une transaction chacun, la main rendue entre
+ * deux) : 22 000 lignes d'un seul tenant figeaient le daemon, et plus encore
+ * quand il fallait attendre le verrou d'écriture d'un import. Toutes les
+ * lignes portent la même date ; les anciennes (autre date, ancien modèle)
+ * partent à la fin. Un arrêt en cours de route laisse des dates mélangées :
+ * memoryMap() le voit et relance un calcul complet.
  */
-export function writeProjection(
+export async function writeProjection(
   source: MemoryMapSource,
   model: string,
   rows: Array<{ id: string; x: number; y: number }>,
   computedAt: string = nowISO(),
-): void {
+  opts: { pageRows?: number; onPage?: () => void; closed?: () => boolean } = {},
+): Promise<void> {
+  const pageRows = Math.max(1, opts.pageRows ?? MAP_PAGE_ROWS)
   const db = source.store.db
   const insert = db.prepare('INSERT OR REPLACE INTO fact_projection (fact_id, model, x, y, computed_at) VALUES (?, ?, ?, ?, ?)')
-  db.transaction(() => {
-    db.prepare('DELETE FROM fact_projection').run()
-    for (const r of rows) insert.run(r.id, model, r.x, r.y, computedAt)
-  })()
+  const writePage = db.transaction((page: Array<{ id: string; x: number; y: number }>) => {
+    for (const r of page) insert.run(r.id, model, r.x, r.y, computedAt)
+  })
+  for (let start = 0; start < rows.length; start += pageRows) {
+    if (start > 0) await yieldToLoop()
+    if (opts.closed?.()) return
+    writePage(rows.slice(start, start + pageRows))
+    opts.onPage?.()
+  }
+  // Les positions d'un ancien modèle ou d'un ancien calcul ne servent plus à
+  // rien, et rien d'autre ne les supprimerait.
+  db.prepare('DELETE FROM fact_projection WHERE model <> ? OR computed_at <> ?').run(model, computedAt)
 }
 
 /** Les fils d'un souvenir : voisins par le sens (toutes sources) + entités partagées (sa base). */

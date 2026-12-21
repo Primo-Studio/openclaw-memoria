@@ -112,6 +112,7 @@ import {
 import type { CloudAuditSink } from '../llm/index.js'
 import type { LlmOptions } from '../llm/detect.js'
 import type { EmbeddingProvider, LlmProvider } from '../llm/provider.js'
+import { isSubscriptionProvider } from '../llm/pricing.js'
 import { CapturePipeline, type CaptureTurnInput, type CaptureTurnResult } from './capture.js'
 import type { WalReplaySummary } from './wal.js'
 import { isProceduralQuery, passesClientIsolation, scoreFact } from './scoring.js'
@@ -308,6 +309,15 @@ const COGNITION_BATCH = 2000
  * pas concerné (il a son propre plafond, `maxFacts`).
  */
 export const COGNITION_LLM_PER_PASS = 100
+
+/**
+ * Import : fenêtres voisines par appel avec un moteur par abonnement. Chaque
+ * appel à la CLI Codex paie ~5 000 jetons fixes (88 % de la consommation
+ * mesurée du 15 au 20/12/2026) : 5 fenêtres par appel divisent cette part par 5.
+ */
+export const DEFAULT_SUBSCRIPTION_WINDOWS_PER_CALL = 5
+/** Graphe : faits par appel avec un moteur par abonnement (même raison). */
+export const DEFAULT_SUBSCRIPTION_FACTS_PER_CALL = 10
 /** Faits rangés par thème entre deux retours à la boucle d'événements. */
 const COGNITION_TOPIC_SLICE = 20
 /**
@@ -598,6 +608,8 @@ export class Memoria {
   private readonly clustersRebuiltAt = new Map<string, number>()
   /** Calcul de la carte des souvenirs en cours (un seul à la fois). */
   private mapJob: Promise<void> | null = null
+  /** Dernière lecture de la carte pendant un calcul : resservie telle quelle jusqu'à sa fin. */
+  private mapLastRead: MemoryMap | null = null
   private mapError: string | null = null
   /** Heure (ms) du dernier calcul en échec ; remise à zéro par un calcul réussi. */
   private mapFailedAt: number | null = null
@@ -2181,6 +2193,8 @@ export class Memoria {
     const capReached = (): boolean => request.maxFacts !== null && result.processed + result.errors >= request.maxFacts
     // Passage ordinaire : appels LLM comptés sur toutes les bases (voir COGNITION_LLM_PER_PASS).
     let llmLeft = request.includeBackfill ? Infinity : Math.max(0, this.cognitionLlmPerPass)
+    // Faits envoyés ensemble au LLM du graphe (voir graphFactsPerCall).
+    const factsPerCall = heuristicOnly ? 1 : this.graphFactsPerCall(extraction)
     let budgetLogged = false
     // Extractions ratées d'affilée pendant un rattrapage LLM, toutes bases confondues.
     let consecutiveFailures = 0
@@ -2235,7 +2249,7 @@ export class Memoria {
           result.capped = true
           break
         }
-        for (const id of ids) {
+        for (const [pos, id] of ids.entries()) {
           if (this.closed || cancelled()) return result
           if (stale()) return stopStale()
           if (capReached()) break
@@ -2269,6 +2283,17 @@ export class Memoria {
           let llmFailed = false
           let sensitiveSkip = false
           try {
+            // PLUSIEURS FAITS PAR APPEL (moteur par abonnement) : les suivants
+            // de la liste, dans la limite du plafond, partent avec celui-ci ;
+            // processFact reprend ensuite chaque résultat sans nouvel appel.
+            if (llmAvailable && engine.hasLlm && !overBudget && factsPerCall > 1 && !engine.hasPrefetched(id)) {
+              const next = [id]
+              for (let k = pos + 1; k < ids.length && next.length < Math.min(factsPerCall, llmLeft); k++) {
+                const other = ids[k]!
+                if (!seen.has(other) && !this.cognitionSkip.has(other)) next.push(other)
+              }
+              if (next.length > 1) await engine.prefetchLlm(next)
+            }
             if (llmAvailable && engine.hasLlm && !overBudget) llmLeft--
             const r = await (overBudget ? heuristicEngine() : engine).processFact(id, { llmOnly })
             if (r.sensitive) {
@@ -2546,6 +2571,11 @@ export class Memoria {
       return { status: 'no-embeddings', model: null, computed_at: null, points: [], agents: [], unplaced: 0 }
     }
     const key = { model: provider.model, dimensions: provider.dimensions }
+    // CALCUL EN COURS : l'écran redemande la carte toutes les quelques
+    // secondes. Relire 27 000 points à chaque fois (plusieurs centaines de ms
+    // sans rendre la main, bien plus sur un Mac saturé) ne servait à rien :
+    // rien n'est réécrit avant la fin du calcul. On renvoie la dernière lecture.
+    if (this.mapJob && this.mapLastRead?.model === key.model) return { ...this.mapLastRead, status: 'computing' }
     const sources = this.mapSources()
     const points: MemoryMapPoint[] = []
     const agents: MemoryMapAgent[] = []
@@ -2554,10 +2584,18 @@ export class Memoria {
     let vectors = 0
     let computedAt: string | null = null
     const passes = new Set<string>()
-    for (const source of sources) {
-      const own = readMapPoints(source, key.model)
+    // Chaque compte coûte 20 à 40 ms sur la plus grosse base : la main est
+    // rendue entre deux, pas seulement entre deux bases.
+    const pause = (): Promise<void> => new Promise<void>(resolve => setImmediate(resolve))
+    for (const [i, source] of sources.entries()) {
+      if (i > 0) await pause()
+      this.assertOpen()
+      const own = await readMapPoints(source, key.model)
+      await pause()
       const missing = countUnplaced(source, key.model)
+      await pause()
       placeable += countPlaceable(source, key)
+      await pause()
       vectors += countVectors(source, key)
       unplaced += missing
       for (const p of own) points.push(p)
@@ -2599,7 +2637,10 @@ export class Memoria {
     // échoue à son tour, en chaîne.
     const failedRecently = this.mapError !== null && this.mapFailedAt !== null && within(this.mapFailedAt)
     if ((mixed || (late && !recent)) && changed && !failedRecently && !this.mapJob) this.rebuildMemoryMap()
-    if (this.mapJob) return { status: 'computing', model: key.model, computed_at: computedAt, points, agents, unplaced }
+    if (this.mapJob) {
+      this.mapLastRead = { status: 'computing', model: key.model, computed_at: computedAt, points, agents, unplaced }
+      return this.mapLastRead
+    }
     if (this.mapError) {
       return { status: 'error', error: this.mapError, model: key.model, computed_at: computedAt, points, agents, unplaced }
     }
@@ -2627,8 +2668,7 @@ export class Memoria {
       // Après un calcul réussi, il reste à placer les seuls vecteurs écartés
       // (valeur non finie) : tout autre nombre veut dire que les données ont bougé.
       const attempt = { model: key.model, vectors: collected.candidates, placeable: collected.candidates - collected.n }
-      // Le calcul part dans un worker thread : le daemon continue de répondre.
-      // `collected.flat` est cédé au worker (pas de copie) : ne plus le lire après.
+      // Processus à part, en priorité basse et à mémoire bornée (voir runProjection).
       const coords = await runProjection(collected.flat, collected.n, key.dimensions)
       if (this.closed) return
       const perSource = sources.map(() => [] as Array<{ id: string; x: number; y: number }>)
@@ -2646,7 +2686,9 @@ export class Memoria {
         if (i > 0) await new Promise<void>(resolve => setImmediate(resolve))
         if (this.closed) return
         try {
-          writeProjection(source, key.model, perSource[i]!, computedAt)
+          // Par paquets, la main rendue entre deux (voir writeProjection).
+          await writeProjection(source, key.model, perSource[i]!, computedAt, { closed: () => this.closed })
+          if (this.closed) return
         } catch (err) {
           failed.push(`${source.name} (${(err as Error).message})`)
         }
@@ -2667,6 +2709,7 @@ export class Memoria {
       })
       .finally(() => {
         this.mapJob = null
+        this.mapLastRead = null
       })
     return { started: true }
   }
@@ -3449,6 +3492,28 @@ export class Memoria {
    * d'une instance, en QUARANTAINE (faits dormants + revue). Réutilise le LLM
    * d'extraction du profil. Idempotent par hash de fichier.
    */
+  /**
+   * Fenêtres de conversation par appel d'extraction (voir
+   * `windows_per_call`) : le réglage s'il est posé, sinon 5 pour un moteur par
+   * abonnement, 1 pour les autres.
+   */
+  importWindowsPerCall(extraction: LlmProvider | null): number {
+    const set = this.resolved.config.llm?.extraction?.windows_per_call
+    if (typeof set === 'number' && Number.isFinite(set) && set >= 1) return Math.min(10, Math.floor(set))
+    return extraction && isSubscriptionProvider(extraction.name) ? DEFAULT_SUBSCRIPTION_WINDOWS_PER_CALL : 1
+  }
+
+  /**
+   * Faits envoyés en UN appel à l'extraction du graphe : le réglage
+   * `facts_per_call` s'il est posé, sinon 10 pour un moteur par abonnement
+   * (part fixe d'environ 5 000 jetons par appel), 1 pour les autres.
+   */
+  graphFactsPerCall(extraction: LlmProvider | null): number {
+    const set = this.resolved.config.llm?.extraction?.facts_per_call
+    if (typeof set === 'number' && Number.isFinite(set) && set >= 1) return Math.min(20, Math.floor(set))
+    return extraction && isSubscriptionProvider(extraction.name) ? DEFAULT_SUBSCRIPTION_FACTS_PER_CALL : 1
+  }
+
   async importTranscripts(
     instanceId: string,
     files: string[],
@@ -3476,6 +3541,7 @@ export class Memoria {
       sensitiveGate: () => sensitiveGateEnabled(this.resolved.config),
       sinceDate: opts.sinceDate,
       maxWindowsPerFile: opts.maxWindowsPerFile,
+      windowsPerCall: this.importWindowsPerCall(extraction),
       dryRun: opts.dryRun,
       onProgress: opts.onProgress,
     })
@@ -3565,6 +3631,7 @@ export class Memoria {
       sensitiveGate: () => sensitiveGateEnabled(this.resolved.config),
       systemPrompt: CHATGPT_EXTRACTION_SYSTEM,
       maxWindowsPerFile: opts.maxWindowsPerFile ?? Number.POSITIVE_INFINITY,
+      windowsPerCall: this.importWindowsPerCall(extraction),
       tailQuietMs: 0,
       dryRun: opts.dryRun,
       onProgress: opts.onProgress,
@@ -5260,6 +5327,7 @@ export class Memoria {
           prompt: sample.map(s => `- ${s}`).join('\n'),
           maxTokens: 20,
           temperature: 0.2,
+          task: 'themes',
         })
         const answer = raw.trim().replace(/^["'#*\s]+|["'.*\s]+$/g, '').slice(0, 60)
         // Une réponse hors sujet (JSON, balise, phrase entière) ne renomme rien :

@@ -552,6 +552,7 @@ export class TopicEngine {
             prompt: fact.fact,
             maxTokens: 16,
             temperature: 0.2,
+            task: 'themes',
           })
           const cleaned = raw.trim().replace(/^["'#\s]+|["'.\s]+$/g, '').slice(0, 60)
           // Même nettoyage que l'heuristique : un LLM qui ignore la consigne

@@ -33,22 +33,51 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
-/** Un enfant qui attend `startAt` puis tente le lock ; imprime OK ou REFUSE. */
-function racer(startAt: number, holdMs: number): Promise<string> {
+/**
+ * Un enfant qui attend `startAt`, tente le lock, imprime OK ou REFUSE, puis
+ * GARDE le verrou jusqu'au signal du parent (`race`). Avant, il le gardait
+ * 60 à 80 ms puis quittait : sur une machine chargée (CI), le second
+ * concurrent démarrait après la mort du premier, trouvait un verrou périmé
+ * (pid mort) et le reprenait, à bon droit. Le test comptait alors deux
+ * gagnants alors que le verrou n'avait rien fait de faux.
+ */
+function racer(startAt: number): { answer: Promise<string>; release: () => Promise<void> } {
   const script =
     `import { acquireLock } from ${JSON.stringify(STATE_DIST)};` +
     `const wait = ${startAt} - Date.now(); if (wait > 0) await new Promise(r => setTimeout(r, wait));` +
     `const release = acquireLock(${JSON.stringify(root)});` +
-    `await new Promise(r => setTimeout(r, ${holdMs}));` +
-    `process.stdout.write(release ? 'OK' : 'REFUSE');`
-  return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['ignore', 'pipe', 'pipe'] })
+    `process.stdout.write(release ? 'OK\\n' : 'REFUSE\\n');` +
+    // Tant que le parent n'a pas écrit, le processus vit et garde son verrou.
+    `await new Promise(r => process.stdin.once('data', r)); process.stdin.destroy();`
+  const child = spawn(process.execPath, ['--input-type=module', '-e', script], { stdio: ['pipe', 'pipe', 'pipe'] })
+  let err = ''
+  child.stderr.on('data', (c: Buffer) => (err += c.toString()))
+  const exited = new Promise<number | null>(resolve => child.on('exit', code => resolve(code)))
+  const answer = new Promise<string>((resolve, reject) => {
     let out = ''
-    let err = ''
-    child.stdout.on('data', (c: Buffer) => (out += c.toString()))
-    child.stderr.on('data', (c: Buffer) => (err += c.toString()))
-    child.on('exit', code => (code === 0 ? resolve(out.trim()) : reject(new Error(`racer code ${code} : ${err}`))))
+    child.stdout.on('data', (c: Buffer) => {
+      out += c.toString()
+      if (out.includes('\n')) resolve(out.trim())
+    })
+    void exited.then(code => reject(new Error(`racer code ${code} avant de répondre : ${err}`)))
   })
+  const release = async (): Promise<void> => {
+    child.stdin.write('x')
+    const code = await exited
+    if (code !== 0) throw new Error(`racer code ${code} : ${err}`)
+  }
+  return { answer, release }
+}
+
+/** Lance `n` concurrents synchronisés ; aucun ne lâche le verrou avant que TOUS aient répondu. */
+async function race(n: number, leadMs: number): Promise<string[]> {
+  const startAt = Date.now() + leadMs
+  const racers = Array.from({ length: n }, () => racer(startAt))
+  try {
+    return await Promise.all(racers.map(r => r.answer))
+  } finally {
+    await Promise.allSettled(racers.map(r => r.release()))
+  }
 }
 
 describe('acquireLock — course entre deux processus', () => {
@@ -57,8 +86,7 @@ describe('acquireLock — course entre deux processus', () => {
     const ROUNDS = 12
     for (let round = 0; round < ROUNDS; round++) {
       rmSync(join(root, 'daemon.lock'), { force: true })
-      const startAt = Date.now() + 150
-      const [a, b] = await Promise.all([racer(startAt, 60), racer(startAt, 60)])
+      const [a, b] = await race(2, 150)
       const winners = [a, b].filter(r => r === 'OK').length
       expect(winners, `essai ${round + 1} : ${a} / ${b}`).toBe(1)
     }
@@ -68,8 +96,7 @@ describe('acquireLock — course entre deux processus', () => {
     expect(existsSync(STATE_DIST)).toBe(true)
     for (let round = 0; round < 6; round++) {
       writeFileSync(join(root, 'daemon.lock'), '999999', 'utf8') // pid inexistant
-      const startAt = Date.now() + 150
-      const [a, b] = await Promise.all([racer(startAt, 60), racer(startAt, 60)])
+      const [a, b] = await race(2, 150)
       expect([a, b].filter(r => r === 'OK').length, `essai ${round + 1} : ${a} / ${b}`).toBe(1)
     }
   }, 30_000)
@@ -81,8 +108,7 @@ describe('acquireLock — course entre deux processus', () => {
     expect(existsSync(STATE_DIST)).toBe(true)
     for (let round = 0; round < 8; round++) {
       writeFileSync(join(root, 'daemon.lock'), '999999', 'utf8')
-      const startAt = Date.now() + 200
-      const results = await Promise.all([0, 1, 2, 3].map(() => racer(startAt, 80)))
+      const results = await race(4, 200)
       expect(results.filter(r => r === 'OK').length, `essai ${round + 1} : ${results.join(' / ')}`).toBe(1)
       expect(readdirSync(root).filter(f => f !== 'daemon.lock')).toEqual([])
     }

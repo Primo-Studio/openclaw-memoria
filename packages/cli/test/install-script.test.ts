@@ -86,6 +86,12 @@ function fakeTools(os: 'Darwin' | 'Linux'): { bin: string; calls: string; data: 
   return { bin, calls, data }
 }
 
+/**
+ * Un parcours complet lance le script et plusieurs vrais processus (node, sh) :
+ * 2 à 3 s sur une machine libre, plus de 5 s (le délai par défaut) sous charge.
+ */
+const PARCOURS_MS = 20_000
+
 describe('install-memoria.sh — parcours complet (outils simulés)', () => {
   it('macOS : init puis « autostart on » (qui démarre le daemon sous launchd) — JAMAIS « start » avant', () => {
     const { bin, calls, data } = fakeTools('Darwin')
@@ -94,17 +100,30 @@ describe('install-memoria.sh — parcours complet (outils simulés)', () => {
     expect(status).toBe(0)
     const seq = readFileSync(calls, 'utf8').trim().split('\n')
     expect(seq).toEqual(['init', 'autostart on'])
+    // Sans LANG : messages en anglais (dépôt public, utilisateurs du monde entier).
+    expect(stdout).toContain('Memoria is installed and running')
+    expect(stdout).toContain('starts on its own the next time the Mac starts')
+  }, PARCOURS_MS)
+
+  it('système en français (LANG=fr_FR.UTF-8) : messages en français', () => {
+    const { bin, data } = fakeTools('Darwin')
+    const { status, stdout } = runScript(
+      { LANG: 'fr_FR.UTF-8', MEMORIA_REPO_DIR: join(home, 'repo'), MEMORIA_HOME: data, MEMORIA_BIN_DIR: join(home, 'lbin'), MEMORIA_ZSHRC: join(home, '.zshrc') },
+      bin,
+    )
+    expect(status).toBe(0)
     expect(stdout).toContain('Memoria est installé et lancé')
     expect(stdout).toContain('démarre tout seul au prochain allumage')
-  })
+    expect(stdout).toContain('Relier au hub')
+  }, PARCOURS_MS)
 
   it('Linux : init puis « start », pas de launchd', () => {
     const { bin, calls, data } = fakeTools('Linux')
     const { status, stdout } = runScript({ MEMORIA_REPO_DIR: join(home, 'repo'), MEMORIA_HOME: data, MEMORIA_BIN_DIR: join(home, 'lbin'), MEMORIA_ZSHRC: join(home, '.zshrc') }, bin)
     expect(status).toBe(0)
     expect(readFileSync(calls, 'utf8').trim().split('\n')).toEqual(['init', 'start'])
-    expect(stdout).toContain('macOS uniquement')
-  })
+    expect(stdout).toContain('macOS only')
+  }, PARCOURS_MS)
 })
 
 describe('install-memoria.sh', () => {
@@ -118,7 +137,7 @@ describe('install-memoria.sh', () => {
     const repo = makeDirtyRepo()
     const { status, stderr } = runScript({ MEMORIA_REPO_DIR: repo })
     expect(status).toBe(1)
-    expect(stderr).toContain('Des modifications locales existent')
+    expect(stderr).toContain('has local changes')
     expect(stderr).toContain('memoria update')
   })
 
@@ -140,7 +159,7 @@ describe('install-memoria.sh', () => {
     expect(stdout).toContain('Node 22 LTS')
     expect(stdout).toContain('Node v21.7.0 OK') // a continué malgré l'avertissement
     expect(status).toBe(1) // sortie par la garde anti-écrasement, pas par le check Node
-    expect(stderr).toContain('Des modifications locales existent')
+    expect(stderr).toContain('has local changes')
   })
 
   it('Node trop vieux (< 20) : erreur bloquante', () => {
@@ -155,6 +174,6 @@ describe('install-memoria.sh', () => {
     chmodSync(fakeNode, 0o755)
     const { status, stderr } = runScript({}, fakeBin)
     expect(status).toBe(1)
-    expect(stderr).toContain('requiert Node 20+')
+    expect(stderr).toContain('requires Node 20+')
   })
 })

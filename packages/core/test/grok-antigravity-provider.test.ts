@@ -30,6 +30,13 @@ const CONVERSATION = '11111111-2222-3333-4444-555555555555'
 let dir: string
 let bin: string
 
+/**
+ * Délai laissé à la fausse CLI « bloquée » : elle doit d'abord démarrer et créer sa conversation.
+ * 600 ms ne suffisaient pas sous forte charge (démarrage de Node plus lent) : la conversation
+ * n'existait pas encore au moment de la coupure, rien à effacer, test rouge à tort.
+ */
+const HANG_MS = 3000
+
 /** Faux `grok` : garde une trace de conversation comme la vraie CLI, `sessions delete` laisse prompt_history.jsonl. */
 const FAKE_GROK = String.raw`#!/usr/bin/env node
 const fs = require('fs'), path = require('path')
@@ -132,10 +139,10 @@ describe('GrokProvider', () => {
   it.each(['ok', 'tool', 'empty402', 'hang'])('aucune trace après l’appel (%s), les autres conversations restent', async mode => {
     const other = join(dir, '.grok', 'sessions', 'autre-projet')
     mkdirSync(other, { recursive: true })
-    await failureOf(grok({ FAKE_MODE: mode }, { timeoutMs: mode === 'hang' ? 600 : 10_000 }))
+    await failureOf(grok({ FAKE_MODE: mode }, { timeoutMs: mode === 'hang' ? HANG_MS : 10_000 }))
     expect(readdirSync(join(dir, '.grok', 'sessions'))).toEqual(['autre-projet'])
     expect(calls().filter(c => 'deleted' in c)).toEqual([{ deleted: 'session-1' }])
-  })
+  }, 20_000)
 
   it('plafond du jour : refus sans envoi, gardé après un redémarrage, levé le lendemain', async () => {
     let now = new Date(2026, 11, 19, 12).getTime()
@@ -193,10 +200,10 @@ describe('AntigravityProvider', () => {
   it.each(['ok', 'tool', 'quota', 'hang'])('conversation effacée après l’appel (%s), les autres restent', async mode => {
     const brain = join(dir, '.gemini', 'antigravity-cli', 'brain')
     mkdirSync(join(brain, 'autre'), { recursive: true })
-    await failureOf(agy({ FAKE_MODE: mode }, { timeoutMs: mode === 'hang' ? 600 : 10_000 }))
+    await failureOf(agy({ FAKE_MODE: mode }, { timeoutMs: mode === 'hang' ? HANG_MS : 10_000 }))
     expect(calls().filter(c => 'cleaned' in c)).toEqual([{ cleaned: CONVERSATION }])
     expect(readdirSync(brain)).toEqual(['autre'])
-  })
+  }, 20_000)
 
   it('quota au-delà du plafond ou illisible : rien n’est envoyé', async () => {
     const over = await failureOf(agy({ FAKE_LEFT: '0.3' }))

@@ -9,29 +9,43 @@
 
 > *Human-machine memory is our memory. Local, ours, and it never starts from zero.*
 
-**Status: public beta** — V3 in active development on the **`memoria-v1`** branch, a ground-up rebuild of the former OpenClaw plugin (now archived in [`legacy/`](legacy/)). See [`docs/v3/STATUS.md`](docs/v3/STATUS.md) for the measured state (tests, screens, tools) and [`docs/v3/TODO.md`](docs/v3/TODO.md) for what is left.
-
-> ⚠️ **Read `memoria-v1`, not `main`.** The default branch is frozen at 2026-03-31 and still describes the *old* OpenClaw plugin — 365 commits behind, with nothing of its own (`git rev-list --count memoria-v1..main` = 0). Realigning it is the first item in [`docs/v3/TODO.md`](docs/v3/TODO.md). A plain `git clone` lands on that stale branch; the install command below pins `memoria-v1` for you.
+**Status: public beta.** The default branch is **`memoria-v1`**, a ground-up rebuild of the former OpenClaw plugin (the old plugin is archived in [`legacy/`](legacy/) and on the `main` branch). See [`docs/v3/STATUS.md`](docs/v3/STATUS.md) for the measured state and [`docs/v3/TODO.md`](docs/v3/TODO.md) for what is left.
 
 ## Install (macOS)
 
-One command in the Terminal — requires [Node.js 20 or newer](https://nodejs.org) (22 LTS recommended):
+One command in the Terminal. It needs [Node.js 20 or newer](https://nodejs.org) (22 LTS recommended) and Apple's free developer tools (the script asks macOS to install them if they are missing):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/Primo-Studio/openclaw-memoria/memoria-v1/scripts/install-memoria.sh | sh
 ```
 
-The script checks prerequisites, installs Memoria, starts the local service as a **launchd** agent (auto-start at login, restarted if it dies) and opens the web UI. Measured on a fresh install (28/08/2026): **46 seconds** end to end, 338 packages, **no native compilation** — `better-sqlite3` and `sqlite-vec` ship prebuilt binaries. From there the onboarding guides you:
+The script checks the prerequisites, installs and builds Memoria, starts the local service as a **launchd** agent (starts at login, restarted if it stops) and opens the web interface. It talks in English, or in French on a French system. On a fast connection it takes **under a minute** (measured: 43 s on 20/12/2026), with **no native compilation**: `better-sqlite3` and `sqlite-vec` ship prebuilt binaries.
 
-1. **Pick your intelligence engine.** OpenAI (`gpt-4o-mini`, recommended — an API key, zero installation, usage cost shown in Settings) or, for a 100% local setup, Ollama (advanced — the onboarding detects whether your machine is powerful enough and can install the model in one click), LM Studio, Anthropic or OpenRouter.
-2. **Detect the agents** on your machine and connect them in one click (or paste a pairing code in a remote agent's chat: `memoria pair claude-code`).
-3. Optionally **import their existing memories** (conversation transcripts go through Review; a legacy OpenClaw memory is adopted as is).
+On Linux the same script works, but there is no automatic start yet: run `memoria start` after a reboot.
 
-Reopen the UI anytime with `memoria ui` (or just `memoria`), update with `memoria update`, get a health report with `memoria doctor` (storage, extraction queue, 24 h activity, data sent to the cloud, model cost).
+### First launch
 
-> **Step 1 is not optional.** Without an intelligence engine, Memoria records conversations but extracts **no memories at all** — and `memoria doctor` still reports `✓ OK` today, because `DoctorReport` carries no engine field. Until that is fixed ([`TODO.md`](docs/v3/TODO.md) T5), trust the **red banner on the Dashboard**, not `doctor`.
+The web interface opens on a short setup:
 
-📖 **Installing on another Mac — yours or a friend's — and updating it afterwards:** [`docs/v3/INSTALLER-ET-METTRE-A-JOUR.md`](docs/v3/INSTALLER-ET-METTRE-A-JOUR.md) (in French, written for a non-developer: real prerequisites, measured timings, what to do when it goes wrong, and what "remote update" does **not** do yet).
+1. **Pick the engine that turns conversations into memories.**
+   - **ChatGPT subscription** (recommended if you have ChatGPT Plus or Pro): Memoria uses OpenAI's [Codex CLI](https://github.com/openai/codex) signed in to your ChatGPT account. No API key, no credits to buy. Memoria stops on its own at half of your 5-hour allowance and at 70% of your weekly one, so the rest stays yours.
+   - **An API key**: OpenAI, Anthropic or OpenRouter (pay per use, the cost is shown in Settings).
+   - **100% local**: Ollama or LM Studio (free, needs a powerful machine; the setup checks yours and can install the model in one click).
+2. **Pick the engine for search by meaning**: Ollama (free, local) or an OpenAI key. A ChatGPT subscription does not cover this part.
+3. **Connect your agents.** Memoria detects Claude Code, Codex and OpenClaw on your machine and connects them in one click (or paste a pairing code in a remote agent's chat: `memoria pair claude-code`).
+4. Optionally **import what they already know**: past conversations go through Review, a legacy OpenClaw memory is adopted as is.
+
+Without an engine, Memoria records conversations but extracts **no memories**: the Dashboard shows a red banner and `memoria doctor` says so.
+
+### Everyday commands
+
+- `memoria ui` (or just `memoria`): open the interface.
+- `memoria doctor`: health report (storage, engines, extraction queue, 24 h activity, data sent to the cloud, cost).
+- `memoria update`: update and restart.
+
+All the data lives in `~/.memoria/data`, and `memoria export` writes your memories to Markdown files. A one-click backup and restore, and a notice when a new version is out, are not there yet ([`docs/v3/TODO.md`](docs/v3/TODO.md)).
+
+📖 **Installing on another Mac and updating it afterwards:** [`docs/v3/INSTALLER-ET-METTRE-A-JOUR.md`](docs/v3/INSTALLER-ET-METTRE-A-JOUR.md) (in French: real prerequisites, measured timings, what to do when it goes wrong).
 
 🌐 **Website:** [primo-studio.fr/app/memoria](https://primo-studio.fr/app/memoria) · 🐛 [Report a bug](https://github.com/Primo-Studio/openclaw-memoria/issues) · 📚 In-app **Docs** tab (5 languages)
 
@@ -45,7 +59,7 @@ The previous Memoria was an OpenClaw plugin, coupled to its host's hooks — and
 - **`@memoria/daemon`** — a single local process owns the databases. Serialized writes, HTTP on `127.0.0.1` with token auth, singleton lock, `/v1/health` exposing pid / supervisor / built SHA.
 - **`@memoria/mcp`** — one MCP server per agent (12 tools), relaying to the daemon. Connect any MCP-capable agent with one pasted command.
 - **`@memoria/cli`** — `memoria ui | init | doctor | pair | import | export | forget | sync | …` (27 commands registered in `buildCli()`: 20 top-level plus `sync` × 7).
-- **`@memoria/web`** — local web UI served by the daemon, built on Tailwind v4 + shadcn/ui (16 screens in 3 groups, 5 languages, no terminal needed): connect agents, browse memory, review, share, pause, see what went to the cloud and what it cost.
+- **`@memoria/web`** — local web UI served by the daemon, built on Tailwind v4 + shadcn/ui (20 screens, 5 languages, no terminal needed): connect agents, browse memory and its map, review, share, pause, see what went to the cloud and what it cost.
 - **`packages/adapter-openclaw`** — hosts become thin adapters (OpenClaw is just one of them).
 - **`apps/desktop`** — `Memoria.app` (Tauri): menu-bar **M** icon (green = active, red = down, grey = starting), starts the daemon through launchd.
 
@@ -63,13 +77,13 @@ The previous Memoria was an OpenClaw plugin, coupled to its host's hooks — and
 ```bash
 npm install
 npm run build     # tsc strict — 0 errors tolerated
-npm test          # vitest — 1091 tests / 121 files (2026-08-28), includes the recall-quality benchmark
+npm test          # vitest — about 2,000 tests, includes the recall-quality benchmark
 node scripts/boot-test.mjs
 ```
 
 Node ≥ 20 (`package.json` engines). Native deps: `better-sqlite3`, `sqlite-vec`. The daemon serves the built `packages/*/dist`: after a rebuild, `memoria stop && memoria start` (or `memoria update`).
 
-Two test files need this machine's real environment and will fail under a throwaway `HOME`: `packages/core/test/secrets.test.ts` (macOS Keychain of the logged-in session) and `packages/daemon/test/lock-race.test.ts` (cross-process race, load-sensitive). `node scripts/verify-layers.mjs` checks the 24 cognitive layers end to end (24/24 on 2026-08-28); `npm run ui:preview` renders every screen with demo data and captures light/dark × desktop/mobile.
+`packages/core/test/secrets.test.ts` needs the macOS Keychain of the logged-in session and fails under a throwaway `HOME`. `packages/daemon/test/lock-race.test.ts` races real processes against the built `dist/` (run `npm run build` first). `node scripts/verify-layers.mjs` checks the 24 cognitive layers end to end (24/24 on 2026-08-28); `npm run ui:preview` renders every screen with demo data and captures light/dark × desktop/mobile.
 
 - Build & contribution docs: [`docs/v3/`](docs/v3/) — start with [`00-POINT-DE-REPRISE.md`](docs/v3/00-POINT-DE-REPRISE.md) (current state, open decisions, what to do next) — [`STATUS.md`](docs/v3/STATUS.md) (measured state), [`TODO.md`](docs/v3/TODO.md) (handoff, prioritised), [`INSTALLER-ET-METTRE-A-JOUR.md`](docs/v3/INSTALLER-ET-METTRE-A-JOUR.md) (install & update another Mac), [`JOURNAL-2026-08-28.md`](docs/v3/JOURNAL-2026-08-28.md) (latest session — UI rebuild), [`JOURNAL-2026-08-27.md`](docs/v3/JOURNAL-2026-08-27.md), [`DECISIONS-LOG.md`](docs/v3/DECISIONS-LOG.md), [`COUCHES-ETAT.md`](docs/v3/COUCHES-ETAT.md) (24 layers), [`INSTALLATION-RESEAU.md`](docs/v3/INSTALLATION-RESEAU.md) (multi-machine sync), [`SYNC-INTER-MACHINES.md`](docs/v3/SYNC-INTER-MACHINES.md), [`port-map.json`](docs/v3/port-map.json) (legacy port map), [`packages/web/UI-GUIDE.md`](packages/web/UI-GUIDE.md) (UI conventions).
 - The frozen build spec lives in the project's dev dossier (`PLAN-Memoria-v3-2026-06-03.md`).

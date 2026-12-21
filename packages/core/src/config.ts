@@ -145,6 +145,18 @@ export interface ExtractionEngineConfig {
   reserve_weekly_percent?: number
   /** grok : appels par jour au plus (défaut 200). */
   max_calls_per_day?: number
+  /**
+   * Import des conversations : fenêtres voisines envoyées en UN appel (1 à
+   * 10). Défaut : 5 pour un moteur par abonnement (codex, grok, antigravity),
+   * dont chaque appel paie ~5 000 jetons de part fixe ; 1 pour les autres.
+   * Lu sur le moteur principal.
+   */
+  windows_per_call?: number
+  /**
+   * Graphe (entités et relations de chaque souvenir) : faits envoyés en UN
+   * appel (1 à 20). Défaut : 10 pour un moteur par abonnement, 1 sinon.
+   */
+  facts_per_call?: number
 }
 
 export const DEFAULT_CONFIG_PATH: string = join(homedir(), '.memoria', 'config.toml')

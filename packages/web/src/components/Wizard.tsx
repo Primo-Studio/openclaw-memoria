@@ -80,13 +80,13 @@ export function Wizard({ steps, current, onBack, onNext, onFinish, onSkip, nextL
         <p className="text-xs text-muted-foreground">{t('wizard.progress', { current: current + 1, total: steps.length })}</p>
       </div>
 
-      <h1 className="text-xl font-semibold tracking-tight">{step.title}</h1>
+      <h1 className="text-2xl font-semibold tracking-tight">{step.title}</h1>
       <div className="flex flex-col gap-3 text-sm">{step.render()}</div>
 
       <div className="flex items-center justify-between gap-2 border-t pt-4">
         <div>
           {!isFirst && (
-            <Button type="button" variant="ghost" onClick={onBack}>
+            <Button type="button" variant="ghost" className="max-sm:h-11" onClick={onBack}>
               <ArrowLeft aria-hidden="true" />
               {t('wizard.back')}
             </Button>
@@ -94,11 +94,12 @@ export function Wizard({ steps, current, onBack, onNext, onFinish, onSkip, nextL
         </div>
         <div className="flex items-center gap-2">
           {onSkip && !isLast && (
-            <Button type="button" variant="ghost" onClick={onSkip}>
+            <Button type="button" variant="ghost" className="max-sm:h-11" onClick={onSkip}>
               {t('wizard.skip')}
             </Button>
           )}
-          <Button type="button" disabled={nextDisabled} onClick={isLast ? onFinish : onNext}>
+          {/* 44 px au doigt (UI-GUIDE : la taille par défaut n'a pas le plancher). */}
+          <Button type="button" className="max-sm:h-11" disabled={nextDisabled} onClick={isLast ? onFinish : onNext}>
             {nextLabel ?? (isLast ? t('wizard.finish') : t('wizard.continue'))}
             {!isLast && <ArrowRight aria-hidden="true" />}
           </Button>

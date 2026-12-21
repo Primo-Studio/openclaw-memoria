@@ -821,13 +821,14 @@ export class RegistryStore {
   recordLlmUsage(call: LlmCall): void {
     this.db
       .prepare(
-        'INSERT INTO llm_usage (ts, provider, model, purpose, local, items, chars, ms, ok, input_tokens, output_tokens, reasoning_tokens) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+        'INSERT INTO llm_usage (ts, provider, model, purpose, task, local, items, chars, ms, ok, input_tokens, output_tokens, reasoning_tokens) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
       )
       .run(
         nowISO(),
         call.provider,
         call.model,
         call.purpose,
+        call.task ?? null,
         call.local ? 1 : 0,
         call.items,
         call.chars,

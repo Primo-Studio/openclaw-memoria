@@ -522,7 +522,17 @@ export interface OpenClawOptionState {
   detail: string
 }
 
+/** Abonnement ChatGPT par la CLI Codex : extraction seulement, sans clé ni crédit. */
+export interface CodexOptionState {
+  kind: 'codex'
+  available: boolean
+  installed: boolean
+  loggedIn: boolean
+  detail: string
+}
+
 export interface LlmOptionsState {
+  codex: CodexOptionState
   ollama: OllamaOptionState
   lmstudio: LmStudioOptionState
   openai: ApiKeyOptionState

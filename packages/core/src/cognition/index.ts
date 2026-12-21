@@ -22,6 +22,7 @@ import { ensureCognitionSchema } from '../storage/cognition-schema.js'
 import {
   heuristicEntities,
   llmExtract,
+  llmExtractBatch,
   upsertEntity,
   type Extraction,
 } from './entities.js'
@@ -88,6 +89,11 @@ export interface ExpandResult {
 export class CognitionEngine {
   private readonly store: ContentStore
   private llm: LlmProvider | null
+  /**
+   * Extractions déjà obtenues par un appel groupé (prefetchLlm), consommées
+   * une fois par processFact. Bornée : au-delà, on vide plutôt que grossir.
+   */
+  private readonly prefetched = new Map<string, Extraction>()
 
   constructor(opts: CognitionEngineOptions) {
     this.store = opts.store
@@ -104,6 +110,42 @@ export class CognitionEngine {
   /** Un LLM d'extraction graphe est-il branché ? */
   get hasLlm(): boolean {
     return this.llm !== null
+  }
+
+  /** Vrai si l'extraction de ce fait attend déjà, obtenue par un appel groupé. */
+  hasPrefetched(factId: string): boolean {
+    return this.prefetched.has(factId)
+  }
+
+  /**
+   * UN appel LLM pour plusieurs faits (voir llmExtractBatch) ; processFact
+   * reprend ensuite chaque résultat sans nouvel appel. Mêmes exclusions que
+   * processFact : fait absent, vide ou `critical` (son texte ne part jamais).
+   * Un fait sans résultat, un refus de la garde sensible ou un échec de
+   * l'appel : rien n'est gardé, processFact fait comme avant, fait par fait.
+   * Retourne le nombre de faits couverts.
+   */
+  async prefetchLlm(factIds: string[]): Promise<number> {
+    if (!this.llm) return 0
+    const facts: Array<{ id: string; text: string }> = []
+    for (const id of factIds) {
+      if (this.prefetched.has(id)) continue
+      const fact = this.store.getFact(id)
+      if (!fact || !fact.fact.trim() || fact.sensitivity === 'critical') continue
+      facts.push({ id, text: fact.fact })
+    }
+    if (facts.length < 2) return 0
+    if (this.prefetched.size > 500) this.prefetched.clear()
+    try {
+      const results = await llmExtractBatch(this.llm, facts)
+      for (const [id, extraction] of results) this.prefetched.set(id, extraction)
+      return results.size
+    } catch (err) {
+      if (!isSensitiveContentError(err)) {
+        console.warn(`[memoria] extraction graphe groupée en échec (${facts.length} faits), reprise fait par fait :`, (err as Error).message)
+      }
+      return 0
+    }
   }
 
   /**
@@ -147,7 +189,12 @@ export class CognitionEngine {
     let extraction: Extraction
     let via: 'llm' | 'heuristic' = 'heuristic'
     let sensitive = false
-    if (this.llm) {
+    const prefetched = this.prefetched.get(factId)
+    if (prefetched) this.prefetched.delete(factId)
+    if (this.llm && prefetched) {
+      extraction = prefetched
+      via = 'llm'
+    } else if (this.llm) {
       try {
         const result = await llmExtract(this.llm, fact.fact)
         if (result) {
@@ -424,6 +471,7 @@ export {
   // Sous-modules — exposés pour l'intégrateur (wiring) et les tests.
   heuristicEntities,
   llmExtract,
+  llmExtractBatch,
   parseExtraction,
   upsertEntity,
   normalizeEntityType,

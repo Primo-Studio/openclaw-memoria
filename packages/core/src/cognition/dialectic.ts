@@ -274,6 +274,7 @@ async function llmSynthesis(
       prompt: `Question: ${question}\n\n${corpus}`,
       maxTokens: 160,
       temperature: 0.2,
+      task: 'dialectique',
     })
     const trimmed = out.trim()
     return trimmed.length > 0 ? trimmed : null

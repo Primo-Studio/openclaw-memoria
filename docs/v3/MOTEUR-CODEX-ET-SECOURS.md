@@ -165,3 +165,21 @@ pas, le veilleur relance l'app en arrière-plan, sans fenêtre (`open -g -j -a O
 fois par heure**, et le dit (journal et notification). Le 7/12, l'app fermée le matin avait coupé la
 recherche par le sens jusqu'au soir. Réglages : `MEMORIA_WATCHDOG_OLLAMA_URL`, `_START`, `_STATE`,
 `_REPEAT_S`.
+
+## Plusieurs demandes par appel (21/12/2026)
+
+Chaque appel à la CLI Codex ajoute environ 5 000 jetons fixes (88 % de la consommation mesurée du 15 au
+20/12). Deux réglages, sous `[llm.extraction]`, lus sur le moteur principal :
+
+| Réglage | Rôle | Défaut abonnement (codex, grok, antigravity) | Défaut clé API ou local |
+|---|---|---|---|
+| `windows_per_call` | fenêtres VOISINES d'une conversation importée, en un appel (1 à 10) | 5 | 1 |
+| `facts_per_call` | souvenirs envoyés ensemble au graphe (entités et relations), 1 à 20 | 10 | 1 |
+
+Les fenêtres gardent leur identité (hash, état, essais) : seul l'envoi est groupé. Un lot qui échoue
+(appel, réponse illisible, écriture) est rejoué fenêtre par fenêtre, souvenir par souvenir. Une panne
+durable (crédit, clé, réserve) n'est pas rejouée. Pour revenir à un appel par demande : mettre les deux
+réglages à 1, puis redémarrer Memoria.
+
+Chaque appel note la fonction qui l'a fait (`llm_usage.task`) : `import`, `import-temoin`, `capture`,
+`graphe`, `themes`, `contradiction`, `dialectique`, `tri`.

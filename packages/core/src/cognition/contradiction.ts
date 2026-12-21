@@ -269,6 +269,7 @@ export async function detectContradiction(
             prompt: `A: ${text}\nB: ${row.fact}`,
             maxTokens: 4,
             temperature: 0,
+            task: 'contradiction',
           })
           if (/\boui\b|\byes\b/i.test(verdict)) {
             out.push({
