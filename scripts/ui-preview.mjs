@@ -12,7 +12,7 @@
  *                                             simule un ordinateur sans Codex.
  *
  * POURQUOI : relire une refonte d'interface sur des écrans VIDES ne dit rien.
- * Ici, un stockage temporaire reçoit 3 agents (Claude Code / Codex / Koda),
+ * Ici, un stockage temporaire reçoit 3 agents (Claude Code / Codex / Merlin),
  * ~60 souvenirs en français répartis sur plusieurs thèmes, des souvenirs
  * dormants en revue, 2 personnes avec identifiants, un fait partagé `user`,
  * une révision proposée, du journal et de la consommation — le tout via un
@@ -58,8 +58,8 @@ const THEMES = ['light', 'dark']
  * pour alimenter l'écran de conso et le doctor.
  */
 const KNOWN_ENTITIES = [
-  ['Claire', 'person'], ['Samuel', 'person'], ['Hélène Rey', 'person'], ['Inès Fabre', 'person'],
-  ['Atelier Verso', 'company'], ['GIREM', 'company'], ['Mairie de Belleville', 'company'], ['Institut Lauris', 'company'],
+  ['Claire', 'person'], ['Samuel', 'person'], ['Hélène Vidal', 'person'], ['Inès Fabre', 'person'],
+  ['Atelier Verso', 'company'], ['CIDOR', 'company'], ['Mairie de Belleville', 'company'], ['Institut Lauris', 'company'],
   ['Cartographie', 'project'], ['Mémo Chantier', 'project'], ['Agrinote', 'project'], ['Memoria', 'project'], ['Convoi', 'project'], ['Panneau', 'project'],
   ['Vercel', 'tool'], ['Firebase', 'tool'], ['Directus', 'tool'], ['Xcode', 'tool'], ['TestFlight', 'tool'], ['Ollama', 'tool'], ['Chorus Pro', 'tool'],
   ['DaVinci Resolve', 'tool'], ['Tailscale', 'tool'], ['SQLite', 'tool'], ['Vite', 'tool'], ['React', 'tool'],
@@ -235,7 +235,7 @@ const DEMO_SESSIONS = [
 const AGENTS = [
   { type: 'claude-code', name: 'Claude Code' },
   { type: 'codex', name: 'Codex' },
-  { type: 'openclaw', name: 'Koda' },
+  { type: 'openclaw', name: 'Merlin' },
 ]
 
 /** [agent, catégorie, fait] — français, thèmes variés, faits « durables ». */
@@ -284,11 +284,11 @@ const FACTS = [
   [1, 'decision', 'Le capital social figure désormais sur tous les pieds de page des devis et du site.'],
   [1, 'general', 'L’Atelier Verso est une société basée à Belleville.'],
   [1, 'config', 'Les devis sont établis en net sans TVA, en application du régime fiscal local.'],
-  // Koda (messagerie) — clients, devis, terrain
-  [2, 'general', 'Hélène Rey est la contact du GIREM pour la plénière annuelle de novembre ; le devis V2 est à 1 200 € avec option vidéo à 750 €.'],
-  [2, 'general', 'Inès Fabre, du pôle lecture de la mairie de Belleville, a reçu le devis du salon du livre jeunesse (5 500 € net).'],
-  [2, 'decision', 'Si la mairie négocie le devis du salon, on retire des capsules à 560 € l’unité — jamais les taux horaires.'],
-  [2, 'general', 'L’institut Lauris a reçu quatre devis de rentrée : atelier 1 280 €, accueil 750 €, film anniversaire 3 250 €, gala 1 960 €.'],
+  // Merlin (messagerie) — clients, devis, terrain
+  [2, 'general', 'Hélène Vidal est la contact du CIDOR pour la plénière annuelle de novembre ; le devis V2 est à 1 450 € avec option vidéo à 640 €.'],
+  [2, 'general', 'Inès Fabre, du pôle lecture de la mairie de Belleville, a reçu le devis du salon du livre jeunesse (4 700 € net).'],
+  [2, 'decision', 'Si la mairie négocie le devis du salon, on retire des capsules à 480 € l’unité — jamais les taux horaires.'],
+  [2, 'general', 'L’institut Lauris a reçu quatre devis de rentrée : atelier 1 150 €, accueil 620 €, film anniversaire 2 900 €, gala 1 700 €.'],
   [2, 'process', 'Un devis se construit à partir d’un prix cible, décomposé en heures × grille tarifaire.'],
   [2, 'process', 'La page acompte/RIB d’un devis est relue en dernier, juste avant l’envoi.'],
   [2, 'config', 'Les paiements des collectivités passent par la plateforme publique, sans acompte.'],
@@ -305,8 +305,8 @@ const FACTS = [
 
 /** Tours capturés en mode « Revue d’abord » → souvenirs DORMANTS à valider. */
 const REVIEW_TURNS = [
-  ['La plénière du GIREM aura finalement lieu le 14 novembre.', 'Noté : 14 novembre.'],
-  ['On part sur un tarif horaire de 85 € pour les nouveaux devis de développement à partir de janvier.', 'Compris, 85 €/h dès janvier.'],
+  ['La plénière du CIDOR aura finalement lieu le 14 novembre.', 'Noté : 14 novembre.'],
+  ['On part sur un tarif horaire de 70 € pour les nouveaux devis de développement à partir de janvier.', 'Compris, 70 €/h dès janvier.'],
   ['Le nouveau boîtier photo est un Sony A7 IV, acheté pour les reportages institutionnels.', 'Je le retiens pour l’inventaire matériel.'],
   ['Samuel reprend le suivi de Mémo Chantier pendant mon déplacement en septembre.', 'D’accord, Samuel est référent Mémo Chantier en septembre.'],
   ['Le devis de l’Institut Lauris est accepté, il faut préparer la facture d’acompte.', 'Je prépare la facture d’acompte.'],
@@ -461,9 +461,9 @@ async function seed(memoria, fake, root) {
   memoria.storeFact({ instance: instances[0], content: 'Claire utilise Vercel pour héberger le site de l’atelier.', category: 'config', source: 'demo' })
   memoria.storeFact({ instance: instances[0], content: 'Claire n’utilise plus Vercel pour héberger le site de l’atelier.', category: 'config', source: 'demo' })
 
-  // Personnes + identifiants (interlocuteurs WhatsApp/e-mail de Koda).
-  const helene = memoria.createPerson({ display_name: 'Hélène Rey', relation: 'cliente — GIREM', notes: 'Organise la plénière annuelle.' })
-  memoria.addPersonIdentifier(helene.id, 'email', 'h.rey@girem.example', 'pro')
+  // Personnes + identifiants (interlocuteurs WhatsApp/e-mail de Merlin).
+  const helene = memoria.createPerson({ display_name: 'Hélène Vidal', relation: 'cliente — CIDOR', notes: 'Organise la plénière annuelle.' })
+  memoria.addPersonIdentifier(helene.id, 'email', 'h.vidal@cidor.example', 'pro')
   memoria.addPersonIdentifier(helene.id, 'phone', '+33 6 00 00 00 01', 'mobile')
   const ines = memoria.createPerson({ display_name: 'Inès Fabre', relation: 'cliente — Mairie de Belleville', notes: 'Pôle lecture, salon du livre jeunesse.' })
   memoria.addPersonIdentifier(ines.id, 'email', 'i.fabre@ville-belleville.example', 'pro')
