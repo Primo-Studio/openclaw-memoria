@@ -12,7 +12,7 @@
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
-import { completeDetailed, embedDetailed, LlmTimeoutError, type EmbeddingProvider, type LlmProvider } from '../llm/provider.js'
+import { completeDetailed, embedDetailed, LlmTimeoutError, primaryEngine, type EmbeddingProvider, type LlmProvider } from '../llm/provider.js'
 import { priceFor } from '../llm/pricing.js'
 import { newId, nowISO } from '../util.js'
 import type { ActiveContext } from '../types.js'
@@ -21,6 +21,8 @@ import { countPending, CROSS_SOURCE_MAX_COMPARISONS, isNetworkDown, MAX_OUTPUT_T
 import { buildTriageSystem } from './prompt.js'
 import { isSensitive } from './sensitive.js'
 import { addStats, addStatsAsync, applyCorrection, emptyStats, listPage, readStyleState, scanStyleSourcesAsync, writeStyleState } from './store.js'
+import { suiviDays } from './suivi.js'
+import { buildSuiviSystem, emptySuiviReport, runSuiviPass } from './suivi-pass.js'
 import {
   STYLES_PROMPT_VERSION,
   TriageRefusedError,
@@ -40,6 +42,7 @@ import {
   type StylesQuery,
   type StylesReport,
   type StylesResult,
+  type SuiviRunOptions,
   type TriageApi,
   type TriageCorrection,
   type TriageCursor,
@@ -84,6 +87,8 @@ export interface TriageConfig {
   codex_sessions_dir?: string
   codex_history_file?: string
   archive_dir?: string
+  /** Durée de vie (jours) d'un souvenir de suivi des dossiers ; absent ou 0 : suivi éteint (ni passe, ni validation). */
+  suivi_jours?: number
 }
 
 /** Ce que Memoria prête au service (accès internes, jamais exposés tels quels). */
@@ -101,6 +106,18 @@ export interface TriageServiceHost {
   getSetting(key: string): string | null
   setSetting(key: string, value: string): void
   config(): TriageConfig
+  /**
+   * `[triage] suivi_jours` relu dans config.toml à chaque appel (0 : éteint) :
+   * l'arrêt du suivi prend effet sans redémarrer. Absent : lu dans `config()`.
+   */
+  suiviJours?(): number
+  /**
+   * Moteur d'extraction épinglé dans la config en service (`[llm.extraction]
+   * provider`), ou null s'il n'y en a pas. Sert au suivi : quand ce moteur
+   * était indisponible au démarrage, la liste de secours se réduit aux
+   * secours, et « le principal seul » serait en fait un secours.
+   */
+  primaryExtraction?(): string | null
   /** Dossier de config.toml (racine par défaut de l'archive des sessions). */
   configDir(): string
   agentOf(instanceId: string | null): string
@@ -164,10 +181,22 @@ function stateFor(reason: TriageStopReason | null): TriageRunState {
     case 'paused':
       return 'paused'
     case 'budget':
+    // Réserve d'abonnement atteinte : un plafond, comme la dépense (la suite au passage suivant).
+    case 'reserve':
       return 'budget'
+    case 'max_calls':
+      return 'done'
     case 'circuit':
       return 'error'
   }
+}
+
+/** Options du suivi bornées (les surfaces les valident déjà ; le moteur ne leur fait pas confiance). */
+function suiviOptions(o: SuiviRunOptions): SuiviRunOptions {
+  const depuisJours = Math.max(1, Math.min(365, Math.floor(Number(o.depuisJours) || 0)))
+  const maxCalls = Math.max(1, Math.min(1000, Math.floor(Number(o.maxCalls) || 0)))
+  const ids = Array.isArray(o.ids) ? [...new Set(o.ids.filter(id => typeof id === 'string' && id.length > 0))].slice(0, 500) : undefined
+  return { depuisJours, maxCalls, ...(ids ? { ids } : {}) }
 }
 
 /** Nom normalisé pour relier un prénom cité à une fiche Person. */
@@ -356,9 +385,49 @@ export class TriageService implements TriageApi {
       started_at: nowISO(),
       total_spent_usd: previous?.total_spent_usd ?? 0,
     }
+    const suivi = opts.suivi ? suiviOptions(opts.suivi) : null
+    if (suivi) {
+      status.suivi = emptySuiviReport()
+      // Réglage `[triage] suivi_jours` absent ou 0 : le suivi est éteint, rien
+      // n'est lu ni envoyé. Rien n'est écrit non plus : l'état du dernier vrai
+      // passage (et sa dépense à reprendre) reste intact.
+      if ((this.host.suiviJours ? this.host.suiviJours() : suiviDays(this.host.config().suivi_jours)) === 0) {
+        status.state = 'done'
+        status.suivi_disabled = true
+        status.finished_at = nowISO()
+        return { ...status }
+      }
+    }
     const run: ActiveRun = { status, cancelled: false, promise: null }
     this.active = run
     try {
+      if (opts.dryRun && suivi) {
+        // Estimation du suivi : repérage seul, sans appel, sans écriture (ni masquage, qui écrit au coffre).
+        const dbs = this.host.dbs(opts.instance)
+        status.dbs_total = dbs.length
+        await runSuiviPass({
+          dbs,
+          llm: null,
+          budget: new TriageBudget({ budgetUsd, llmPrice: null, embeddingsPrice: null }),
+          system: buildSuiviSystem(this.owner()),
+          since: new Date(Date.now() - suivi.depuisJours * 86_400_000).toISOString(),
+          maxCalls: suivi.maxCalls,
+          ids: suivi.ids ?? null,
+          dryRun: true,
+          redact: text => ({ text, secrets: 0 }),
+          shouldStop: () => (this.host.isClosed() ? 'closed' : run.cancelled ? 'cancelled' : null),
+          onProgress: () => {},
+          status,
+          report: status.suivi!,
+          now: nowISO,
+          retryDelayMs: this.retryDelayMs,
+        })
+        status.state = 'done'
+        status.finished_at = nowISO()
+        run.promise = Promise.resolve({ ...status })
+        this.active = null
+        return { ...status }
+      }
       if (opts.dryRun) {
         status.estimate = await this.estimate(opts)
         status.state = 'done'
@@ -377,7 +446,8 @@ export class TriageService implements TriageApi {
       const { extraction, embeddings } = await this.host.profile()
       if (!extraction) throw new TriageRefusedError('no-llm', 'aucun LLM d’extraction configuré : configure d’abord un moteur d’intelligence')
       const llmPrice = assertPriced(extraction.name, extraction.model, 'le LLM')
-      const embPrice = embeddings ? assertPriced(embeddings.name, embeddings.model, 'les vecteurs') : null
+      // Le suivi ne calcule aucun vecteur : un prix de vecteurs inconnu ne le bloque pas.
+      const embPrice = embeddings && !suivi ? assertPriced(embeddings.name, embeddings.model, 'les vecteurs') : null
       // Reprise : la dépense d'un passage mort avec le processus compte encore.
       const resumable = opts.resume !== false && previous && (previous.state === 'running' || previous.state === 'interrupted') ? previous : null
       const resumed = resumable !== null
@@ -414,10 +484,44 @@ export class TriageService implements TriageApi {
         persistedAt = Date.now()
         this.persist(status)
       }
+      // Suivi : le moteur PRINCIPAL seul. Une réserve atteinte arrête la passe au
+      // lieu de partir chez un moteur de secours (souvent payant à l'appel, ou
+      // plafonné par jour pour la capture). Le bilan dit quel moteur a répondu.
+      const suiviEngine = suivi ? primaryEngine(extraction) : null
+      const suiviMissing = suiviEngine ? this.missingPrimary(suiviEngine) : null
+      if (suiviEngine) {
+        status.suivi!.provider = suiviEngine.name
+        status.suivi!.model = suiviEngine.model
+      }
       run.promise = (async () => {
         let reason: TriageStopReason | null = null
         try {
-          reason = await runTriagePass({
+          reason = suiviMissing
+            ? this.skipSuivi(status, suiviMissing, suiviEngine!.name)
+            : suivi && suiviEngine
+            ? await runSuiviPass({
+                dbs,
+                llm: suiviEngine,
+                budget,
+                system: buildSuiviSystem(this.owner()),
+                since: new Date(Date.now() - suivi.depuisJours * 86_400_000).toISOString(),
+                maxCalls: suivi.maxCalls,
+                ids: suivi.ids ?? null,
+                dryRun: false,
+                redact: text => this.host.redact(text),
+                shouldStop: () => {
+                  if (this.host.isClosed()) return 'closed'
+                  if (run.cancelled) return 'cancelled'
+                  if (!this.host.isEnabled()) return 'paused'
+                  return null
+                },
+                onProgress: () => progress(),
+                status,
+                report: status.suivi!,
+                now: nowISO,
+                retryDelayMs: this.retryDelayMs,
+              })
+            : await runTriagePass({
             dbs,
             llm: extraction,
             embedder: embeddings,
@@ -443,7 +547,8 @@ export class TriageService implements TriageApi {
             status,
             now: nowISO,
           })
-          if (reason !== 'circuit') status.error = null
+          // La réserve atteinte reste dite dans l'état (le bilan du suivi la porte aussi).
+          if (reason !== 'circuit' && reason !== 'reserve') status.error = null
         } catch (err) {
           reason = 'circuit'
           status.error = (err as Error)?.message ?? String(err)
@@ -456,7 +561,15 @@ export class TriageService implements TriageApi {
         progress(true)
         if (!this.host.isClosed()) {
           try {
-            this.host.audit('triage_run', `state=${status.state} facts=${status.facts_done} spent_usd=${status.spent_usd.toFixed(4)}`)
+            const s = status.suivi
+            this.host.audit(
+              'triage_run',
+              `state=${status.state} facts=${status.facts_done} spent_usd=${status.spent_usd.toFixed(4)}` +
+                (s
+                  ? ` suivi=1 provider=${s.provider ?? 'none'} model=${s.model ?? 'none'}` +
+                    ` calls=${s.llm_calls} dossiers=${s.dossiers} clos=${s.clos} stopped=${s.stopped ?? 'none'}`
+                  : ''),
+            )
           } catch {
             /* l'audit ne fait jamais échouer le tri */
           }
@@ -471,10 +584,35 @@ export class TriageService implements TriageApi {
     }
   }
 
+  /**
+   * Moteur épinglé (`[llm.extraction] provider`) absent de la tête de liste :
+   * son nom, sinon null. Le principal indisponible au démarrage du daemon
+   * laisse une liste réduite aux secours, et « le principal seul » serait
+   * alors un moteur de secours. Comparaison par NOM de moteur seulement : le
+   * modèle écrit dans la config peut être réécrit par le moteur (espaces
+   * retirés, valeur vide remplacée par le modèle par défaut), et un faux
+   * « indisponible » sauterait le suivi chaque nuit. Rien d'épinglé (profil
+   * raccourci, moteur injecté) : pas de liste de secours, rien à comparer.
+   */
+  private missingPrimary(engine: LlmProvider): string | null {
+    const pinned = this.host.primaryExtraction?.() ?? null
+    return pinned && engine.name !== pinned ? pinned : null
+  }
+
+  /** Suivi sauté sans aucun appel : le moteur principal épinglé manque (arrêt `reserve`, comme une réserve atteinte). */
+  private skipSuivi(status: TriageRunStatus, missing: string, fallback: string): TriageStopReason {
+    const note = `moteur principal (${missing}) indisponible au démarrage : suivi sauté, aucun appel (jamais chez le secours ${fallback}) ; redémarrer le daemon quand il répond`
+    status.suivi!.stopped = 'reserve'
+    status.suivi!.note = note
+    status.error = note
+    return 'reserve'
+  }
+
   async run(opts: TriageRunOptions = {}): Promise<TriageRunStatus> {
     const started = await this.start(opts)
     const promise = this.active?.promise
-    return promise ? promise : opts.dryRun ? started : this.status()
+    // Dry-run et suivi éteint : rien n'est persisté, l'état rendu par start est le bon.
+    return promise ? promise : opts.dryRun || started.suivi_disabled ? started : this.status()
   }
 
   // ---------------------------------------------------------------- lectures (administration)

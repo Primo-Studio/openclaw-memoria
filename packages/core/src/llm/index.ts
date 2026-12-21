@@ -34,6 +34,7 @@ export {
   LlmTimeoutError,
   LlmTruncatedError,
   NullLlmProvider,
+  primaryEngine,
   SubscriptionReserveError,
   EnginesBenchedError,
 } from './provider.js'

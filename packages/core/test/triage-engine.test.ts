@@ -47,7 +47,7 @@ describe('passage complet', () => {
     const activeRow = triageRow(env.db(), active)!
     expect(activeRow.genre).toBe('fait')
     const ideaRow = triageRow(env.db(), idea)!
-    expect(ideaRow).toMatchObject({ genre: 'idee', sous_type: 'app', titre: expect.stringMatching(/^Titre \d$/), prompt_version: 'tri-v3', origine: 'session' })
+    expect(ideaRow).toMatchObject({ genre: 'idee', sous_type: 'app', titre: expect.stringMatching(/^Titre \d$/), prompt_version: 'tri-v4', origine: 'session' })
     expect(ideaRow.conversation_at).toBe('2026-03-04T10:00:00.000Z')
     expect(ideaRow.conversation_at_source).toBe('fichier')
     // L'assistant a écrit l'idée mot pour mot : auteur vérifié dans les messages.

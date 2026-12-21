@@ -23,6 +23,11 @@ set -u
 #   MEMORIA_AUTO_VALIDATE_MAX       souvenirs validés par passage (défaut 500)
 #   MEMORIA_AUTO_VALIDATE_IDS_DIR   dossier des listes d'ids validés, une par jour (trace pour
 #                                   annuler ; défaut : validation-auto/ à côté du journal)
+#   MEMORIA_AUTO_SUIVI_DAYS         suivi des dossiers : éphémères relus sur N jours (défaut 45) ;
+#                                   la passe et sa validation ne font rien tant que
+#                                   [triage] suivi_jours est absent ou 0 dans config.toml
+#   MEMORIA_AUTO_SUIVI_MAX_CALLS    appels au modèle par passage du suivi (défaut 30)
+#   MEMORIA_AUTO_SUIVI_MAX          souvenirs de suivi validés par passage (défaut 200)
 NODE="${MEMORIA_NODE:-/Users/primostudio/.nvm/versions/node/v22.22.2/bin/node}"
 ROOT="${MEMORIA_REPO_DIR:-/Users/primostudio/openclaw-memoria}"
 CLI="${MEMORIA_CLI:-$ROOT/packages/cli/dist/bin.js}"
@@ -35,6 +40,9 @@ AUTO_VALIDATE="${MEMORIA_AUTO_VALIDATE:-0}"
 TRIAGE_MAX="${MEMORIA_AUTO_TRIAGE_MAX:-2000}"
 TRIAGE_MAX_COST="${MEMORIA_AUTO_TRIAGE_MAX_COST:-0.05}"
 VALIDATE_MAX="${MEMORIA_AUTO_VALIDATE_MAX:-500}"
+SUIVI_DAYS="${MEMORIA_AUTO_SUIVI_DAYS:-45}"
+SUIVI_MAX_CALLS="${MEMORIA_AUTO_SUIVI_MAX_CALLS:-30}"
+SUIVI_MAX="${MEMORIA_AUTO_SUIVI_MAX:-200}"
 IDS_DIR="${MEMORIA_AUTO_VALIDATE_IDS_DIR:-$(dirname "$LOG")/validation-auto}"
 
 # Option : passer N (fenêtres max par fichier, transmis en --max-windows N) en 1er
@@ -118,8 +126,15 @@ if [ "$AUTO_VALIDATE" = "1" ]; then
   if wait_import_free; then
     log "-- tri automatique (au plus $TRIAGE_MAX souvenirs, plafond $TRIAGE_MAX_COST \$) --"
     "$NODE" "$CLI" triage run --max-facts "$TRIAGE_MAX" --max-cost "$TRIAGE_MAX_COST" >> "$LOG" 2>&1 || log "tri automatique échoué"
-    log "-- validation automatique (au plus $VALIDATE_MAX souvenirs) --"
-    "$NODE" "$CLI" triage auto-validate --max "$VALIDATE_MAX" --ids-log "$IDS_DIR/auto-$(date +%Y-%m-%d).ids" >> "$LOG" 2>&1 || log "validation automatique échouée"
+    # Suivi des dossiers : APRÈS le tri (qui marque déjà les nouveaux éphémères)
+    # et AVANT la validation (qui valide les marques de ce cycle). Rattrapage
+    # des éphémères triés avant le suivi, plafonné en appels ; la commande suit
+    # la passe jusqu'à sa fin. Sans [triage] suivi_jours : rien n'est envoyé.
+    log "-- suivi des dossiers (éphémères de $SUIVI_DAYS jours, au plus $SUIVI_MAX_CALLS appels) --"
+    "$NODE" "$CLI" triage run --suivi-depuis "$SUIVI_DAYS" --max-calls "$SUIVI_MAX_CALLS" --max-cost "$TRIAGE_MAX_COST" >> "$LOG" 2>&1 || log "suivi des dossiers échoué"
+    log "-- validation automatique (au plus $VALIDATE_MAX souvenirs, suivi $SUIVI_MAX) --"
+    "$NODE" "$CLI" triage auto-validate --max "$VALIDATE_MAX" --ids-log "$IDS_DIR/auto-$(date +%Y-%m-%d).ids" \
+      --max-suivi "$SUIVI_MAX" --suivi-ids-log "$IDS_DIR/suivi-$(date +%Y-%m-%d).ids" >> "$LOG" 2>&1 || log "validation automatique échouée"
   else
     log "tri et validation automatiques sautés (daemon occupé) — prochain passage."
   fi

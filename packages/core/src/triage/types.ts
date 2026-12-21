@@ -16,8 +16,21 @@
 import type { CompleteOptions, CompletionResult } from '../llm/provider.js'
 import type { ActiveContext } from '../types.js'
 
-/** Version du prompt de classement. Une ligne d'une version plus ancienne n'est reclassée qu'avec `reclassify`. */
-export const TRIAGE_PROMPT_VERSION = 'tri-v3'
+/**
+ * Version du prompt de classement. Une ligne d'une version plus ancienne n'est reclassée qu'avec `reclassify`.
+ * `tri-v4` : la date de la conversation accompagne chaque souvenir, et un
+ * éphémère qui dit où en est un dossier du propriétaire porte `suivi`,
+ * `dossier` et `echeance` (voir SUIVIS).
+ */
+export const TRIAGE_PROMPT_VERSION = 'tri-v4'
+
+/**
+ * Version du prompt de la passe de rattrapage du suivi des dossiers
+ * (`suivi-pass.ts`), notée dans `fact_triage.suivi_version`. Une ligne
+ * classée par le tri principal porte `TRIAGE_PROMPT_VERSION` à la place :
+ * la passe ne la reprend jamais (aucun appel en double).
+ */
+export const SUIVI_PROMPT_VERSION = 'suivi-v1'
 
 /**
  * Version du prompt de la passe styles (`styles-pass.ts`), notée dans la ligne
@@ -60,6 +73,20 @@ export const RUBRIQUES = [
   'infra',
 ] as const
 export type Rubrique = (typeof RUBRIQUES)[number]
+
+/**
+ * Suivi des dossiers (migration 83), pour les éphémères seulement :
+ *  - `dossier` : la phrase dit où en est un dossier du propriétaire (tâche à
+ *    faire, échéance, réponse attendue, emplacement d'un document, décision
+ *    en attente) ; validable par la promotion du suivi, avec une date
+ *    d'expiration ;
+ *  - `clos` : la phrase dit ce dossier fini, payé, envoyé, abandonné ou classé ;
+ *  - `non` : lu par la passe de rattrapage, rien à suivre ;
+ *  - `echec` : sortie du modèle illisible (reprise une fois de plus au plus).
+ * Un éphémère jamais lu par le suivi a `suivi` et `suivi_version` NULL.
+ */
+export const SUIVIS = ['dossier', 'clos', 'non', 'echec'] as const
+export type Suivi = (typeof SUIVIS)[number]
 
 /** Portée PROPOSÉE (jamais appliquée par le tri). */
 export const PORTEES = ['perso', 'user', 'entite'] as const
@@ -197,6 +224,16 @@ export interface TriageRow {
   corrected_at: string | null
   corrected_fields: string[]
   llm_failures: number
+  /** Suivi des dossiers (éphémères seulement) : voir SUIVIS. */
+  suivi: Suivi | null
+  /** Dossier suivi, en quelques mots (60 caractères au plus) ; clé du remplacement d'un état par un plus récent. */
+  dossier: string | null
+  /** Date limite AAAA-MM-JJ donnée par le modèle, si la phrase en porte une. */
+  echeance: string | null
+  /** Qui a lu le suivi : `tri-v4` (tri principal) ou `suivi-v1` (passe de rattrapage) ; NULL : jamais lu. */
+  suivi_version: string | null
+  /** Sorties illisibles de la passe de rattrapage pour ce fait. */
+  suivi_tentatives: number
 }
 
 // ---------------------------------------------------------------- liste (admin)
@@ -323,6 +360,56 @@ export interface TriageRunOptions {
   batchSize?: number
   /** Défaut true : la dépense d'un passage interrompu (arrêt du daemon) compte dans le plafond du suivant. */
   resume?: boolean
+  /**
+   * Passage de RATTRAPAGE du suivi des dossiers au lieu du tri : relit les
+   * éphémères en attente jamais lus par le suivi (voir `suivi-pass.ts`).
+   * Réglage `[triage] suivi_jours` absent ou 0 : rien n'est fait, aucun appel.
+   */
+  suivi?: SuiviRunOptions
+}
+
+export interface SuiviRunOptions {
+  /** Éphémères dont la conversation date de moins de ce nombre de jours (1 à 365). */
+  depuisJours: number
+  /** Plafond d'appels au modèle pour ce passage (renvois compris). */
+  maxCalls: number
+  /** Seulement ces faits (mesure sur un échantillon étiqueté), 500 au plus. */
+  ids?: string[]
+}
+
+/** Bilan d'un passage du suivi des dossiers (dans l'état du passage). */
+export interface SuiviRunReport {
+  /** Bases privées d'un agent parcourues ; bases sautées (partagées, agent OpenClaw, révoqué). */
+  dbs_read: number
+  dbs_skipped: number
+  /** Éphémères à lire trouvés (représentants, dans la fenêtre de dates). */
+  candidates: number
+  /** Touchés par le filtre sensible de leur base : jamais envoyés, marqués lus. */
+  sensibles: number
+  /** Envoyés au modèle (dans un lot dont la réponse a été écrite). */
+  sent: number
+  dossiers: number
+  clos: number
+  non: number
+  /**
+   * Sortie illisible deux fois de suite : marqués `echec` (repris une fois au
+   * passage suivant). Seulement si le format a marché ailleurs : une sortie
+   * toujours illisible (format cassé) ne marque rien et arrête la passe.
+   */
+  echecs: number
+  /** Appels faits par ce passage (renvois compris). */
+  llm_calls: number
+  /** Dry-run : appels qu'il faudrait (sans le plafond). */
+  calls_estimate: number
+  stopped: TriageStopReason | null
+  /** Pourquoi le passage s'est arrêté avant la fin, en clair (réserve, plafond d'appels). */
+  note: string | null
+  /**
+   * Moteur donné à la passe (le principal seul) : le journal et la mesure de
+   * précision savent qui a répondu. null : aucun (dry-run, réglage éteint).
+   */
+  provider?: string | null
+  model?: string | null
 }
 
 export type TriageRunState = 'idle' | 'running' | 'done' | 'cancelled' | 'paused' | 'budget' | 'error' | 'interrupted'
@@ -391,10 +478,19 @@ export interface TriageRunStatus {
   error: string | null
   /** Rempli par un dry-run. */
   estimate: TriageEstimate | null
+  /** Passage du suivi des dossiers : son bilan (absent pour un tri ordinaire). */
+  suivi?: SuiviRunReport | null
+  /** Passage du suivi demandé alors que `[triage] suivi_jours` est absent ou 0 : rien n'a été fait. */
+  suivi_disabled?: boolean
 }
 
-/** Pourquoi un passage s'arrête avant la fin. */
-export type TriageStopReason = 'cancelled' | 'paused' | 'budget' | 'circuit' | 'closed' | 'max_facts'
+/**
+ * Pourquoi un passage s'arrête avant la fin. `reserve` : réserve de
+ * l'abonnement du moteur atteinte (ou tous les moteurs mis de côté), rien
+ * n'est marqué, la suite au passage suivant. `max_calls` : plafond d'appels
+ * du passage atteint (suivi des dossiers).
+ */
+export type TriageStopReason = 'cancelled' | 'paused' | 'budget' | 'circuit' | 'closed' | 'max_facts' | 'reserve' | 'max_calls'
 
 export type TriageRefusalCode = 'running' | 'paused' | 'no-llm' | 'price-unknown' | 'closed' | 'not-registered' | 'bad-request' | 'not-found'
 
@@ -451,6 +547,13 @@ export interface TriagePromoteOptions {
   max?: number
   /** Rendre les ids validés (`promoted_ids`), pour garder trace d'une validation automatique. */
   return_ids?: boolean
+  /**
+   * Validation du SUIVI DES DOSSIERS, seule (ni ids, ni filtre, ni partage) :
+   * éphémères marqués `dossier` ou `clos`, bases privées d'un agent
+   * seulement, avec une date d'expiration et un préfixe daté ; jamais
+   * partagés. Réglage `[triage] suivi_jours` absent ou 0 : rien n'est validé.
+   */
+  suivi?: boolean
 }
 
 export interface TriagePromoteResult {
@@ -471,6 +574,12 @@ export interface TriagePromoteResult {
   secrets_masked: number
   /** Passage ordinaire de cognition déclenché : jusqu'à un appel LLM par fait validé. */
   cognition_calls_estimate: number
+  /** Validation du suivi demandée alors que `[triage] suivi_jours` est absent ou 0 : rien n'a été validé. */
+  suivi_disabled?: boolean
+  /** Suivi : souvenirs dont l'expiration calculée est déjà passée (laissés en attente). */
+  suivi_expired?: number
+  /** Suivi : états plus anciens d'un même dossier dont l'expiration a été avancée par un état plus récent. */
+  suivi_replaced?: number
 }
 
 // ---------------------------------------------------------------- lectures pour les agents (jeton d'instance)

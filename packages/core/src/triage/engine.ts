@@ -56,6 +56,7 @@ import { renderTriageBatch, parseTriageBatch, type ParsedTriageItem } from './pr
 import { directProvenance, resolveSourceProvenance, type Provenance, type SourceRecord } from './provenance.js'
 import { isSensitive, type SensitiveCategory } from './sensitive.js'
 import { emptyRow, readTriageRows, upsertTriageRows } from './store.js'
+import { dayLabel } from './suivi.js'
 import {
   CROSS_SOURCE_GENRES,
   TRIAGE_PROMPT_VERSION,
@@ -89,8 +90,13 @@ export const SCAN_WINDOW = 2000
  * fait et sa source : il les effacerait. Les lignes du moteur dont l'auteur a
  * été vérifié dans la transcription (`auteur_source = 'message'`) restent
  * reclassées : la vérification est refaite au passage.
+ * Jamais non plus un souvenir VALIDÉ par le suivi des dossiers (actif, texte
+ * préfixé, ligne `dossier`/`clos`) : le reclassement effacerait sa marque
+ * (autre genre, ou éphémère sans suivi), et avec elle sa place dans le
+ * remplacement par un état plus récent. Il garde sa ligne jusqu'à expiration.
  */
-const RECLASSIFY_ROW = "t.corrected_at IS NULL AND t.sensible = 0 AND f.source != 'user-messages'"
+const RECLASSIFY_ROW = `t.corrected_at IS NULL AND t.sensible = 0 AND f.source != 'user-messages'
+  AND NOT (substr(f.fact, 1, 7) = '[suivi ' AND t.suivi IN ('dossier','clos') AND f.lifecycle_state = 'active')`
 /** Taille maximale d'une unité (faits d'une source traités ensemble). */
 const UNIT_MAX = 2000
 /** Faits sans source regroupés par unités de cette taille. */
@@ -121,6 +127,12 @@ export interface EngineDb {
    * l'espace d'équipe. Voir `[triage] sensitive_allow`.
    */
   sensitiveAllow?: readonly SensitiveCategory[]
+  /**
+   * Base PRIVÉE d'un agent du propriétaire (ni espace partagé, ni agent
+   * OpenClaw joignable par des tiers, ni instance révoquée) : seule base lue
+   * par le suivi des dossiers. Absent : non.
+   */
+  privateAgent?: boolean
 }
 
 export interface EngineContext {
@@ -259,7 +271,7 @@ export const TRIAGE_LLM_TIMEOUT_MS = 90_000
 const SLICE_MS = 10
 
 /** Rend la main si la tranche de calcul en cours dépasse SLICE_MS (une unité peut compter 2 000 faits). */
-function slicer(): () => Promise<void> {
+export function slicer(): () => Promise<void> {
   let start = Date.now()
   return async () => {
     if (Date.now() - start < SLICE_MS) return
@@ -685,6 +697,12 @@ class DbPass {
       titre: from.titre,
       entites: from.entites,
       modele: from.modele,
+      // Le suivi suit le genre : sans lui, un membre d'amas ou une redite perdait
+      // la marque sans rien signaler, et la passe de rattrapage le renverrait au modèle.
+      suivi: from.suivi,
+      dossier: from.dossier,
+      echeance: from.echeance,
+      suivi_version: from.suivi_version,
     }
   }
 
@@ -727,7 +745,9 @@ class DbPass {
   private async classify(chunk: WorkFact[], attempt: number, retried = false, outage = 0): Promise<Map<string, ParsedTriageItem>> {
     const llm = this.ctx.llm
     if (!llm) throw new StopSignal('circuit')
-    const prompt = renderTriageBatch(chunk.map(w => ({ origine: w.prov.origine, cat: w.category, texte: w.safeText })))
+    const prompt = renderTriageBatch(
+      chunk.map(w => ({ origine: w.prov.origine, cat: w.category, date: dayLabel(w.prov.conversation_at), texte: w.safeText })),
+    )
     const maxTokens = Math.min(4096, 200 + MAX_OUTPUT_TOKENS_PER_FACT * chunk.length)
     let reservation
     try {
@@ -874,6 +894,16 @@ class DbPass {
     row.titre = item.titre
     row.entites = item.entites
     row.modele = model
+    if (item.genre === 'ephemere') {
+      // Le suivi est lu ICI pour chaque éphémère (dossier, clos, ou rien) :
+      // la passe de rattrapage ne reprend que les lignes sans `suivi_version`.
+      row.suivi = item.suivi
+      // Libellé écrit par le modèle, sensible pour CETTE base alors que le texte
+      // ne l'était pas : gardé sans lui (il entrerait dans le préfixe validé).
+      row.dossier = item.dossier && !isSensitive(item.dossier, this.target.sensitiveAllow) ? item.dossier : null
+      row.echeance = item.echeance
+      row.suivi_version = TRIAGE_PROMPT_VERSION
+    }
     if (item.personne && !/^(owner|proprietaire|le proprietaire)$/i.test(item.personne)) {
       row.person_id = this.ctx.personId(item.personne)
       if (!row.person_id) row.raison = `personne non reliée à une fiche : ${item.personne}`

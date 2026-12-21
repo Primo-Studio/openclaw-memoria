@@ -54,7 +54,7 @@ function markTriaged(db: Database, seed: string, pendingSql: string): number {
                 WHEN 14 THEN 'fait' WHEN 15 THEN 'fait' WHEN 16 THEN 'preference' WHEN 17 THEN 'savoir' WHEN 18 THEN 'lecon'
                 WHEN 19 THEN 'idee' ELSE 'ephemere' END,
               '["projet"]', '["Lumen"]', 'Projet Fictif', NULL, 'ollama/tri-fictif', '2026-01-01T00:00:00.000Z', id, 1,
-              'tri-v3', '2026-01-01T00:00:00.000Z', 2, 2
+              'tri-v4', '2026-01-01T00:00:00.000Z', 2, 2
        FROM facts WHERE id != ? AND NOT (${pendingSql})`,
     )
     .run(seed).changes

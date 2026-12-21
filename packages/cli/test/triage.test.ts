@@ -124,7 +124,9 @@ describe('memoria triage', () => {
     const io = makeIo()
     expect(await run(['auto-validate', '--max', '17'], io)).toBe(0)
     const bodies = seen.map(s => s.body as { filter: Record<string, unknown>; max: number; share?: unknown })
-    expect(bodies).toHaveLength(3)
+    // Trois appels des règles, puis le suivi des dossiers à part, avec son propre plafond (défaut 200).
+    expect(bodies).toHaveLength(4)
+    expect(bodies[3]).toEqual({ suivi: true, max: 200 })
     expect(bodies[0]!.filter).toMatchObject({ importance_min: 3, autonome: true, sensible: false })
     expect(bodies[0]!.filter.genre).toContain('decision')
     expect(bodies[0]!.max).toBe(17)
@@ -136,6 +138,99 @@ describe('memoria triage', () => {
     expect(bodies.every(b => b.share === undefined)).toBe(true)
     expect(io.out()).toContain('17 souvenir(s) validé(s)')
     expect(io.out()).toContain('plafond de 17 atteint')
+  })
+
+  it('auto-validate, suivi des dossiers : boucle à part, plafond --max-suivi, trace --suivi-ids-log, jamais de partage', async () => {
+    const suivi = [['s1', 's2'], ['s3']]
+    const seen = await fakeDaemon((_m, body) => {
+      const b = body as { suivi?: boolean }
+      if (!b.suivi) return { code: 200, json: { promoted: 0, merged_members: 0, merged_into_active: 0, skipped_sensitive: 0 } }
+      const ids = suivi.shift() ?? []
+      return { code: 200, json: { promoted: ids.length, promoted_ids: ids, merged_members: 0, merged_into_active: 0, skipped_sensitive: 0, suivi_expired: 4, suivi_replaced: 1 } }
+    }, '/v1/admin/triage/promote')
+    const log = join(root, 'trace', 'suivi.ids')
+    const io = makeIo()
+    expect(await run(['auto-validate', '--max-suivi', '3', '--suivi-ids-log', log], io)).toBe(0)
+    const suiviBodies = seen.map(s => s.body as Record<string, unknown>).filter(b => b['suivi'] === true)
+    expect(suiviBodies).toEqual([
+      { suivi: true, max: 3, return_ids: true },
+      { suivi: true, max: 1, return_ids: true },
+    ])
+    expect(readFileSync(log, 'utf8')).toBe('s1\ns2\ns3\n')
+    expect(io.out()).toContain('Suivi des dossiers : 3 souvenir(s) validé(s) avec une date d’expiration')
+    expect(io.out()).toContain('4 trop ancien(s) laissé(s) en attente')
+    expect(io.out()).toContain('plafond de 3 atteint')
+  })
+
+  it('auto-validate : un daemon antérieur (400 sur le suivi) → « daemon trop ancien », code 0 ; suivi éteint → dit, code 0 ; --max-suivi 0 → sauté', async () => {
+    await fakeDaemon((_m, body) =>
+      (body as { suivi?: boolean }).suivi
+        ? { code: 400, json: { error: 'fact_ids ou filter requis' } }
+        : { code: 200, json: { promoted: 0, merged_members: 0, merged_into_active: 0, skipped_sensitive: 0 } },
+    '/v1/admin/triage/promote')
+    const old = makeIo()
+    expect(await run(['auto-validate'], old)).toBe(0)
+    expect(old.out()).toContain('daemon trop ancien, suivi sauté')
+    await new Promise<void>(r => server!.close(() => r()))
+    const seen = await fakeDaemon((_m, body) =>
+      (body as { suivi?: boolean }).suivi
+        ? { code: 200, json: { promoted: 0, merged_members: 0, merged_into_active: 0, skipped_sensitive: 0, suivi_disabled: true } }
+        : { code: 200, json: { promoted: 0, merged_members: 0, merged_into_active: 0, skipped_sensitive: 0 } },
+    '/v1/admin/triage/promote')
+    const off = makeIo()
+    expect(await run(['auto-validate'], off)).toBe(0)
+    expect(off.out()).toContain('éteint ([triage] suivi_jours absent ou 0)')
+    const before = seen.length
+    const skip = makeIo()
+    expect(await run(['auto-validate', '--max-suivi', '0'], skip)).toBe(0)
+    expect(seen.slice(before).some(s => (s.body as { suivi?: boolean }).suivi)).toBe(false)
+    expect(skip.out()).not.toContain('Suivi des dossiers')
+  })
+
+  it('run --suivi-depuis : options du suivi envoyées au daemon (ids lus dans le fichier), bilan du suivi', async () => {
+    const ids = join(root, 'ids.txt')
+    writeFileSync(ids, 'id-a\n\nid-b\nid-a\n')
+    const seen = await fakeDaemon(method =>
+      method === 'POST'
+        ? { code: 202, json: status({ suivi: { dbs_read: 1, dbs_skipped: 2, candidates: 0, sensibles: 0, sent: 0, dossiers: 0, clos: 0, non: 0, echecs: 0, llm_calls: 0, calls_estimate: 0, stopped: null, note: null } }) }
+        : {
+            code: 200,
+            json: status({
+              state: 'budget',
+              suivi: { dbs_read: 1, dbs_skipped: 2, candidates: 250, sensibles: 3, sent: 100, dossiers: 12, clos: 2, non: 86, echecs: 0, llm_calls: 1, calls_estimate: 0, stopped: 'reserve', note: 'réserve de l’abonnement atteinte : fenêtre entamée ; la suite au prochain passage' },
+            }),
+          },
+    )
+    const io = makeIo()
+    const cli = buildCli()
+    const cmd = cli.process(['triage', 'run', '--suivi-depuis', '45', '--max-calls', '7', '--suivi-ids', ids, '--storage-root', root, '--config', cfg])
+    ;(cmd as TriageRunCommand).pollIntervalMs = 5
+    cmd.context = { ...cli.defaultContext, ...io.context } as typeof cmd.context
+    expect(await cmd.validateAndExecute()).toBe(0)
+    expect(seen[0]!.body).toEqual({ dry_run: false, max_facts: 1, suivi_depuis_jours: 45, max_calls: 7, suivi_ids: ['id-a', 'id-b'] })
+    expect(io.out()).toContain('Suivi des dossiers lancé (au plus 7 appels)')
+    expect(io.out()).toContain('dossiers 12, clos 2, sans suivi 86')
+    expect(io.out()).toContain('Arrêt : réserve de l’abonnement atteinte')
+  })
+
+  it('run --suivi-depuis : daemon antérieur au suivi (tri ordinaire lancé à la place) → borné à 1 souvenir, annulé aussitôt, code 0', async () => {
+    const seen = await fakeDaemon(method =>
+      method === 'POST' ? { code: 202, json: status() } : method === 'DELETE' ? { code: 200, json: { cancelled: true } } : { code: 200, json: status() },
+    )
+    const io = makeIo()
+    expect(await run(['run', '--suivi-depuis', '45', '--max-calls', '30', '--max-cost', '0.05'], io)).toBe(0)
+    expect(seen.map(s => s.method)).toEqual(['POST', 'DELETE'])
+    expect(seen[0]!.body).toMatchObject({ max_facts: 1, suivi_depuis_jours: 45, max_calls: 30 })
+    expect(io.out()).toContain('daemon trop ancien, suivi sauté')
+    expect(io.out()).not.toContain('Suivi des dossiers lancé')
+  })
+
+  it('run --suivi-depuis : suivi éteint chez le daemon → dit, code 0, sans suivi de passage', async () => {
+    const seen = await fakeDaemon(() => ({ code: 202, json: status({ state: 'done', suivi_disabled: true, suivi: null }) }))
+    const io = makeIo()
+    expect(await run(['run', '--suivi-depuis', '30'], io)).toBe(0)
+    expect(seen).toHaveLength(1)
+    expect(io.out()).toContain('Suivi des dossiers éteint')
   })
 
   it('auto-validate --ids-log : demande les ids et les ajoute au fichier, un par ligne', async () => {
@@ -208,5 +303,14 @@ describe('memoria triage', () => {
     const b = makeIo()
     expect(await run(['run', '--max-facts', '0'], b)).toBe(1)
     expect(b.err()).toContain('--max-facts')
+    const c = makeIo()
+    expect(await run(['run', '--max-calls', '5'], c)).toBe(1)
+    expect(c.err()).toContain('--suivi-depuis')
+    const d = makeIo()
+    expect(await run(['run', '--suivi-depuis', '400'], d)).toBe(1)
+    expect(d.err()).toContain('entre 1 et 365')
+    const e = makeIo()
+    expect(await run(['run', '--suivi-depuis', '30', '--suivi-ids', join(root, 'absent.txt')], e)).toBe(1)
+    expect(e.err()).toContain('--suivi-ids illisible')
   })
 })

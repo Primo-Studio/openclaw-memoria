@@ -68,6 +68,19 @@ export interface LlmProvider {
    * compatible avec les providers tiers/tests qui n'implémentent que `complete`.
    */
   completeDetailed?(opts: CompleteOptions): Promise<CompletionResult>
+  /**
+   * Liste de secours (ou enveloppe d'une liste) : le moteur PRINCIPAL seul,
+   * avec les mêmes enveloppes (garde sensible, santé, compteur, journal), sans
+   * bascule. Pour un travail qui doit s'arrêter quand le principal est à sec
+   * (réserve d'abonnement) au lieu de partir chez le secours. Absent : le
+   * provider n'a pas de secours.
+   */
+  primaryOnly?(): LlmProvider
+}
+
+/** Moteur principal seul (sans liste de secours) d'un provider d'extraction, ou le provider lui-même. */
+export function primaryEngine(provider: LlmProvider): LlmProvider {
+  return typeof provider.primaryOnly === 'function' ? provider.primaryOnly() : provider
 }
 
 export interface EmbeddingProvider {

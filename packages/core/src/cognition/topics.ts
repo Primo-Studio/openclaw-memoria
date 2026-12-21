@@ -19,6 +19,7 @@ import { fromJsonArray, newId, nowISO, toJson } from '../util.js'
 import { normalizeText, isContentWord } from '../storage/content.js'
 import { isSensitiveContentError, type LlmProvider } from '../llm/provider.js'
 import { FUNCTION_WORDS, isFunctionWord, isFunctionWordName, isPathSegmentOnly } from './topic-words.js'
+import { NOT_SUIVI_FACT } from '../triage/suivi.js'
 
 export interface TopicSummary {
   id: string
@@ -772,11 +773,14 @@ export class TopicEngine {
     // Même raison que dans `relabelTopics` : les verdicts « mot courant » d'une
     // base qui grandit se refont à chaque passage.
     this.commonWords.clear()
+    // Un souvenir de suivi de dossier n'est jamais rangé : à son expiration,
+    // il retirerait le nom du thème à tout le sujet (voir NOT_SUIVI_FACT).
     const pending = this.db
       .prepare(
         `SELECT f.id FROM facts f
          WHERE f.superseded = 0 AND f.sensitivity IN ('normal','sensitive')
            AND NOT EXISTS (SELECT 1 FROM fact_topics ft WHERE ft.fact_id = f.id)
+           AND ${NOT_SUIVI_FACT}
          ORDER BY f.created_at DESC LIMIT ?`,
       )
       .all(limit) as Array<{ id: string }>

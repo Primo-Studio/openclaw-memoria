@@ -170,7 +170,7 @@ function seedTriaged(
       triage.conversation_at ?? null,
       triage.sensible ?? 0,
       triage.verdict ?? null,
-      triage.prompt_version ?? 'tri-v3',
+      triage.prompt_version ?? 'tri-v4',
     )
   return fact.id
 }

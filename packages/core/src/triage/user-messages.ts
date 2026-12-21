@@ -77,7 +77,7 @@
  *     d'un passage du moteur n'y est pas cumulée ;
  *   - l'hôte ne prête ni le nom du modèle (`modele` reste vide) ni les fiches
  *     Person (un prénom cité reste dans `raison`, `person_id` vide) ;
- *   - `prompt_version` reste celle du moteur (`tri-v3`) : une version plus
+ *   - `prompt_version` reste celle du moteur (TRIAGE_PROMPT_VERSION) : une version plus
  *     ancienne serait reclassée par `reclassify`, qui ne connaît pas la citation.
  *
  * Rend un `UserMessagesDetailReport` (un `UserMessagesReport` plus des

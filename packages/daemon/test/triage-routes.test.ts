@@ -50,6 +50,15 @@ class TriageLlm implements LlmProvider {
     this.calls++
     this.prompts.push(`${opts.system ?? ''}\n${opts.prompt}`)
     if (this.gate) await this.gate
+    if ((opts.system ?? '').includes('Tu relis des souvenirs passagers')) {
+      // Passe du suivi des dossiers : seuls les états retenus (« doit ») reviennent.
+      const retained: Array<Record<string, unknown>> = []
+      for (const line of opts.prompt.split('\n').slice(1)) {
+        const e = JSON.parse(line) as { n: number; texte: string }
+        if (/doit/.test(e.texte)) retained.push({ n: e.n, suivi: 'dossier', dossier: 'Dossier fictif' })
+      }
+      return { text: JSON.stringify({ items: retained }) }
+    }
     if (!(opts.system ?? '').includes('Tu tries des souvenirs')) return { text: '{"facts":[],"entities":[],"relations":[]}' }
     const entries: Array<{ n: number; texte: string }> = []
     for (const line of opts.prompt.split('\n').slice(1)) {
@@ -118,13 +127,13 @@ let instance: string
 let instanceToken: string
 let pullAndBuild: ReturnType<typeof vi.fn>
 
-async function boot(opts: { llm?: LlmProvider | null; embeddings?: EmbeddingProvider | null } = {}): Promise<void> {
+async function boot(opts: { llm?: LlmProvider | null; embeddings?: EmbeddingProvider | null; config?: string } = {}): Promise<void> {
   const claude = join(root, 'claude-projects')
   mkdirSync(claude, { recursive: true })
   // Racines des transcriptions DANS le tmpdir : sans elles, le tri lirait ~/.claude et ~/.codex.
   writeFileSync(
     join(root, 'config.toml'),
-    `[triage]\nclaude_projects_dir = "${claude}"\narchive_dir = "${join(root, 'archive')}"\ncodex_sessions_dir = "${join(root, 'codex')}"\ncodex_history_file = "${join(root, 'codex-history.jsonl')}"\n`,
+    `[triage]\nclaude_projects_dir = "${claude}"\narchive_dir = "${join(root, 'archive')}"\ncodex_sessions_dir = "${join(root, 'codex')}"\ncodex_history_file = "${join(root, 'codex-history.jsonl')}"\n${opts.config ?? ''}`,
   )
   daemon = await startDaemon({
     storageRoot: join(root, 'storage'),
@@ -374,6 +383,48 @@ describe('promote, correct, verdict', () => {
   })
 })
 
+describe('suivi des dossiers', () => {
+  it('promote : `suivi` seul ; avec filter, fact_ids, share ou allow_sensitive → 400 ; réglage éteint → suivi_disabled, rien validé', async () => {
+    await boot()
+    const id = seedPending('Le dossier fictif doit partir avant jeudi')
+    for (const extra of [{ filter: { genre: 'ephemere' } }, { fact_ids: [id] }, { share: true }, { allow_sensitive: true }]) {
+      expect((await call('POST', '/v1/admin/triage/promote', { suivi: true, ...extra })).status).toBe(400)
+    }
+    const off = await call('POST', '/v1/admin/triage/promote', { suivi: true })
+    expect(off.status).toBe(200)
+    expect(off.json).toMatchObject({ promoted: 0, suivi_disabled: true })
+    // Passage : max_calls ou suivi_ids sans suivi → 400 ; suivi éteint → 202, fini aussitôt, aucun appel.
+    expect((await call('POST', '/v1/admin/triage/run', { max_calls: 3 })).status).toBe(400)
+    expect((await call('POST', '/v1/admin/triage/run', { suivi_depuis_jours: 0 })).status).toBe(400)
+    const run = await call('POST', '/v1/admin/triage/run', { suivi_depuis_jours: 30, max_calls: 3 })
+    expect(run.status).toBe(202)
+    expect(run.json).toMatchObject({ state: 'done', suivi_disabled: true })
+    expect(llm.calls).toBe(0)
+  })
+
+  it('suivi allumé : la passe tourne par la route, la promotion valide avec une expiration et un préfixe daté', async () => {
+    await boot({ config: 'suivi_jours = 60\n' })
+    const id = seedPending('Le dossier fictif doit partir avant jeudi')
+    const noise = seedPending('Les tests passent après le correctif')
+    const at = new Date(Date.now() - 3 * 86_400_000).toISOString()
+    for (const f of [id, noise]) {
+      contentDb(daemon.memoria)
+        .prepare("INSERT INTO fact_triage (fact_id, genre, rubriques, triaged_at, conversation_at, prompt_version) VALUES (?, 'ephemere', '[]', ?, ?, 'tri-v3')")
+        .run(f, new Date().toISOString(), at)
+    }
+    // `max_facts: 1` : envoyé par la CLI pour borner un daemon antérieur ; ignoré par la passe du suivi.
+    const end = await runToEnd({ suivi_depuis_jours: 30, max_calls: 2, max_facts: 1 })
+    expect(end['state']).toBe('done')
+    expect(end['suivi']).toMatchObject({ candidates: 2, dossiers: 1, non: 1, llm_calls: 1 })
+    const promoted = await call('POST', '/v1/admin/triage/promote', { suivi: true, return_ids: true })
+    expect(promoted.json).toMatchObject({ promoted: 1, promoted_ids: [id], shared: 0, cognition_calls_estimate: 0 })
+    const row = contentDb(daemon.memoria).prepare('SELECT lifecycle_state, expires_at, fact FROM facts WHERE id = ?').get(id) as Record<string, string>
+    expect(row['lifecycle_state']).toBe('active')
+    expect(row['expires_at']).toBe(new Date(Date.parse(at) + 60 * 86_400_000).toISOString())
+    expect(row['fact']).toMatch(/^\[suivi \d{4}-\d{2}-\d{2} · Dossier fictif\] Le dossier fictif doit partir avant jeudi$/)
+  })
+})
+
 describe("espace d'équipe : candidats, promotion share 'org', partage", () => {
   const PROCESS = 'Le banc de montage exporte les masters en ProRes 422.'
   const FINANCE = 'Le banc de montage suit les achats de disques du trimestre.'
@@ -568,7 +619,7 @@ describe('passe styles', () => {
     for (const text of ['Léonie répond plus vite par message que par mail.', 'Pour Léonie, un vocal court marche mieux.']) {
       const fact = daemon.memoria.storeFact({ instance, content: text, source: 'transcript-import' })
       contentDb(daemon.memoria)
-        .prepare("INSERT INTO fact_triage (fact_id, genre, rubriques, triaged_at, prompt_version) VALUES (?, 'fait', '[\"projet\"]', ?, 'tri-v3')")
+        .prepare("INSERT INTO fact_triage (fact_id, genre, rubriques, triaged_at, prompt_version) VALUES (?, 'fait', '[\"projet\"]', ?, 'tri-v4')")
         .run(fact.id, new Date().toISOString())
     }
     expect((await call('POST', '/v1/admin/triage/styles', { mode: 'person', person_id: leonie, dry_run: true })).status).toBe(202)
