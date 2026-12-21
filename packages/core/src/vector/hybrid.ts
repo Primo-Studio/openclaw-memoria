@@ -16,9 +16,40 @@ export interface HybridSearchOptions extends FtsSearchOptions {
   /** Modèle qui a produit `queryVector` — OBLIGATOIRE avec lui : l'index est par (modèle, dimensions). */
   model?: string
   dimensions?: number
+  /**
+   * Distance au-delà de laquelle un voisin du KNN ne compte plus « trouvé par
+   * le sens ». Absent : la borne du modèle (`maxMeaningDistanceFor`), ou
+   * aucune borne pour un modèle non calibré.
+   */
+  maxMeaningDistance?: number
 }
 
 const RRF_K = 60
+
+/**
+ * Borne de distance du sens, par modèle d'embeddings. Le KNN rend toujours ses
+ * `limit × 2` plus proches voisins : dans une petite base (base partagée de
+ * quelques faits), le plus proche est au rang vectoriel 1 même s'il n'a aucun
+ * rapport, et la fusion RRF lui donne autant qu'au vrai fait d'une grosse
+ * base. Un fait qui ne partageait qu'un mot courant passait ainsi devant le
+ * bon souvenir.
+ *
+ * Distance L2 de sqlite-vec entre vecteurs normés : d = √(2 − 2·cos), donc
+ * 1,0 correspond à un cosinus de 0,5. Pour bge-m3, mesuré sur un jeu de 25
+ * requêtes jugées : les bons souvenirs sont vers 0,9, les intrus vers 1,1 ;
+ * avec 1,0, 21/25 requêtes ont le bon souvenir en 1re place contre 18/25 sans
+ * borne, et le taux de hors-sujet du top 3 passe de 40 % à environ 20 %. Un
+ * autre modèle n'a pas la même échelle de distances : sans calibrage, pas de
+ * borne (comportement d'avant).
+ */
+const MAX_MEANING_DISTANCE_BY_MODEL: Readonly<Record<string, number>> = { 'bge-m3': 1.0 }
+
+/** Borne du modèle, suffixe d'étiquette retiré (`bge-m3:latest` → `bge-m3`) ; undefined si le modèle n'est pas calibré. */
+export function maxMeaningDistanceFor(model: string | undefined): number | undefined {
+  if (!model) return undefined
+  return MAX_MEANING_DISTANCE_BY_MODEL[model.split(':')[0]!]
+}
+
 /**
  * Le KNN renvoie toujours ses `limit × 2` plus proches voisins, même lointains :
  * dans une petite base, TOUT fait serait « trouvé par le sens ». Pour un fait
@@ -73,6 +104,10 @@ export function hybridSearchFacts(store: ContentStore, query: string, opts: Hybr
 
   const limit = opts.limit ?? 50
   const knnHits = knn(store.db, { model: opts.model, dimensions }, vector, limit * 2)
+  // Test sur les voisins BRUTS, avant la borne : une base dont tous les voisins
+  // sont lointains passe quand même par la fusion ci-dessous (pertinence
+  // texte ≤ 0,5), au lieu de rendre la pertinence plein texte brute (jusqu'à
+  // 1), qui la ferait passer devant les bases où le sens a vraiment répondu.
   if (knnHits.length === 0) return ftsHits
 
   // Re-filtrage permissions des candidats vectoriels (mêmes clauses que searchFacts)
@@ -93,7 +128,11 @@ export function hybridSearchFacts(store: ContentStore, query: string, opts: Hybr
   })
   const vecRankById = new Map<string, number>()
   let vecRank = 0
+  const maxDistance = opts.maxMeaningDistance ?? maxMeaningDistanceFor(opts.model)
   for (const hit of knnHits) {
+    // Voisins triés par distance croissante (knn, ORDER BY distance) : le
+    // premier trop loin clôt la branche du sens pour cette base.
+    if (maxDistance !== undefined && hit.distance > maxDistance) break
     const row = allowedById.get(hit.fact_id)
     if (!row) continue // bloqué par permissions — le vectoriel ne les contourne pas
     const inc = (RRF_K / 2) * (1 / (RRF_K + vecRank + 1))
