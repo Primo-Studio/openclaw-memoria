@@ -64,7 +64,7 @@ export function foldIdentityText(text: string): string {
 
 /**
  * Texte replié réduit à ses mots, séparés par une espace et bordés d'une
- * espace : « Primo-Studio.fr » devient « primo studio fr ». Chercher
+ * espace : « Atelier-Brume.example » devient « atelier brume example ». Chercher
  * ` ${indice} ` dedans compare alors sur mots entiers, sans regex par indice.
  */
 function wordText(text: string): string {
@@ -93,7 +93,7 @@ export interface IdentityCues {
 /**
  * Indices à chercher, repliés et sans doublon.
  * - `names` : noms déclarés (utilisateur, organisation). Chaque mot (un mot
- *   composé « Jean-Pierre » reste un seul indice) compte, sauf les mots
+ *   composé « Jean-Baptiste » reste un seul indice) compte, sauf les mots
  *   génériques d'entreprise ; un nom fait seulement de ces mots compte en
  *   entier.
  * - `context` : texte libre du propriétaire. Seuls ses mots à MAJUSCULE hors
