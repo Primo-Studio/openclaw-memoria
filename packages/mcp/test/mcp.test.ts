@@ -838,7 +838,7 @@ describe('instructions serveur et descriptions d’outils — QUAND lire, QUAND 
     // TOUTES les installations : chaque LLM apprenait le prénom du propriétaire.
     // Puis les EXEMPLES (un auteur de commit, un nom de site, un nom de client
     // réel) embarquaient son identifiant GitHub et ceux de ses clients dans le
-    // contexte de chaque LLM — même fuite, autre porte. On vérifie donc les
+    // contexte de chaque LLM : même fuite, autre porte. On vérifie donc les
     // descriptions ET les schémas d'arguments (les `.describe()` partent aussi
     // chez le client MCP).
     const texts: Array<[string, string]> = [

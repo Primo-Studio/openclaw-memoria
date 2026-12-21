@@ -13,7 +13,7 @@ dist/
 # marqueur de la dernière révision réellement reconstruite (local à la machine)
 .memoria-built-sha
 
-# snapshots de migration (bases legacy rapatriées — ne pas committer) ; le motif
+# snapshots de migration (bases legacy rapatriées, à ne pas committer) ; le motif
 # générique couvre tout dossier .<agent>-import/ sans nommer d'agent.
 .*-import/
 .DS_Store
