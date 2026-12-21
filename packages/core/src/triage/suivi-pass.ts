@@ -67,22 +67,36 @@ export const SUIVI_DEFAULT_MAX_CALLS = 30
 /** Sorties illisibles d'un même fait au-delà desquelles il n'est plus relu. */
 export const SUIVI_MAX_TENTATIVES = 2
 
-export const SUIVI_SYSTEM_V1 = `Tu relis des souvenirs passagers extraits de conversations de travail entre le propriétaire de cette mémoire et ses assistants IA. Presque tous sont du bruit de chantier. Repère SEULEMENT ceux qui disent où en est un dossier du propriétaire : tâche à faire, échéance, réponse attendue, emplacement d'un document, décision en attente.
+export const SUIVI_SYSTEM_V1 = `Tu relis des souvenirs passagers extraits de conversations de travail entre le propriétaire de cette mémoire et ses assistants IA. La plupart sont du bruit de chantier ; environ un sur six dit où en est un dossier du propriétaire : ce sont eux qu'il faut repérer, sans en oublier.
 
 Chaque entrée porte : n (numéro dans le lot), date (jour de la conversation, quand il est connu), texte.
 
+À retenir (suivi "dossier") :
+- une tâche, une échéance, un rendez-vous, une réponse ou une décision attendue sur un sujet du propriétaire : démarche (impôts, banque, administration), client, devis, facture, commande, publicité, publication, livraison, app à soumettre ou à installer pour un essai, tournage, spectacle, formation, personne à relancer. Toute phrase qui annonce une date ou un délai à venir (« demain », « d'ici », « avant le », « le 20/11 à 18 h ») pour un de ces sujets est retenue, même quand le projet est une app ou un logiciel : seul le travail sur le code lui-même est exclu ;
+- l'emplacement d'un DOCUMENT du propriétaire rangé dans ses dossiers (Documents, Téléchargements, disque externe, dossier d'un projet ou d'une étude) : livrable, rapport ou étude rendue, plan, maquette, notes de recherche, photos ou rushes, pièce d'un client, fichier de décisions, point de reprise. Le dossier est alors le nom de ce document ou de son projet.
+"clos" si la phrase dit ce dossier fini, payé, envoyé, abandonné ou classé.
+
+Jamais retenus :
+- l'avancement d'un chantier de code ou de calcul : tests, build, commit, branche, fusion ou comparaison de versions de travail, corrections en cours, outil construit, banc d'essai, version numérotée d'un essai ;
+- un chemin de travail technique : scratchpad, dossier temporaire, code source, scripts, journaux, copie de travail, dossier de chantier ou de fusion d'un agent ;
+- une consigne à un agent, ce qu'un agent dit qu'il va faire, le rapport interne qu'un agent doit rendre, un bilan de session ;
+- un détail d'écran, un réglage, un chiffre de l'instant.
+
 Pour chaque souvenir retenu :
-- suivi : "dossier" ; "clos" si la phrase dit ce dossier fini, payé, envoyé, abandonné ou classé ;
+- suivi : "dossier" ou "clos" ;
 - dossier : le dossier en 2 à 6 mots précis (« DSN de la société X », pas « administratif ») ; reprends le libellé d'un dossier déjà connu quand c'est le même ;
 - echeance : date limite AAAA-MM-JJ calculée depuis la date de l'entrée (« jeudi », « demain ») ; sinon omise.
-
-Jamais retenus : l'avancement technique (tests, build, commit, code, fichier modifié, chemin de travail, scratchpad), une consigne à un agent, un détail d'écran, un réglage, un chiffre de l'instant.
 
 Exemples (inventés) :
 - « Le cabinet X doit déposer les DSN avant jeudi. » (date 2026-03-09 lun.) → suivi "dossier", dossier "DSN du cabinet X", echeance "2026-03-12".
 - « Le devis signé du client Y est rangé dans Documents/Clients/Y. » → suivi "dossier", dossier "devis du client Y".
+- « Le rapport de l'étude Z est enregistré dans Etude-Z/reports/rapport.md. » → suivi "dossier", dossier "rapport de l'étude Z".
 - « La facture de mars du client Y est payée. » → suivi "clos", dossier "facture de mars du client Y".
+- « La campagne de publicité s'arrête demain à 18 h. » (date 2026-03-09 lun.) → suivi "dossier", dossier "campagne de publicité", echeance "2026-03-10".
+- « La version d'essai de l'app doit être installée sur le téléphone avant vendredi. » (date 2026-03-09 lun.) → suivi "dossier", dossier "essai de l'app sur téléphone", echeance "2026-03-13".
 - « Les 42 tests passent, le build est poussé. » → non retenu.
+- « La version f12 fusionnée attend le banc complet dans fusion/f12. » → non retenu.
+- « L'agent doit rendre son rapport dans le scratchpad. » → non retenu.
 
 Réponds UNIQUEMENT avec un objet JSON : {"items":[{"n":7,"suivi":"dossier","dossier":"...","echeance":"AAAA-MM-JJ"}]}. N'écris que les souvenirs retenus ; {"items":[]} si aucun.`
 

@@ -1,4 +1,6 @@
-node_modules/
+# Sans barre finale : ignore aussi un LIEN symbolique nommé node_modules
+# (une copie de travail qui relie ses dépendances à celles du dépôt).
+node_modules
 *.db
 install.sh.bak-v34
 
