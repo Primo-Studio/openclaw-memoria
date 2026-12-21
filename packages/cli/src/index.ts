@@ -9,7 +9,7 @@
  */
 import type { Writable } from 'node:stream'
 import { Builtins, Cli } from 'clipanion/lib/advanced/index.js'
-import { Memoria, resolveStorageRoot } from '@memoria/core'
+import { MEMORIA_VERSION, Memoria, resolveStorageRoot } from '@memoria/core'
 import { DaemonClient, readDaemonState, type DaemonState } from '@memoria/daemon'
 import { AgentsCommand, DeleteAgentCommand, RevokeCommand } from './commands/agents.js'
 import { AuditCommand } from './commands/audit.js'
@@ -36,7 +36,8 @@ import { StatsCommand } from './commands/stats.js'
 import { TriageAutoValidateCommand, TriageCancelCommand, TriageRunCommand, TriageStatusCommand } from './commands/triage.js'
 import { UiCommand } from './commands/ui.js'
 
-export const CLI_VERSION = '0.1.0'
+/** Alias gardé pour les importeurs existants : la version vit dans @memoria/core (version.ts). */
+export const CLI_VERSION = MEMORIA_VERSION
 
 export {
   AgentsCommand,

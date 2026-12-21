@@ -6,11 +6,19 @@
 # l'import, tri des nouveaux souvenirs puis validation automatique des durables,
 # importants et compréhensibles seuls (`memoria triage auto-validate`).
 # Idempotent : seules les NOUVELLES fenêtres de conversation sont analysées.
+#
+# `auto-import.sh --check` affiche les chemins retenus (node, dépôt, CLI,
+# données, journal) et s'arrête, sans rien écrire ni rien importer : pour
+# vérifier une installation, ou comprendre pourquoi un passage n'a rien fait.
 set -u
 
-# Tout est surchargeable par l'environnement (défauts trouvés sur ce poste) : c'est
-# ce qui rend le script TESTABLE sans daemon réel ni ~/.memoria, et portable
-# sur une autre machine sans l'éditer.
+# Aucun chemin propre à une machine : sans variable, le dépôt est celui où vit
+# ce script, les données et le journal sont sous $HOME, et node est cherché
+# (find_node). C'est ce qui permet de lancer le script tel quel depuis
+# n'importe quel clone, y compris sous launchd, dont le PATH
+# (/usr/bin:/bin:/usr/sbin:/sbin) ne contient jamais node.
+# Tout reste surchargeable par l'environnement : c'est aussi ce qui rend le
+# script TESTABLE sans daemon réel ni ~/.memoria.
 #   MEMORIA_NODE      binaire node          MEMORIA_REPO_DIR  dépôt (CLI construite)
 #   MEMORIA_CLI       bin.js de la CLI      MEMORIA_HOME      dossier de données (daemon.json)
 #   MEMORIA_AUTO_IMPORT_LOG  journal
@@ -28,20 +36,65 @@ set -u
 #                                   [triage] suivi_jours est absent ou 0 dans config.toml
 #   MEMORIA_AUTO_SUIVI_MAX_CALLS    appels au modèle par passage du suivi (défaut 30)
 #   MEMORIA_AUTO_SUIVI_MAX          souvenirs de suivi validés par passage (défaut 200)
-# Node par défaut : launchd lance ce script avec un PATH réduit, sans nvm ni
-# Homebrew. On cherche donc d'abord le Node de nvm (la version la plus haute
-# installée), puis Homebrew, puis /usr/local, et seulement en dernier le PATH.
-default_node() {
-  _found=""
-  for _c in "$HOME"/.nvm/versions/node/*/bin/node; do [ -x "$_c" ] && _found="$_c"; done
-  for _c in /opt/homebrew/bin/node /usr/local/bin/node; do [ -z "$_found" ] && [ -x "$_c" ] && _found="$_c"; done
-  [ -n "$_found" ] || _found="$(command -v node 2>/dev/null || true)"
-  printf '%s' "$_found"
+
+# Node 20 ou plus, exécutable. Un vieux node traîne parfois dans /usr/local/bin.
+node_ok() {
+  [ -n "$1" ] && [ -x "$1" ] && "$1" -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 20 ? 0 : 1)' >/dev/null 2>&1
 }
-NODE="${MEMORIA_NODE:-$(default_node)}"
-# Le dépôt par défaut est celui qui contient ce script (scripts/..), où qu'il
-# soit installé : aucun chemin de poste écrit en dur.
-ROOT="${MEMORIA_REPO_DIR:-$(cd "$(dirname "$0")/.." && pwd)}"
+
+# Le node du service Memoria : premier argument de son fichier launchd (écrit
+# par `memoria autostart on` avec le chemin ABSOLU du node qui l'a lancé).
+# Lu avec sed et non plutil : même lecture partout, sans dépendre de la
+# version de macOS.
+service_node() {
+  local plist="$HOME/Library/LaunchAgents/fr.primo-studio.memoria.plist"
+  [ -f "$plist" ] || return 0
+  sed -n '/<key>ProgramArguments<\/key>/,/<\/array>/s:.*<string>\(.*\)</string>.*:\1:p' "$plist" | head -1 |
+    sed -e 's/&lt;/</g' -e 's/&gt;/>/g' -e 's/&quot;/"/g' -e "s/&apos;/'/g" -e 's/&amp;/\&/g'
+}
+
+# Repli noté par l'installateur dans le raccourci `memoria` (node du moment de
+# l'installation).
+shortcut_node() {
+  local shortcut="${MEMORIA_BIN_DIR:-$HOME/.local/bin}/memoria"
+  [ -f "$shortcut" ] || return 0
+  sed -n 's/^MEMORIA_NODE_FALLBACK="\(.*\)"$/\1/p' "$shortcut" | head -1
+}
+
+# Node qui fera tourner la CLI, du plus sûr au plus opportuniste :
+#  1. MEMORIA_NODE, pris tel quel (choix explicite) ;
+#  2. le node du service Memoria : celui qui a installé les dépendances natives
+#     (better-sqlite3), donc le seul dont on sait qu'il les charge ;
+#  3. le node du PATH (lancement depuis un Terminal) ;
+#  4. le repli du raccourci `memoria` ;
+#  5. Homebrew, /usr/local, puis la version nvm la plus récente.
+find_node() {
+  if [ -n "${MEMORIA_NODE:-}" ]; then
+    printf '%s' "$MEMORIA_NODE"
+    return 0
+  fi
+  local c
+  for c in "$(service_node)" "$(command -v node 2>/dev/null || true)" "$(shortcut_node)" \
+    /opt/homebrew/bin/node /usr/local/bin/node; do
+    if node_ok "$c"; then
+      printf '%s' "$c"
+      return 0
+    fi
+  done
+  if [ -d "$HOME/.nvm/versions/node" ]; then
+    for c in $(ls -1 "$HOME/.nvm/versions/node" | sort -V -r); do
+      if node_ok "$HOME/.nvm/versions/node/$c/bin/node"; then
+        printf '%s' "$HOME/.nvm/versions/node/$c/bin/node"
+        return 0
+      fi
+    done
+  fi
+  return 1
+}
+
+NODE="$(find_node || true)"
+# Racine du dépôt = dossier parent de scripts/, où vit ce script.
+ROOT="${MEMORIA_REPO_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd -P)}"
 CLI="${MEMORIA_CLI:-$ROOT/packages/cli/dist/bin.js}"
 DATA="${MEMORIA_HOME:-$HOME/.memoria/data}"
 LOG="${MEMORIA_AUTO_IMPORT_LOG:-$HOME/.memoria/auto-import.log}"
@@ -57,10 +110,21 @@ SUIVI_MAX_CALLS="${MEMORIA_AUTO_SUIVI_MAX_CALLS:-30}"
 SUIVI_MAX="${MEMORIA_AUTO_SUIVI_MAX:-200}"
 IDS_DIR="${MEMORIA_AUTO_VALIDATE_IDS_DIR:-$(dirname "$LOG")/validation-auto}"
 
+if [ "${1:-}" = "--check" ]; then
+  echo "node    : ${NODE:-INTROUVABLE (Node 20 ou plus ; préciser MEMORIA_NODE)}"
+  echo "dépôt   : $ROOT"
+  echo "CLI     : $CLI$([ -f "$CLI" ] || echo ' (ABSENTE : lancer npm run build dans le dépôt)')"
+  echo "données : $DATA$([ -f "$DAEMON_JSON" ] || echo ' (daemon.json absent : Memoria ne tourne pas)')"
+  echo "journal : $LOG"
+  [ -n "$NODE" ] && [ -f "$CLI" ]
+  exit $?
+fi
+
 # Option : passer N (fenêtres max par fichier, transmis en --max-windows N) en 1er
 # argument NU pour limiter le coût — ex. « auto-import.sh 1 » (test). Pas « --max-windows ».
 MAXW="${1:-}"
 
+mkdir -p "$(dirname "$LOG")" 2>/dev/null
 log() { echo "$*" >> "$LOG"; }
 
 log "=== auto-import $(date) ==="
@@ -68,6 +132,17 @@ log "=== auto-import $(date) ==="
 if [ ! -f "$DAEMON_JSON" ]; then
   log "daemon.json absent — Memoria ne tourne pas, on saute."
   exit 0
+fi
+
+# Sans node ou sans CLI, rien ne peut marcher : le dire dans le journal plutôt
+# que d'échouer en silence à chaque passage.
+if [ -z "$NODE" ]; then
+  log "node introuvable (Node 20 ou plus) : ni MEMORIA_NODE, ni service Memoria, ni PATH, ni emplacement habituel. Préciser MEMORIA_NODE dans le fichier de lancement."
+  exit 1
+fi
+if [ ! -f "$CLI" ]; then
+  log "CLI Memoria introuvable ($CLI) : lancer « npm run build » dans $ROOT, ou préciser MEMORIA_REPO_DIR."
+  exit 1
 fi
 
 # Découvre les instances claude-code + codex (non révoquées) via l'API locale.

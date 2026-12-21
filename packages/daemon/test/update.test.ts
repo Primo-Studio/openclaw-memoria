@@ -10,9 +10,11 @@
  * nvm/pkg (npm sous le préfixe du node) et Homebrew (npm hors du Cellar, atteint
  * par une chaîne de symlinks).
  */
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   NPM_MISSING_MESSAGE,
@@ -22,7 +24,9 @@ import {
   needsRebuild,
   npmCandidates,
   resolveNpm,
+  versionInfo,
 } from '../src/update.js'
+import { MEMORIA_VERSION } from '@memoria/core'
 
 let root: string
 
@@ -145,11 +149,70 @@ describe('lastBuiltSha', () => {
   })
 })
 
+/**
+ * `npm run build` pose lui-même le marqueur (scripts/mark-build.mjs) : sans
+ * lui, un build lancé à la main (la commande de secours du CHANGELOG, par
+ * exemple) laissait le marqueur du build précédent, et le service annonçait
+ * une révision qu'il ne faisait plus tourner.
+ */
+describe('scripts/mark-build.mjs', () => {
+  const MARK = fileURLToPath(new URL('../../../scripts/mark-build.mjs', import.meta.url))
+  const gitEnv = {
+    ...process.env,
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_AUTHOR_NAME: 'Test',
+    GIT_AUTHOR_EMAIL: 'test@example.invalid',
+    GIT_COMMITTER_NAME: 'Test',
+    GIT_COMMITTER_EMAIL: 'test@example.invalid',
+  }
+  const git = (...args: string[]) => spawnSync('git', ['-C', root, ...args], { env: gitEnv, encoding: 'utf8' })
+
+  it('dépôt git : marqueur = révision COURTE de HEAD, relue telle quelle par lastBuiltSha', () => {
+    expect(git('init', '-q').status).toBe(0)
+    writeFileSync(join(root, 'a.txt'), 'a\n')
+    expect(git('add', 'a.txt').status).toBe(0)
+    expect(git('commit', '-qm', 'a').status).toBe(0)
+    const short = git('rev-parse', '--short', 'HEAD').stdout.trim()
+    const res = spawnSync(process.execPath, [MARK, root], { encoding: 'utf8' })
+    expect(res.status, res.stderr).toBe(0)
+    expect(readFileSync(buildMarkerPath(root), 'utf8')).toBe(`${short}\n`)
+    expect(lastBuiltSha(root)).toBe(short)
+    expect(needsRebuild(false, short, lastBuiltSha(root))).toBe(false)
+  })
+
+  it('hors dépôt git : rien d’écrit, et le build ne casse pas', () => {
+    const res = spawnSync(process.execPath, [MARK, root], { encoding: 'utf8' })
+    expect(res.status).toBe(0)
+    expect(existsSync(buildMarkerPath(root))).toBe(false)
+  })
+
+  it('appelé en DERNIER par `npm run build`, après `&&` : un build raté ne marque rien', () => {
+    const pkg = JSON.parse(readFileSync(fileURLToPath(new URL('../../../package.json', import.meta.url)), 'utf8')) as { scripts: Record<string, string> }
+    expect(pkg.scripts['build']).toMatch(/&& node scripts\/mark-build\.mjs$/)
+  })
+})
+
+describe('versionInfo : version et révision du code CHARGÉ, toujours ensemble', () => {
+  it('après un pull par le bouton, avant le redémarrage : ancienne révision avec l’ancienne version, jamais la nouvelle révision', () => {
+    // Marqueur lu au démarrage = aaa1111 (code chargé) ; HEAD sur le disque = bbb2222 (tout juste tiré).
+    expect(versionInfo('aaa1111', 'bbb2222')).toEqual({ version: MEMORIA_VERSION, sha: 'aaa1111', is_git: true })
+  })
+
+  it('sans marqueur (installation antérieure au mécanisme) : HEAD, faute de mieux', () => {
+    expect(versionInfo(null, 'bbb2222')).toEqual({ version: MEMORIA_VERSION, sha: 'bbb2222', is_git: true })
+  })
+
+  it('pas un dépôt git : pas de bouton de mise à jour, même avec un marqueur', () => {
+    expect(versionInfo(null, null)).toEqual({ version: MEMORIA_VERSION, sha: null, is_git: false })
+    expect(versionInfo('aaa1111', null).is_git).toBe(false)
+  })
+})
+
 describe('explainFailure', () => {
   it('traduit npm ENOENT en consigne actionnable', () => {
     const msg = explainFailure(new Error('spawn npm ENOENT'))
     expect(msg).toBe(NPM_MISSING_MESSAGE)
-    expect(msg).toContain('npm install')
+    expect(msg).toContain('npm ci')
     // Le message brut ne doit plus atterrir tel quel dans l’UI.
     expect(msg).not.toBe('spawn npm ENOENT')
   })

@@ -709,8 +709,11 @@ function UpdatePanel({ onError }: { onError: (m: string) => void }) {
     setNote(t('settings.update.inProgress'))
     try {
       const r = await runUpdate()
-      setNote(r.message + (r.changed ? t('settings.update.restarted') : ''))
-      if (r.changed) getVersion().then(setVersion).catch(() => {})
+      // Le daemon redémarre dès qu'un build a eu lieu (`rebuilt`), même sans
+      // nouveauté git. Pas de relecture de la version ici : elle partirait vers
+      // l'ancien daemon, qui décrit le code qu'il a chargé, donc la même paire
+      // version + révision. La nouvelle s'affiche au rechargement de la page.
+      setNote(r.message + (r.rebuilt ? t('settings.update.restarted') : ''))
     } catch (err) {
       onError(err instanceof ApiError ? err.message : t('settings.update.failed'))
       setNote(null)

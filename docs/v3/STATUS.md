@@ -120,8 +120,8 @@ dormant jamais rappelé, cap tokens. `packages/core/test/benchmark.test.ts`.
   attente du verrou au lieu de boucler). `memoria start` fait `launchctl kickstart` si le service
   cible ce stockage (jamais deux daemons) ; `memoria stop` prévient si c'était le service launchd.
 - `POST /v1/admin/autostart` → `{ handover: true, mode }` (l'UI affiche « Memoria redémarre… »).
-- `GET /v1/health` expose `pid`, `supervisor` (launchd / direct), `built_sha` (le vrai build — la route
-  `/v1/admin/version` renvoie le SHA du dépôt, pas du code chargé).
+- `GET /v1/health` expose `pid`, `supervisor` (launchd / direct), `built_sha` (le vrai build). Depuis
+  la 5.0.0, `/v1/admin/version` renvoie aussi la révision du code chargé (avant : celle du dépôt).
 - App Tauri : icône **M** dans la barre de menus (vert actif · rouge éteint · gris démarrage/inconnu),
   « Ouvrir Memoria » ramène la fenêtre, fermer cache l'app, « Démarrer le daemon » désactivé s'il tourne.
 - `memoria move --to <dir>` déplace **tout** (bases, registre, config) ; `memoria export` écrit des

@@ -1,7 +1,7 @@
 /**
  * Mise à jour de l'installation Memoria depuis l'UI (« bouton Mise à jour »).
  * Tire la dernière version (git), réinstalle + reconstruit, puis redémarre le
- * daemon. Pensé pour un non-dev (une collègue sur un autre Mac) : un clic, pas de terminal.
+ * daemon. Pensé pour quelqu'un qui ne code pas : un clic, pas de terminal.
  *
  * Best-effort et HONNÊTE : renvoie le log réel ; si ce n'est pas un dépôt git
  * (paquet npm publié plus tard), le dit clairement au lieu d'échouer en silence.
@@ -20,6 +20,7 @@ import { existsSync, readFileSync, realpathSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
+import { MEMORIA_VERSION } from '@memoria/core'
 import { stripLaunchdEnv } from './spawn-env.js'
 
 const run = promisify(execFile)
@@ -99,10 +100,15 @@ export function resolveNpm(execPath: string = process.execPath): NpmLauncher | n
   return null
 }
 
-/** Message actionnable : `spawn npm ENOENT` n'aide personne, surtout pas un non-dev. */
+/**
+ * Message actionnable : `spawn npm ENOENT` n'aide personne, surtout pas un non-dev.
+ * `npm ci` et non `npm install` dans la commande conseillée : `install` peut
+ * réécrire le package-lock.json, et un clone ainsi modifié fait ensuite échouer
+ * le `git pull --ff-only` de la mise à jour suivante (et refuser l'installateur).
+ */
 export const NPM_MISSING_MESSAGE =
   'npm est introuvable depuis le service Memoria. Installe Node.js (nodejs.org), ' +
-  'ou mets à jour depuis le Terminal : `git pull && npm install && npm run build`.'
+  'ou mets à jour depuis le Terminal : `git pull --ff-only && npm ci && npm run build`.'
 
 async function npmRun(args: string[], opts: { timeout: number }): Promise<{ stdout: string }> {
   const npm = resolveNpm()
@@ -119,21 +125,6 @@ async function gitSha(dir: string): Promise<string | null> {
   } catch {
     return null
   }
-}
-
-export async function currentVersion(): Promise<{ version: string; sha: string | null; is_git: boolean }> {
-  const dir = repoRoot()
-  const sha = await gitSha(dir)
-  let version = '0.1.0'
-  try {
-    // Lecture directe : passer par `cat` spawnait un process pour rien et
-    // ajoutait une dépendance au PATH là où le disque suffit.
-    const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8')) as { version?: string }
-    if (pkg.version) version = pkg.version
-  } catch {
-    /* garde le défaut */
-  }
-  return { version, sha, is_git: sha !== null }
 }
 
 // ------------------------------------------------------------ marqueur de build
@@ -163,6 +154,40 @@ export function lastBuiltSha(dir: string): string | null {
   } catch {
     return null
   }
+}
+
+/**
+ * Révision du code CHARGÉ par ce process : le marqueur de build lu une fois,
+ * au chargement du module, donc au démarrage du daemon (ou de la CLI). Le
+ * marqueur n'est posé qu'après un build réussi (fin de `npm run build`,
+ * scripts/mark-build.mjs, puis installateur et mise à jour) : au démarrage, il
+ * désigne le code que le process vient de charger. Lire HEAD à chaque appel
+ * donnait, juste après une mise à jour par le bouton et avant le redémarrage,
+ * l'ancien numéro de version avec la nouvelle révision.
+ */
+const LOADED_SHA: string | null = lastBuiltSha(repoRoot())
+
+export interface VersionInfo {
+  version: string
+  sha: string | null
+  is_git: boolean
+}
+
+/**
+ * Paire version + révision, cohérente : les deux décrivent le code chargé.
+ * La version vient de @memoria/core (version.ts), jamais du package.json sur
+ * le disque : après un `git pull` dont le build a échoué, le disque annonce
+ * déjà la nouvelle version alors que le service tourne sur l'ancien code. La
+ * révision est celle du marqueur au chargement ; sans marqueur (installation
+ * antérieure au mécanisme), HEAD, faute de mieux. `is_git` dit seulement si le
+ * dossier est un dépôt git, ce qui décide du bouton de mise à jour.
+ */
+export function versionInfo(loadedSha: string | null, headSha: string | null): VersionInfo {
+  return { version: MEMORIA_VERSION, sha: loadedSha ?? headSha, is_git: headSha !== null }
+}
+
+export async function currentVersion(): Promise<VersionInfo> {
+  return versionInfo(LOADED_SHA, await gitSha(repoRoot()))
 }
 
 /**

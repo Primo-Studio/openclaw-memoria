@@ -18,6 +18,7 @@ import { timingSafeEqual } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import {
   AUTOSTART_LABEL,
+  MEMORIA_VERSION,
   Memoria,
   OWNER_CONTEXT_MAX,
   OWNER_NAME_MAX,
@@ -88,7 +89,8 @@ import { findUiDist, serveUi } from './static.js'
 import { acquireLock, clearDaemonState, lockHolderPid, writeDaemonState, type DaemonState } from './state.js'
 import { responsivenessWarning, startLoopMonitor } from './loop-monitor.js'
 
-export const DAEMON_VERSION = '0.1.0'
+/** Version du code chargé par CE daemon (@memoria/core, version.ts) ; alias gardé pour les importeurs existants. */
+export const DAEMON_VERSION = MEMORIA_VERSION
 
 /** Rattrapage de cognition en mode LLM : faits par lancement, par défaut et au plus (un appel LLM par fait). */
 const COGNITION_CATCHUP_LLM_DEFAULT = 500

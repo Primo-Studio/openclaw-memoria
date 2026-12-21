@@ -3,7 +3,7 @@
 # de la machine pour démarrer le daemon, puis la webview bascule sur son UI.
 [package]
 name = "memoria-desktop"
-version = "0.1.0"
+version = "5.0.0"
 description = "Memoria — app bureau (lanceur du daemon local + UI web)"
 license = "Apache-2.0"
 edition = "2021"

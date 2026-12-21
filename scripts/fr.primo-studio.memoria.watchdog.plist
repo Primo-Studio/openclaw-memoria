@@ -1,16 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  MODÈLE, pas un fichier à copier tel quel : scripts/install-launch-agents.sh
+  remplace __MEMORIA_REPO_DIR__ (le dépôt) et __HOME__ (le dossier personnel)
+  par les valeurs de CETTE machine, puis l'installe dans ~/Library/LaunchAgents.
+  launchd ne développe ni $HOME ni ~ : les chemins doivent y être absolus.
+-->
 <plist version="1.0">
 <dict>
-  <!-- Modèle : launchd ne développe ni « ~ » ni $HOME. Avant de copier ce fichier dans
-       ~/Library/LaunchAgents, remplacer VOTRE_COMPTE par le nom du compte macOS, par exemple :
-       sed "s#/Users/VOTRE_COMPTE#$HOME#g" ce-fichier > ~/Library/LaunchAgents/ce-fichier -->
   <key>Label</key>
   <string>fr.primo-studio.memoria.watchdog</string>
   <key>ProgramArguments</key>
   <array>
     <string>/bin/bash</string>
-    <string>/Users/VOTRE_COMPTE/openclaw-memoria/scripts/watchdog.sh</string>
+    <string>__MEMORIA_REPO_DIR__/scripts/watchdog.sh</string>
   </array>
   <!-- Un contrôle par minute : 3 ratés de suite = alerte au bout de 3 minutes. -->
   <key>StartInterval</key>
@@ -18,8 +21,8 @@
   <key>RunAtLoad</key>
   <true/>
   <key>StandardOutPath</key>
-  <string>/Users/VOTRE_COMPTE/.memoria/watchdog.out.log</string>
+  <string>__HOME__/.memoria/watchdog.out.log</string>
   <key>StandardErrorPath</key>
-  <string>/Users/VOTRE_COMPTE/.memoria/watchdog.err.log</string>
+  <string>__HOME__/.memoria/watchdog.err.log</string>
 </dict>
 </plist>

@@ -1,6 +1,6 @@
 {
   "name": "@memoria/daemon",
-  "version": "0.1.0",
+  "version": "5.0.0",
   "description": "Daemon local unique Memoria — gardien des DB. HTTP 127.0.0.1 + token, singleton + lock-file. MCP/CLI/UI sont ses clients.",
   "license": "Apache-2.0",
   "type": "module",
