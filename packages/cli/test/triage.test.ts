@@ -207,10 +207,22 @@ describe('memoria triage', () => {
     ;(cmd as TriageRunCommand).pollIntervalMs = 5
     cmd.context = { ...cli.defaultContext, ...io.context } as typeof cmd.context
     expect(await cmd.validateAndExecute()).toBe(0)
-    expect(seen[0]!.body).toEqual({ dry_run: false, suivi_depuis_jours: 45, max_calls: 7, suivi_ids: ['id-a', 'id-b'] })
+    expect(seen[0]!.body).toEqual({ dry_run: false, max_facts: 1, suivi_depuis_jours: 45, max_calls: 7, suivi_ids: ['id-a', 'id-b'] })
     expect(io.out()).toContain('Suivi des dossiers lancé (au plus 7 appels)')
     expect(io.out()).toContain('dossiers 12, clos 2, sans suivi 86')
     expect(io.out()).toContain('Arrêt : réserve de l’abonnement atteinte')
+  })
+
+  it('run --suivi-depuis : daemon antérieur au suivi (tri ordinaire lancé à la place) → borné à 1 souvenir, annulé aussitôt, code 0', async () => {
+    const seen = await fakeDaemon(method =>
+      method === 'POST' ? { code: 202, json: status() } : method === 'DELETE' ? { code: 200, json: { cancelled: true } } : { code: 200, json: status() },
+    )
+    const io = makeIo()
+    expect(await run(['run', '--suivi-depuis', '45', '--max-calls', '30', '--max-cost', '0.05'], io)).toBe(0)
+    expect(seen.map(s => s.method)).toEqual(['POST', 'DELETE'])
+    expect(seen[0]!.body).toMatchObject({ max_facts: 1, suivi_depuis_jours: 45, max_calls: 30 })
+    expect(io.out()).toContain('daemon trop ancien, suivi sauté')
+    expect(io.out()).not.toContain('Suivi des dossiers lancé')
   })
 
   it('run --suivi-depuis : suivi éteint chez le daemon → dit, code 0, sans suivi de passage', async () => {

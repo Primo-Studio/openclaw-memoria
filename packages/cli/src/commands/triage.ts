@@ -49,7 +49,7 @@ function suiviLines(s: TriageRunStatus): string[] {
   }
   lines.push(
     `  Relus par le modèle : ${r.sent} → dossiers ${r.dossiers}, clos ${r.clos}, sans suivi ${r.non}, sorties illisibles ${r.echecs}`,
-    `  Appels : ${r.llm_calls}`,
+    `  Appels : ${r.llm_calls}${r.provider ? ` (moteur ${r.provider}${r.model ? `/${r.model}` : ''})` : ''}`,
   )
   if (r.note) lines.push(`  Arrêt : ${r.note}`)
   return lines
@@ -127,7 +127,9 @@ export class TriageRunCommand extends TriageBase {
   suiviDepuis = Option.String('--suivi-depuis', {
     description: 'Suivi des dossiers au lieu du tri : relit les éphémères des N derniers jours (1 à 365) jamais lus par le suivi',
   })
-  maxCalls = Option.String('--max-calls', { description: 'Suivi : plafond d’appels au modèle pour ce lancement (1 à 1 000, défaut 30)' })
+  maxCalls = Option.String('--max-calls', {
+    description: 'Suivi : plafond d’appels au modèle pour ce lancement (1 à 1 000, défaut 30 ; vérifié entre deux lots, un lot commencé va au bout)',
+  })
   suiviIds = Option.String('--suivi-ids', { description: 'Suivi : fichier d’ids (un par ligne, 500 au plus) : seulement ces souvenirs (mesure)' })
   noWait = Option.Boolean('--no-wait', false, { description: 'Lancer et rendre la main sans attendre la fin' })
   /** Intervalle de suivi (tests : court). */
@@ -198,14 +200,23 @@ export class TriageRunCommand extends TriageBase {
         dry_run: this.dryRun,
         ...(this.instance ? { instance: this.instance } : {}),
         ...(budgetUsd !== undefined ? { budget_usd: budgetUsd } : {}),
-        ...(maxFacts !== undefined ? { max_facts: maxFacts } : {}),
+        // Suivi : `max_facts: 1` toujours envoyé. Le daemon à jour l'ignore (la passe
+        // du suivi n'a que son plafond d'appels) ; un daemon antérieur, qui ignore
+        // les options du suivi et lance un tri ordinaire, ne trie alors qu'un
+        // souvenir au lieu de toute la file en attente (le plafond de dépense ne
+        // borne rien avec un moteur d'abonnement, facturé 0).
+        ...(suivi ? { max_facts: 1 } : maxFacts !== undefined ? { max_facts: maxFacts } : {}),
         ...(suivi
           ? { suivi_depuis_jours: suivi.depuisJours, max_calls: suivi.maxCalls, ...(suivi.ids ? { suivi_ids: suivi.ids } : {}) }
           : {}),
       })
       if (suivi && !state.suivi && !state.suivi_disabled) {
-        // Daemon antérieur au suivi : il a ignoré les options et lancé un tri ordinaire (sans dégât) ; on le dit.
-        out.write('⚠ note : le daemon ne connaît pas encore le suivi des dossiers (redémarre-le après la mise à jour) : tri ordinaire lancé.\n')
+        // Daemon antérieur au suivi : il a lancé un tri ordinaire à la place. Annulé
+        // aussitôt (DELETE), rien n'est suivi ; code 0 pour ne pas faire échouer
+        // l'import de la nuit, comme la validation du suivi face au même daemon.
+        await this.request(daemon, 'DELETE').catch(() => undefined)
+        out.write('Suivi des dossiers : daemon trop ancien, suivi sauté (le tri lancé à sa place est annulé ; redémarre le daemon après la mise à jour).\n')
+        return 0
       }
       if (this.dryRun || state.suivi_disabled) {
         out.write(triageSummary(state))

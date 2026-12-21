@@ -412,7 +412,8 @@ describe('suivi des dossiers', () => {
         .prepare("INSERT INTO fact_triage (fact_id, genre, rubriques, triaged_at, conversation_at, prompt_version) VALUES (?, 'ephemere', '[]', ?, ?, 'tri-v3')")
         .run(f, new Date().toISOString(), at)
     }
-    const end = await runToEnd({ suivi_depuis_jours: 30, max_calls: 2 })
+    // `max_facts: 1` : envoyé par la CLI pour borner un daemon antérieur ; ignoré par la passe du suivi.
+    const end = await runToEnd({ suivi_depuis_jours: 30, max_calls: 2, max_facts: 1 })
     expect(end['state']).toBe('done')
     expect(end['suivi']).toMatchObject({ candidates: 2, dossiers: 1, non: 1, llm_calls: 1 })
     const promoted = await call('POST', '/v1/admin/triage/promote', { suivi: true, return_ids: true })
