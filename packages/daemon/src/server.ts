@@ -531,9 +531,12 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<RunningDaem
       case 'GET /v1/admin/patterns': {
         const instance = url.searchParams.get('instance')
         if (!instance) throw new HttpError(400, 'instance requise')
-        // détection à la demande (puis liste des propositions)
-        memoria.detectPatterns(instance)
+        // La liste part tout de suite. La détection ne tourne plus avant la
+        // réponse : elle a figé le daemon 2 min 15 s le 20/12/2026. Elle est
+        // programmée après, au plus une fois toutes les 6 h par instance ; ses
+        // résultats s'affichent à l'ouverture suivante.
         sendJson(res, 200, { patterns: memoria.listPatterns(instance) })
+        memoria.schedulePatternDetection(instance)
         return
       }
       case 'POST /v1/admin/pattern_decision': {

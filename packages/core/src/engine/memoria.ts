@@ -342,6 +342,15 @@ const COGNITION_LLM_MAX_CONSECUTIVE_FAILURES = 3
 /** Les amas se recalculent au plus une fois par jour hors rattrapage. */
 const CLUSTER_REBUILD_INTERVAL_MS = 24 * 60 * 60 * 1000
 /**
+ * Les récurrences d'une instance se recalculent au plus une fois toutes les
+ * 6 heures (écran Récurrences, option de fond auto_patterns). Pourquoi : l'écran
+ * relançait la détection à chaque ouverture, d'un bloc, avant de répondre ; le
+ * 20/12/2026 une ouverture a figé le daemon 2 min 15 s. Bornée, elle coûte
+ * encore 250 ms sur la plus grosse base : inutile de la refaire à chaque
+ * ouverture, les récurrences se forment sur des jours.
+ */
+export const PATTERN_DETECT_INTERVAL_MS = 6 * 60 * 60 * 1000
+/**
  * Au-delà, le recalcul des amas est sauté : son coût croît comme le carré du
  * nombre de faits (mesuré sur données fictives : 0,1 s pour 1 000 faits, 0,9 s
  * pour 3 000, 3,3 s pour 6 000). Le calcul est découpé (ClusterEngine.rebuildAsync
@@ -641,6 +650,10 @@ export class Memoria {
   private cognitionEngines = new WeakMap<ContentStore, CognitionEngine>()
   private topicEngines = new WeakMap<ContentStore, TopicEngine>()
   private readonly patternEngines = new WeakMap<ContentStore, PatternEngine>()
+  /** Dernière détection de récurrences lancée, par instance (voir PATTERN_DETECT_INTERVAL_MS). */
+  private readonly patternDetectedAt = new Map<string, number>()
+  /** Instances dont une détection différée attend son tour (une seule à la fois par instance). */
+  private readonly patternDetectQueued = new Set<string>()
   private readonly proceduralEngines = new WeakMap<ContentStore, ProceduralEngine>()
   private readonly feedbackEngines = new WeakMap<ContentStore, FeedbackEngine>()
   private readonly clusterEngines = new WeakMap<ContentStore, ClusterEngine>()
@@ -2756,6 +2769,38 @@ export class Memoria {
     if (!db || !existsSync(db.path)) return { proposed: 0 }
     const result = this.patternFor(this.openContent(db.path)).detect({ minOccurrences })
     return { proposed: result.proposed.length }
+  }
+
+  /**
+   * Détection des récurrences en arrière-plan, pour l'écran : programmée APRÈS
+   * l'appel (setImmediate, la réponse part d'abord), au plus une fois toutes les
+   * PATTERN_DETECT_INTERVAL_MS par instance. La détection est synchrone : deux
+   * ne peuvent pas tourner en même temps, et l'heure est vérifiée au moment de
+   * lancer, donc deux ouvertures rapprochées n'en lancent qu'une. Une erreur est
+   * journalisée, jamais levée (elle tuerait le daemon hors de toute requête).
+   */
+  schedulePatternDetection(instanceId: string): void {
+    if (this.closed || this.patternDetectQueued.has(instanceId)) return
+    this.patternDetectQueued.add(instanceId)
+    setImmediate(() => {
+      this.patternDetectQueued.delete(instanceId)
+      this.detectPatternsIfDue(instanceId)
+    })
+  }
+
+  /** Lance la détection si la dernière date de plus de PATTERN_DETECT_INTERVAL_MS. Vrai si elle a tourné. */
+  private detectPatternsIfDue(instanceId: string): boolean {
+    if (this.closed) return false
+    const last = this.patternDetectedAt.get(instanceId)
+    if (last !== undefined && Date.now() - last < PATTERN_DETECT_INTERVAL_MS) return false
+    this.patternDetectedAt.set(instanceId, Date.now())
+    try {
+      this.detectPatterns(instanceId)
+      return true
+    } catch (err) {
+      console.warn(`[memoria] détection des récurrences sur ${instanceId} en échec :`, (err as Error).message)
+      return false
+    }
   }
 
   listPatterns(instanceId: string): Pattern[] {
@@ -5178,7 +5223,8 @@ export class Memoria {
             await this.proposeRevisions(inst.id)
             break
           case 'auto_patterns':
-            this.detectPatterns(inst.id)
+            // Même cadence que l'écran : au plus une fois toutes les 6 h par instance.
+            this.detectPatternsIfDue(inst.id)
             break
           case 'markdown_export':
             this.exportMarkdown(inst.id, join(this.paths.root, 'exports', inst.id), true)

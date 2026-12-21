@@ -117,6 +117,8 @@ export interface DetectOptions {
   minOccurrences?: number
   /** Seuil de similarité Jaccard sur tokens normalisés (défaut 0.6). */
   jaccardThreshold?: number
+  /** Plafond de candidats : les faits actifs les plus récents (défaut PATTERN_CANDIDATE_CAP). */
+  maxCandidates?: number
 }
 
 export interface DetectResult {
@@ -140,9 +142,36 @@ export interface ConsolidateResult {
 
 const DEFAULT_MIN_OCCURRENCES = 3
 const DEFAULT_JACCARD = 0.45
+/**
+ * Plafond de candidats de `detect()` : les faits actifs les plus RÉCENTS.
+ * Pourquoi : la détection comparait tout à tout, d'un seul bloc synchrone. Sur
+ * une base de 22 217 faits actifs (mesuré le 21/12/2026), elle a pris 125 s de
+ * processeur et figé le daemon plus de 2 minutes ; le coût croissait comme le
+ * carré du nombre de faits (1 917 faits : 0,7 s). 1 500 faits couvrent environ
+ * 12 jours d'activité de cette base, la plus grosse : c'est là que naissent les
+ * récurrences à proposer. Les propositions déjà en base qui portent sur des
+ * faits plus anciens restent listées (detect ne supprime jamais rien).
+ */
+export const PATTERN_CANDIDATE_CAP = 1500
 /** Mot considéré significatif au-delà de cette longueur (aligné queryTokens). */
 const MIN_TOKEN_LEN = 3
 const MAX_LABEL_KEYWORDS = 4
+
+/** Pattern déjà en base, tel que la détection le consulte (membres analysés une fois). */
+interface KnownPattern {
+  id: string
+  status: PatternStatus
+  members: Set<string>
+}
+
+/** Ligne de `facts` lue pour la détection. */
+interface CandidateRow {
+  id: string
+  fact: string
+  category: string
+  topic_id: string | null
+  created_at: string
+}
 
 /** Forme interne d'un fait candidat pendant la détection. */
 interface Candidate {
@@ -175,9 +204,16 @@ export class PatternEngine {
   }
 
   /**
-   * Scanne les faits ACTIFS (superseded = 0, lifecycle_state = 'active'),
-   * regroupe les faits sémantiquement proches/récurrents, et PROPOSE un pattern
-   * par groupe de ≥ minOccurrences. N'applique RIEN aux faits (bucket D).
+   * Scanne les faits ACTIFS (superseded = 0, lifecycle_state = 'active') les
+   * plus récents (plafond `maxCandidates`), regroupe les faits sémantiquement
+   * proches/récurrents, et PROPOSE un pattern par groupe de ≥ minOccurrences.
+   * N'applique RIEN aux faits (bucket D).
+   *
+   * Un groupe qui touche un pattern existant reprend les membres de ce pattern
+   * restés hors de la fenêtre (encore actifs) : la détection sur toute la base
+   * les aurait retrouvés dans le même groupe. Sans cela, les quelques membres
+   * récents d'un pattern ancien devenaient une seconde proposition, presque en
+   * double (mesuré : 1 sur la grosse base, sous-ensemble d'un pattern de 13).
    *
    * Réconciliation idempotente : un groupe dont l'ensemble de membres correspond
    * à un pattern existant (par empreinte) le met à jour ; un label proche d'un
@@ -187,18 +223,23 @@ export class PatternEngine {
   detect(opts: DetectOptions = {}): DetectResult {
     const minOcc = Math.max(2, opts.minOccurrences ?? DEFAULT_MIN_OCCURRENCES)
     const jaccard = opts.jaccardThreshold ?? DEFAULT_JACCARD
+    const cap = Math.max(1, Math.floor(opts.maxCandidates ?? PATTERN_CANDIDATE_CAP))
 
-    const candidates = this.loadCandidates()
+    const candidates = this.loadCandidates(cap)
     const groups = clusterCandidates(candidates, jaccard)
+    const inWindow = new Set(candidates.map(c => c.id))
 
     let created = 0
     let updated = 0
     let skippedDismissed = 0
 
     const tx = this.db.transaction(() => {
-      for (const group of groups) {
+      // Membres des patterns lus et analysés UNE fois par détection : la
+      // recherche de recouvrement relisait toute la table pour chaque groupe.
+      const known = this.loadKnownPatterns()
+      for (const group of this.withOlderMembers(groups, known, inWindow)) {
         if (group.length < minOcc) continue
-        const outcome = this.upsertPattern(group)
+        const outcome = this.upsertPattern(group, known)
         if (outcome === 'created') created++
         else if (outcome === 'updated') updated++
         else skippedDismissed++
@@ -335,28 +376,97 @@ export class PatternEngine {
 
   // --- interne -------------------------------------------------------------
 
-  /** Charge les faits actifs en candidats (tokens normalisés pré-calculés). */
-  private loadCandidates(): Candidate[] {
+  /**
+   * Charge en candidats les `cap` faits actifs enregistrés en dernier (tokens
+   * normalisés pré-calculés), rendus dans l'ordre d'insertion, celui que suivait
+   * la lecture sans tri d'avant.
+   *
+   * « Récent » = ordre d'insertion (rowid), pas `created_at` : l'index
+   * idx_facts_lifecycle rend les faits actifs dans cet ordre, la requête lit
+   * donc 1 500 lignes au lieu de lire et trier les 22 000 faits actifs par
+   * date (470 ms base froide, 92 ms chaude, contre 4 ms mesurés). Sur la grosse
+   * base, les deux fenêtres sont identiques (1 500 faits sur 1 500).
+   */
+  private loadCandidates(cap: number): Candidate[] {
     const rows = this.db
       .prepare(
         `SELECT id, fact, category, topic_id, created_at
          FROM facts
-         WHERE superseded = 0 AND lifecycle_state = 'active'`,
+         WHERE superseded = 0 AND lifecycle_state = 'active'
+         ORDER BY rowid DESC
+         LIMIT ?`,
       )
-      .all() as Array<{ id: string; fact: string; category: string; topic_id: string | null; created_at: string }>
-    const out: Candidate[] = []
-    for (const r of rows) {
-      const tokens = significantTokens(r.fact)
-      if (tokens.size === 0) continue // fait sans contenu exploitable
-      out.push({
-        id: r.id,
-        text: r.fact,
-        category: r.category,
-        createdAt: r.created_at,
-        topicId: r.topic_id,
-        tokens,
-        subjectPredicate: subjectPredicateOf(r.fact),
-      })
+      .all(cap) as CandidateRow[]
+    rows.reverse()
+    return toCandidates(rows)
+  }
+
+  /**
+   * Groupes de la fenêtre complétés par les patterns existants (voir `detect`).
+   * Les groupes qui touchent un même pattern sont réunis : sur toute la base,
+   * les membres anciens de ce pattern les auraient reliés. Chaque groupe reprend
+   * ensuite les membres des patterns touchés qui sont hors de la fenêtre et
+   * encore actifs. Un membre de la fenêtre absent du groupe n'est pas repris :
+   * il a été comparé, il est ailleurs.
+   */
+  private withOlderMembers(groups: Candidate[][], known: KnownPattern[], inWindow: Set<string>): Candidate[][] {
+    const patternsOfFact = new Map<string, KnownPattern[]>()
+    for (const p of known) {
+      for (const id of p.members) {
+        const list = patternsOfFact.get(id)
+        if (list) list.push(p)
+        else patternsOfFact.set(id, [p])
+      }
+    }
+    const parent = groups.map((_, i) => i)
+    const find = (x: number): number => {
+      while (parent[x] !== x) x = parent[x] = parent[parent[x]!]!
+      return x
+    }
+    const firstGroupOf = new Map<KnownPattern, number>()
+    groups.forEach((group, gi) => {
+      for (const c of group) {
+        for (const p of patternsOfFact.get(c.id) ?? []) {
+          const first = firstGroupOf.get(p)
+          if (first === undefined) {
+            firstGroupOf.set(p, gi)
+            continue
+          }
+          const a = find(first)
+          const b = find(gi)
+          if (a !== b) parent[Math.max(a, b)] = Math.min(a, b)
+        }
+      }
+    })
+    if (firstGroupOf.size === 0) return groups
+
+    const merged = new Map<number, { members: Candidate[]; touched: Set<KnownPattern> }>()
+    groups.forEach((group, gi) => {
+      const root = find(gi)
+      let entry = merged.get(root)
+      if (!entry) merged.set(root, (entry = { members: [], touched: new Set() }))
+      entry.members.push(...group)
+      for (const c of group) for (const p of patternsOfFact.get(c.id) ?? []) entry.touched.add(p)
+    })
+    // Le « + » écarte idx_facts_lifecycle : sans lui, SQLite parcourt les
+    // 22 000 faits actifs pour quelques centaines d'ids (440 ms base froide,
+    // 76 ms chaude) au lieu de les chercher par la clé primaire.
+    const loadOlder = this.db.prepare(
+      `SELECT id, fact, category, topic_id, created_at
+       FROM facts
+       WHERE id IN (SELECT value FROM json_each(?)) AND +superseded = 0 AND +lifecycle_state = 'active'
+       ORDER BY rowid`,
+    )
+    const out: Candidate[][] = []
+    for (const { members, touched } of merged.values()) {
+      const older = new Set<string>()
+      for (const p of touched) for (const id of p.members) if (!inWindow.has(id)) older.add(id)
+      if (older.size === 0) {
+        out.push(members)
+        continue
+      }
+      const rows = loadOlder.all(JSON.stringify([...older])) as CandidateRow[]
+      out.push([...toCandidates(rows), ...members])
     }
     return out
   }
@@ -370,7 +480,7 @@ export class PatternEngine {
    *     ses membres/occurrences (le groupe a grossi/évolué) ;
    *  3. sinon → nouveau pattern 'proposed'.
    */
-  private upsertPattern(group: Candidate[]): 'created' | 'updated' | 'skipped' {
+  private upsertPattern(group: Candidate[], known: KnownPattern[]): 'created' | 'updated' | 'skipped' {
     const sortedByRecency = [...group].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))
     const canonical = sortedByRecency[0]! // le plus récent (= le plus représentatif)
     const memberIds = group.map(c => c.id).sort()
@@ -398,7 +508,7 @@ export class PatternEngine {
 
     // 2. Pattern existant qui recouvre ce groupe (membres en intersection forte) —
     //    le groupe a évolué (un fait de plus/de moins). On évite un doublon.
-    const overlap = this.findOverlapping(memberIds)
+    const overlap = findOverlapping(known, memberIds)
     if (overlap) {
       if (overlap.status === 'dismissed') return 'skipped'
       this.db
@@ -407,34 +517,29 @@ export class PatternEngine {
            WHERE id = ?`,
         )
         .run(label, canonical.text, fingerprint, occurrences, confidence, kind, ts, overlap.id)
+      overlap.members = new Set(memberIds)
       return 'updated'
     }
 
     // 3. Nouveau pattern proposé.
+    const id = newId()
     this.db
       .prepare(
         `INSERT INTO patterns (id, label, canonical_fact, member_fact_ids, occurrences, confidence, status, kind, created_at, updated_at, reviewed_at)
          VALUES (?, ?, ?, ?, ?, ?, 'proposed', ?, ?, ?, NULL)`,
       )
-      .run(newId(), label, canonical.text, fingerprint, occurrences, confidence, kind, ts, ts)
+      .run(id, label, canonical.text, fingerprint, occurrences, confidence, kind, ts, ts)
+    // Ajouté en fin de liste, comme la nouvelle ligne en fin de table.
+    known.push({ id, status: 'proposed', members: new Set(memberIds) })
     return 'created'
   }
 
-  /**
-   * Cherche un pattern dont les membres recouvrent FORTEMENT ce groupe (Jaccard
-   * d'ensembles de membres > 0.5) — signe d'un même thème dont le groupe a varié.
-   * Évite de reproposer un quasi-doublon à chaque nouveau fait.
-   */
-  private findOverlapping(memberIds: string[]): PatternRow | undefined {
-    const target = new Set(memberIds)
-    const rows = this.db.prepare('SELECT * FROM patterns').all() as PatternRow[]
-    for (const row of rows) {
-      const members = new Set(parseMembers(row.member_fact_ids))
-      if (members.size === 0) continue
-      const j = jaccardSets(target, members)
-      if (j > 0.5) return row
-    }
-    return undefined
+  /** Statut et membres de tous les patterns, dans l'ordre de la table. */
+  private loadKnownPatterns(): KnownPattern[] {
+    const rows = this.db.prepare('SELECT id, status, member_fact_ids FROM patterns').all() as Array<
+      Pick<PatternRow, 'id' | 'status' | 'member_fact_ids'>
+    >
+    return rows.map(r => ({ id: r.id, status: r.status, members: new Set(parseMembers(r.member_fact_ids)) }))
   }
 
   private setStatus(patternId: string, status: PatternStatus): Pattern | null {
@@ -458,6 +563,25 @@ const STOPWORDS = new Set([
   'the', 'and', 'for', 'with', 'this', 'that', 'have', 'has', 'are', 'was', 'were', 'you',
   'your', 'always', 'never', 'all', 'any',
 ])
+
+/** Lignes de faits → candidats (tokens normalisés pré-calculés), sans les faits vides. */
+function toCandidates(rows: CandidateRow[]): Candidate[] {
+  const out: Candidate[] = []
+  for (const r of rows) {
+    const tokens = significantTokens(r.fact)
+    if (tokens.size === 0) continue // fait sans contenu exploitable
+    out.push({
+      id: r.id,
+      text: r.fact,
+      category: r.category,
+      createdAt: r.created_at,
+      topicId: r.topic_id,
+      tokens,
+      subjectPredicate: subjectPredicateOf(r.fact),
+    })
+  }
+  return out
+}
 
 /** Tokens significatifs normalisés (minuscules, sans diacritiques, > 3 car., hors stopwords). */
 export function significantTokens(text: string): Set<string> {
@@ -488,52 +612,114 @@ function subjectPredicateOf(text: string): string {
 }
 
 /**
- * Deux faits sont « similaires » si :
- *  - Jaccard de leurs tokens > seuil, OU
- *  - ils partagent un topic non-nul ET partagent le même sujet/prédicat grossier.
+ * Pattern dont les membres recouvrent FORTEMENT ce groupe (Jaccard d'ensembles
+ * de membres > 0.5), le premier dans l'ordre de la table : signe d'un même
+ * thème dont le groupe a varié. Évite de reproposer un quasi-doublon à chaque
+ * nouveau fait.
  */
-function similar(a: Candidate, b: Candidate, jaccardThreshold: number): boolean {
-  if (jaccardSets(a.tokens, b.tokens) > jaccardThreshold) return true
-  if (
-    a.topicId !== null &&
-    a.topicId === b.topicId &&
-    a.subjectPredicate.length > 0 &&
-    a.subjectPredicate === b.subjectPredicate
-  ) {
-    return true
+function findOverlapping(known: KnownPattern[], memberIds: string[]): KnownPattern | undefined {
+  const target = new Set(memberIds)
+  for (const p of known) {
+    if (p.members.size === 0) continue
+    if (jaccardSets(target, p.members) > 0.5) return p
   }
-  return false
+  return undefined
 }
 
 /**
- * Clustering glouton par similarité (composantes connexes d'un graphe de
- * similarité). Déterministe : on parcourt les candidats dans l'ordre, chaque
- * non-assigné démarre un groupe et absorbe transitivement ses voisins similaires.
+ * Groupes de faits similaires. Deux faits sont « similaires » si :
+ *  - Jaccard de leurs tokens > seuil, OU
+ *  - ils partagent un topic non nul ET le même sujet/prédicat grossier.
+ * Les groupes sont les composantes connexes de ce graphe de similarité, donc
+ * exactement ceux de l'ancien regroupement glouton (chaque fait absorbait de
+ * proche en proche ses voisins). Groupes rendus dans l'ordre de leur premier
+ * membre, membres dans l'ordre des candidats.
+ *
+ * Pourquoi ce calcul : l'ancien comparait chaque candidat à chaque membre du
+ * groupe en cours, à chaque tour, soit plus que le carré du nombre de faits.
+ * Ici les voisins viennent d'un index inversé des mots significatifs, réduit
+ * par le filtrage par préfixe (méthode « All-Pairs ») : les mots de chaque fait
+ * sont rangés du plus rare au plus fréquent, et seul le début de cette liste est
+ * indexé. Deux faits de Jaccard > t partagent forcément un mot de leurs débuts
+ * (ils ont plus de t × |x| mots communs ; le premier d'entre eux dans cet ordre
+ * se trouve parmi les |x| − ⌊t × |x|⌋ premiers mots de chacun). Aucun voisin
+ * n'est donc perdu, et les mots très fréquents (le nom du propriétaire, d'un
+ * projet) ne fabriquent plus des millions de paires. Une paire déjà dans le même
+ * groupe n'est pas recalculée.
  */
 function clusterCandidates(candidates: Candidate[], jaccardThreshold: number): Candidate[][] {
-  const assigned = new Set<string>()
-  const groups: Candidate[][] = []
-  for (const seed of candidates) {
-    if (assigned.has(seed.id)) continue
-    const group: Candidate[] = [seed]
-    assigned.add(seed.id)
-    // Expansion transitive : on ré-évalue contre tous les membres déjà dans le
-    // groupe (un fait proche d'un membre rejoint le groupe).
-    let grew = true
-    while (grew) {
-      grew = false
-      for (const cand of candidates) {
-        if (assigned.has(cand.id)) continue
-        if (group.some(m => similar(m, cand, jaccardThreshold))) {
-          group.push(cand)
-          assigned.add(cand.id)
-          grew = true
+  const n = candidates.length
+  const parent = new Int32Array(n)
+  for (let i = 0; i < n; i++) parent[i] = i
+  const find = (x: number): number => {
+    while (parent[x] !== x) {
+      parent[x] = parent[parent[x]!]!
+      x = parent[x]!
+    }
+    return x
+  }
+  const union = (a: number, b: number): void => {
+    const ra = find(a)
+    const rb = find(b)
+    if (ra === rb) return
+    if (ra < rb) parent[rb] = ra
+    else parent[ra] = rb
+  }
+
+  // Règle 2 : même topic non nul ET même sujet/prédicat non vide. La relation
+  // est une égalité de clé : tous les faits d'une même clé sont liés entre eux.
+  const firstByKey = new Map<string, number>()
+  for (let i = 0; i < n; i++) {
+    const c = candidates[i]!
+    if (c.topicId === null || c.subjectPredicate.length === 0) continue
+    const key = `${c.topicId}\u0000${c.subjectPredicate}`
+    const first = firstByKey.get(key)
+    if (first === undefined) firstByKey.set(key, i)
+    else union(first, i)
+  }
+
+  // Règle 1 : Jaccard > seuil. Un seuil négatif rend similaires deux faits sans
+  // aucun mot commun (Jaccard 0) : tout est alors un seul groupe.
+  if (jaccardThreshold < 0) {
+    for (let i = 1; i < n; i++) union(0, i)
+  } else {
+    const df = new Map<string, number>()
+    for (const c of candidates) for (const t of c.tokens) df.set(t, (df.get(t) ?? 0) + 1)
+    const index = new Map<string, number[]>()
+    // Dernier fait comparé à chaque candidat : une paire n'est évaluée qu'une fois.
+    const lastSeen = new Int32Array(n).fill(-1)
+    for (let i = 0; i < n; i++) {
+      const c = candidates[i]!
+      const ordered = [...c.tokens].sort((a, b) => df.get(a)! - df.get(b)! || (a < b ? -1 : a > b ? 1 : 0))
+      // Le ε évite qu'une erreur d'arrondi (0,45 × 20 = 9,000…02) raccourcisse
+      // le préfixe : un préfixe d'un mot de trop reste exact.
+      const prefixLen = Math.min(ordered.length, ordered.length - Math.floor(jaccardThreshold * ordered.length - 1e-9))
+      for (let k = 0; k < prefixLen; k++) {
+        const token = ordered[k]!
+        const posting = index.get(token)
+        if (posting) {
+          for (const j of posting) {
+            if (lastSeen[j] === i) continue
+            lastSeen[j] = i
+            if (find(i) === find(j)) continue
+            if (jaccardSets(c.tokens, candidates[j]!.tokens) > jaccardThreshold) union(i, j)
+          }
+          posting.push(i)
+        } else {
+          index.set(token, [i])
         }
       }
     }
-    groups.push(group)
   }
-  return groups
+
+  const byRoot = new Map<number, Candidate[]>()
+  for (let i = 0; i < n; i++) {
+    const root = find(i)
+    const group = byRoot.get(root)
+    if (group) group.push(candidates[i]!)
+    else byRoot.set(root, [candidates[i]!])
+  }
+  return [...byRoot.values()]
 }
 
 /** Cohésion d'un groupe = Jaccard moyen des paires (0..1). 1 fait → 1.0. */
