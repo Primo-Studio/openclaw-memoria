@@ -33,9 +33,10 @@ describe('storageRootFromPlist', () => {
 })
 
 describe('priorité du service', () => {
-  it('Standard, jamais Background : le daemon répond en direct aux IA (15/11 : boucle figée près d’1 s sur les cœurs d’efficacité)', () => {
+  it('Interactive, jamais Background ni Standard : le daemon répond en direct aux IA (15/11 : boucle figée près d’1 s en Background ; 21/12 : rappel à froid de 48 s en Standard, bridé)', () => {
     const xml = buildPlist({ label: 'fr.primo-studio.memoria', programArguments: ['/usr/bin/node', 'bin.js'] })
-    expect(xml).toMatch(/<key>ProcessType<\/key>\s*<string>Standard<\/string>/)
+    expect(xml).toMatch(/<key>ProcessType<\/key>\s*<string>Interactive<\/string>/)
     expect(xml).not.toContain('Background')
+    expect(xml).not.toMatch(/<string>Standard<\/string>/)
   })
 })

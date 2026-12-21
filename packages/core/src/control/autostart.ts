@@ -89,11 +89,17 @@ function xmlEscape(s: string): string {
 /**
  * Exporté pour les tests : vérifier le plist sans écrire dans ~/Library.
  *
- * ProcessType « Standard », pas « Background » : le daemon répond en direct aux
- * IA (recall, capture). En « Background », macOS le cantonne aux cœurs
- * d'efficacité partagés avec tous les services de fond (2 sur un M1 Max) : une
- * requête de 3 ms y prenait jusqu'à 700 ms, et la boucle se figeait près d'1 s
- * (mesuré le 15/11).
+ * ProcessType « Interactive » : le daemon répond en direct aux IA (recall,
+ * capture), qui attendent sa réponse. En « Background », macOS le cantonne aux
+ * cœurs d'efficacité partagés avec tous les services de fond (2 sur un M1 Max) :
+ * une requête de 3 ms y prenait jusqu'à 700 ms (mesuré le 15/11). « Standard »
+ * ne suffit pas : la page de manuel de launchd.plist le décrit comme l'absence
+ * de ProcessType, avec des limites légères qui BRIDENT le processeur et le
+ * disque (priorité 20 au lieu de 31). Mesuré le 21/12 : un rappel à froid, pendant
+ * qu'un autre programme lit le disque, prenait 48 à 53 s en « Standard » contre
+ * 1,2 s en « Interactive » ; c'est la signature des rappels de 25 à 30 s vus en
+ * production, faits à ~2 % de processeur. « Interactive » donne les mêmes
+ * limites qu'une app : aucune.
  */
 export function buildPlist(spec: Required<Pick<AutostartSpec, 'label'>> & AutostartSpec): string {
   const args = spec.programArguments.map(a => `      <string>${xmlEscape(a)}</string>`).join('\n')
@@ -125,7 +131,7 @@ ${wd}  <key>RunAtLoad</key>
     <false/>
   </dict>
   <key>ProcessType</key>
-  <string>Standard</string>
+  <string>Interactive</string>
   <key>StandardOutPath</key>
   <string>${xmlEscape(out)}</string>
   <key>StandardErrorPath</key>
