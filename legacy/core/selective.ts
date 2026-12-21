@@ -189,7 +189,7 @@ function extractSubjectEntities(fact: string, knownEntities?: string[]): Set<str
 
   // 2. Fallback regex for bootstrap (when graph is empty or for entities not yet in graph)
   const fallbackPatterns = [
-    /\b(Sol|Koda|Luna|Neto)\b/gi,
+    /\b(Capella|Merlin|Mira|Remi)\b/gi,
     /\b(Memoria|Cortex|Ollama|Convex|Bureau|OpenClaw|ClawHub)\b/gi,
     /\b(gemma3[:\w]*|qwen[\w.:]*|gpt[\w-]*|glm[\w.]*|nemotron[\w-]*)\b/gi,
     /\b(openclaw\.json|memoria\.db|cortex\.db)\b/gi,
@@ -418,7 +418,7 @@ export class SelectiveMemory {
     }
 
     // 3. Entity-based contradiction check
-    // When text is very different but same entities are mentioned (e.g. "no models on Sol" vs "gemma3 installed on Sol"),
+    // When text is very different but same entities are mentioned (e.g. "no models on Capella" vs "gemma3 installed on Capella"),
     // Levenshtein/Jaccard miss it. Entity overlap triggers LLM contradiction check.
     if (this.cfg.contradictionCheck) {
       try {
@@ -467,7 +467,7 @@ export class SelectiveMemory {
    * Process and apply: run the selective filter and execute the result.
    * Returns the stored/updated fact or null if skipped.
    */
-  async processAndApply(fact: string, category: string, confidence: number, agent = "koda", factType: "semantic" | "episodic" = "semantic", relevanceWeight = 0.5): Promise<{ stored: boolean; action: string; factId?: string; reason?: string }> {
+  async processAndApply(fact: string, category: string, confidence: number, agent = "merlin", factType: "semantic" | "episodic" = "semantic", relevanceWeight = 0.5): Promise<{ stored: boolean; action: string; factId?: string; reason?: string }> {
     const result = await this.process(fact, category, confidence);
 
     switch (result.action) {
@@ -530,7 +530,7 @@ export class SelectiveMemory {
    */
   private findFactsBySharedEntities(newFact: string, newEntities: Set<string>, alreadyChecked: Fact[]): Fact[] {
     // FIX 3: Increased from 5 to 10 — version contradictions need wider search
-    // (e.g., "Sol = v2.7.0" stored 6 times won't all be caught with limit 5)
+    // (e.g., "Capella = v2.7.0" stored 6 times won't all be caught with limit 5)
     const MAX_ENTITY_CANDIDATES = 10;
     const checkedIds = new Set(alreadyChecked.map(c => c.id));
     const candidates: Fact[] = [];
@@ -550,7 +550,7 @@ export class SelectiveMemory {
         const shared = [...newEntities].filter(e => resultEntities.has(e));
         if (shared.length > 0) {
           // FIX 3: Boost priority for version-related facts
-          // When new fact says "Sol = v3.11", and existing says "Sol = v2.7", 
+          // When new fact says "Capella = v3.11", and existing says "Capella = v2.7", 
           // this MUST be checked even if Levenshtein is low
           if (hasVersion && /v\d+\.\d+/i.test(result.fact)) {
             // Put version facts first (higher priority for contradiction check)

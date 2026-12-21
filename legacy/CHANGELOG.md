@@ -102,7 +102,7 @@ Real-time fact capture via `message_received` + `llm_output` hooks, independent 
 - Widened entity search from 5 to 10 candidates
 - Version-containing facts prioritized in contradiction search
 - Enhanced contradiction prompt: version changes, status changes, quantity changes = explicit contradictions
-- Prevents stale facts (e.g., "Sol = v2.7.0") from persisting when newer facts arrive ("Sol = v3.11.0")
+- Prevents stale facts (e.g., "Capella = v2.7.0") from persisting when newer facts arrive ("Capella = v3.11.0")
 
 ## 3.10.0 (2026-03-27)
 
@@ -209,7 +209,7 @@ gagne en vitesse d'exécution car on la reproduit plus souvent."
 - **Identity-aware memory** (Phase 0)
   - New `relevance_weight` column (0.0-1.0, default 0.5) on facts
   - Parses `USER.md`, `COMPANY.md`, `projects/objectifs.md` to extract identity/priorities
-  - Boosts facts about Bureau, Polymarket, Primask (core work) vs Memoria internals (meta)
+  - Boosts facts about Bureau, Pariloo, Maskly (core work) vs Memoria internals (meta)
   - Scoring integrates relevance: Bureau facts rise, config/plugin facts sink
   - New `identity_cache` table stores parsed identity for fast lookup
 
@@ -293,7 +293,7 @@ gagne en vitesse d'exécution car on la reproduit plus souvent."
 - **Modifiable after install**: all prompts now mention `configure.sh` for post-install changes
 - **Update mode**: `--update` flag for quick silent updates; auto-detection of existing install
 - **Existing install detection**: if Memoria is already installed, proposes Update / Reinstall / Cancel
-- **Thank-you message**: links to @Nitix_ (X), GitHub star, Primo Studio credit
+- **Thank-you message**: links to the author on X, GitHub star, Primo Studio credit
 - **Auto-cleanup**: `memory-convex` entry automatically removed from `openclaw.json` if present
 - **Fallback info**: warns user that crash notifications appear in logs
 - **Embeddings note**: displayed during install with "changeable later" mention
@@ -305,7 +305,7 @@ gagne en vitesse d'exécution car on la reproduit plus souvent."
 - 15% scoring boost (info-dense = higher recall value)
 - Auto-invalidation: when a member fact is superseded, cluster marked stale → regenerated next cycle
 - Entity detection: knowledge graph IDs first, proper noun extraction fallback
-- Known entities pattern matching for Memoria-specific terms (Sol, Bureau, Primask, etc.)
+- Known entities pattern matching for Memoria-specific terms (Capella, Bureau, Maskly, etc.)
 - **Impact**: MS (multi-session) benchmark 2/5 → 3.5/5; overall accuracy 75% → 81.7%
 
 ### Benchmark Results (v3.4.0, GPT-5.4-nano judge)
@@ -320,7 +320,7 @@ gagne en vitesse d'exécution car on la reproduit plus souvent."
 - Domain-specific concept map: "taux horaire" → ["salaire", "€/h", "paie"], "projets" → ["apps", "MVPs"], etc.
 - FTS + cosine both search across all variants, deduplicating results
 - Proper noun extraction: named entities searched standalone
-- **Impact**: MS (multi-session) questions like "quels taux horaires?" now find "5.19€/h" facts
+- **Impact**: MS (multi-session) questions like "quels taux horaires?" now find "11.20€/h" facts
 
 ### Improved — Topic-Aware Recall
 - `findRelevantTopics` now receives expanded queries for broader matching
@@ -377,9 +377,9 @@ gagne en vitesse d'exécution car on la reproduit plus souvent."
 ## [3.1.0] - 2026-03-25
 ### Fixed — Entity-based Semantic Contradiction Detection
 - **Critical fix**: Contradictions between facts with different wording but same entities were not detected
-  - Example: "No models on Sol" vs "gemma3:4b installed on Sol" had only 0.23 textual similarity → contradiction check was never called
+  - Example: "No models on Capella" vs "gemma3:4b installed on Capella" had only 0.23 textual similarity → contradiction check was never called
   - Root cause: Levenshtein+Jaccard gate (threshold 0.7) prevented LLM from seeing semantically related facts with different words
-- **New entity extraction**: Extracts proper nouns, tech terms, tool names from facts (Sol, Memoria, Ollama, gemma3, etc.)
+- **New entity extraction**: Extracts proper nouns, tech terms, tool names from facts (Capella, Memoria, Ollama, gemma3, etc.)
 - **Entity-based FTS search**: When new fact shares entities with existing facts, triggers LLM contradiction check regardless of text similarity
 - **Wider FTS search** (20 candidates per entity) to avoid missing facts ranked beyond top 5
 - **Fail-safe**: If entity check fails → fact is stored (never lost)

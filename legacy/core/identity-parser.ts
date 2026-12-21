@@ -150,17 +150,17 @@ export class IdentityParser {
 
   private extractHuman(userMd: string): Identity["human"] {
     // Parse USER.md for:
-    // - **Name:** Neto Pompeu
-    // - **Timezone:** America/Cayenne
+    // - **Name:** Remi Exemple
+    // - **Timezone:** Europe/Paris
     const nameMatch = userMd.match(/\*\*Name:\*\*\s*(.+)/i);
     const timezoneMatch = userMd.match(/\*\*Timezone:\*\*\s*(.+)/i);
-    const locationMatch = userMd.match(/\*\*Notes:\*\*\s*(.+Guyane française)/i);
+    const locationMatch = userMd.match(/\*\*Notes:\*\*\s*(.+Bretagne)/i);
 
     return {
-      name: nameMatch?.[1]?.trim() || "Neto",
-      role: "Dirigeant Primo Studio",
-      location: locationMatch ? "Guyane française" : "Unknown",
-      timezone: timezoneMatch?.[1]?.trim() || "America/Cayenne",
+      name: nameMatch?.[1]?.trim() || "Remi",
+      role: "Dirigeant Azur Studio",
+      location: locationMatch ? "Bretagne" : "Unknown",
+      timezone: timezoneMatch?.[1]?.trim() || "Europe/Paris",
     };
   }
 
@@ -169,11 +169,11 @@ export class IdentityParser {
     // Based on USER.md "Façon de penser & Motivations"
     return {
       "Bureau": { weight: 0.9, status: "daily", type: "product" },
-      "Polymarket": { weight: 0.8, status: "daily", type: "revenue" },
-      "Primask": { weight: 0.6, status: "paused", type: "product" },
-      "DockGroups": { weight: 0.3, status: "backlog", type: "product" },
+      "Pariloo": { weight: 0.8, status: "daily", type: "revenue" },
+      "Maskly": { weight: 0.6, status: "paused", type: "product" },
+      "QuaiGroups": { weight: 0.3, status: "backlog", type: "product" },
       "Memoria": { weight: 0.5, status: "active", type: "internal_tool" },
-      "Transport Rino": { weight: 0.4, status: "paused", type: "product" },
+      "Transport Ondine": { weight: 0.4, status: "paused", type: "product" },
     };
   }
 

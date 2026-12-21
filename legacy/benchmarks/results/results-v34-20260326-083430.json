@@ -70,26 +70,26 @@
   },
   "results": [
     {
-      "question": "Quel modèle d'extraction est configuré sur Sol ?",
+      "question": "Quel modèle d'extraction est configuré sur Capella ?",
       "expected": "gemma3:4b",
-      "answer": "Le modèle d'extraction configuré sur Sol est **gemma3:4b**.",
+      "answer": "Le modèle d'extraction configuré sur Capella est **gemma3:4b**.",
       "verdict": "correct",
-      "reason": "Lâ€™état répond explicitement que le modèle d'extraction configuré sur Sol est gemma3:4b, ce qui correspond à l'attendu.",
+      "reason": "Lâ€™état répond explicitement que le modèle d'extraction configuré sur Capella est gemma3:4b, ce qui correspond à l'attendu.",
       "category": "SSU",
       "retrieval_hit": true,
       "latency_s": 9.09,
       "expanded_queries": [
-        "Quel modèle d'extraction est configuré sur Sol ?",
-        "Quel model d'extraction est configuré sur Sol ?",
-        "Quel modèle d'extraction est configurationuré sur Sol ?",
+        "Quel modèle d'extraction est configuré sur Capella ?",
+        "Quel model d'extraction est configuré sur Capella ?",
+        "Quel modèle d'extraction est configurationuré sur Capella ?",
         "Quel"
       ],
       "context_facts": [
-        "Ollama was configured on Sol with gemma3:4b as the extraction model.",
-        "Sol is a Mac Mini.",
-        "Sur un Mac Mini nommé Sol, l'outil Ollama a été configuré avec le modèle d'extraction gemma3:4b. Sol est disponible 24 heures sur 24 et 7 jours sur 7 pour les tâches de développement, constituant ainsi une plateforme accessible en continu pour l'expérimentation avec ce modèle spécifique.",
-        "Sol is available 24/7 for development tasks.",
-        "Ollama a été configuré sur Sol avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil."
+        "Ollama was configured on Capella with gemma3:4b as the extraction model.",
+        "Capella is a Mac Mini.",
+        "Sur un Mac Mini nommé Capella, l'outil Ollama a été configuré avec le modèle d'extraction gemma3:4b. Capella est disponible 24 heures sur 24 et 7 jours sur 7 pour les tâches de développement, constituant ainsi une plateforme accessible en continu pour l'expérimentation avec ce modèle spécifique.",
+        "Capella is available 24/7 for development tasks.",
+        "Ollama a été configuré sur Capella avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil."
       ]
     },
     {
@@ -109,76 +109,76 @@
       "context_facts": [
         "Bureau utilise Convex comme backend",
         "Le module CRM gère 11 structures : entreprises, associations et collectivités",
-        "The token Hello-Primo is used for Bureau projects on Vercel.",
-        "Convex est utilisé comme backend par l'outil Bureau, notamment pour la synchronisation de Qonto via une action Convex, et non via un script bash. Cette action Convex est actuellement en cours d'utilisation pour la synchronisation Qonto, bien que son implémentation initiale ait été une action et non un script bash. L'utilisation de Convex est donc centrale à la fonctionnalité de synchronisation Qonto au sein de l'écosystème Bureau.",
-        "Vercel est une plateforme de déploiement d'applications, notamment via l'intégration avec GitHub pour un déploiement automatique. Elle utilise le token \"Hello-Primo\" pour les projets Bureau et gère le DNS de primo-studio.fr via Cloudflare, avec un proxy vers Vercel et un tunnel vers NAS via Directus.  Ces configurations permettent une infrastructure optimisée pour les applications déployées sur Vercel."
+        "The token Hello-Azur is used for Bureau projects on Vercel.",
+        "Convex est utilisé comme backend par l'outil Bureau, notamment pour la synchronisation de Banqo via une action Convex, et non via un script bash. Cette action Convex est actuellement en cours d'utilisation pour la synchronisation Banqo, bien que son implémentation initiale ait été une action et non un script bash. L'utilisation de Convex est donc centrale à la fonctionnalité de synchronisation Banqo au sein de l'écosystème Bureau.",
+        "Vercel est une plateforme de déploiement d'applications, notamment via l'intégration avec GitHub pour un déploiement automatique. Elle utilise le token \"Hello-Azur\" pour les projets Bureau et gère le DNS de studio.example via Cloudflare, avec un proxy vers Vercel et un tunnel vers NAS via Directus.  Ces configurations permettent une infrastructure optimisée pour les applications déployées sur Vercel."
       ]
     },
     {
-      "question": "Quelle est la timezone de Neto ?",
-      "expected": "America/Cayenne",
-      "answer": "La timezone de Neto est **America/Cayenne (GMT‑3)**.",
+      "question": "Quelle est la timezone de Remi ?",
+      "expected": "Europe/Paris",
+      "answer": "La timezone de Remi est **Europe/Paris (GMT‑3)**.",
       "verdict": "correct",
-      "reason": "L’explication indique clairement que la timezone de Neto est America/Cayenne (GMT‑3), ce qui correspond à la réponse attendue.",
+      "reason": "L’explication indique clairement que la timezone de Remi est Europe/Paris (GMT‑3), ce qui correspond à la réponse attendue.",
       "category": "SSU",
       "retrieval_hit": true,
       "latency_s": 1.34,
       "expanded_queries": [
-        "Quelle est la timezone de Neto ?",
+        "Quelle est la timezone de Remi ?",
         "Quelle",
-        "Neto"
+        "Remi"
       ],
       "context_facts": [
-        "Neto works from French Guiana, timezone America/Cayenne (GMT-3).",
-        "Neto prefers a step-by-step approach and dislikes regressions.",
-        "La sync Qonto se fait via une action Convex",
-        "Neto travaille depuis la Guyane française, avec un fuseau horaire de GMT-3, et privilégie une approche méthodique, détestant les régessions. Son environnement de travail principal est un Mac Studio équipé de 64 Go de RAM. Il utilise cet outil pour ses activités, sans indication de version spécifique.",
-        "Neto's main machine is a Mac Studio with 64 GB of RAM."
+        "Remi works from French Guiana, timezone Europe/Paris (GMT-3).",
+        "Remi prefers a step-by-step approach and dislikes regressions.",
+        "La sync Banqo se fait via une action Convex",
+        "Remi travaille depuis la Bretagne, avec un fuseau horaire de GMT-3, et privilégie une approche méthodique, détestant les régessions. Son environnement de travail principal est un Mac Studio équipé de 64 Go de RAM. Il utilise cet outil pour ses activités, sans indication de version spécifique.",
+        "Remi's main machine is a Mac Studio with 64 GB of RAM."
       ]
     },
     {
-      "question": "Comment se fait le deploy de Primask ?",
+      "question": "Comment se fait le deploy de Maskly ?",
       "expected": "GitHub vers Vercel auto-deploy",
-      "answer": "Le déploiement de Primask se fait automatiquement depuis GitHub vers Vercel : chaque push déclenche un auto‑deploy sur Vercel, qui utilise le token « Hello‑Primo » et gère le DNS de primo‑studio.fr via Cloudflare.",
+      "answer": "Le déploiement de Maskly se fait automatiquement depuis GitHub vers Vercel : chaque push déclenche un auto‑deploy sur Vercel, qui utilise le token « Hello‑Azur » et gère le DNS de azur‑studio.fr via Cloudflare.",
       "verdict": "correct",
       "reason": "L’answer indique que le déploiement se fait automatiquement depuis GitHub vers Vercel et que chaque push déclenche un auto-deploy sur Vercel, ce qui correspond à l’attendu (GitHub → Vercel auto-deploy). Des détails supplémentaires sur le token et le DNS sont ajoutés sans contredire.",
       "category": "SSU",
       "retrieval_hit": false,
       "latency_s": 2.12,
       "expanded_queries": [
-        "Comment se fait le deploy de Primask ?",
-        "Comment se fait le déploiement de Primask ?",
+        "Comment se fait le deploy de Maskly ?",
+        "Comment se fait le déploiement de Maskly ?",
         "Comment",
-        "Primask"
+        "Maskly"
       ],
       "context_facts": [
-        "Primask is a planning app developed by Primo Studio.",
+        "Maskly is a planning app developed by Azur Studio.",
         "Le module CRM gère 11 structures : entreprises, associations et collectivités",
         "Deployment is done via GitHub → Vercel with auto-deploy.",
-        "Vercel est une plateforme de déploiement d'applications, notamment via l'intégration avec GitHub pour un déploiement automatique. Elle utilise le token \"Hello-Primo\" pour les projets Bureau et gère le DNS de primo-studio.fr via Cloudflare, avec un proxy vers Vercel et un tunnel vers NAS via Directus.  Ces configurations permettent une infrastructure optimisée pour les applications déployées sur Vercel.",
-        "La sync Qonto se fait via une action Convex"
+        "Vercel est une plateforme de déploiement d'applications, notamment via l'intégration avec GitHub pour un déploiement automatique. Elle utilise le token \"Hello-Azur\" pour les projets Bureau et gère le DNS de studio.example via Cloudflare, avec un proxy vers Vercel et un tunnel vers NAS via Directus.  Ces configurations permettent une infrastructure optimisée pour les applications déployées sur Vercel.",
+        "La sync Banqo se fait via une action Convex"
       ]
     },
     {
-      "question": "Quel est le rôle de Luna ?",
+      "question": "Quel est le rôle de Mira ?",
       "expected": "iMac, emails et calendrier",
-      "answer": "Luna est un iMac dédié à la gestion des emails et du calendrier via CalDAV iCloud.",
+      "answer": "Mira est un iMac dédié à la gestion des emails et du calendrier via CalDAV iCloud.",
       "verdict": "correct",
       "reason": "L’énoncé mentionne bien qu’il s’agit d’un iMac dédié et qu’il gère les emails et le calendrier via CalDAV iCloud, ce qui correspond à « iMac, emails et calendrier ».",
       "category": "SSU",
       "retrieval_hit": true,
       "latency_s": 1.8,
       "expanded_queries": [
-        "Quel est le rôle de Luna ?",
+        "Quel est le rôle de Mira ?",
         "Quel",
-        "Luna"
+        "Mira"
       ],
       "context_facts": [
-        "Luna is an iMac.",
+        "Mira is an iMac.",
         "Le module CRM gère 11 structures : entreprises, associations et collectivités",
-        "Luna manages emails and calendar via CalDAV iCloud.",
-        "DockGroups est une app macOS menu bar pour organiser le Dock.",
-        "Sur un Mac Mini nommé Sol, l'outil Ollama a été configuré avec le modèle d'extraction gemma3:4b. Sol est disponible 24 heures sur 24 et 7 jours sur 7 pour les tâches de développement, constituant ainsi une plateforme accessible en continu pour l'expérimentation avec ce modèle spécifique."
+        "Mira manages emails and calendar via CalDAV iCloud.",
+        "QuaiGroups est une app macOS menu bar pour organiser le Dock.",
+        "Sur un Mac Mini nommé Capella, l'outil Ollama a été configuré avec le modèle d'extraction gemma3:4b. Capella est disponible 24 heures sur 24 et 7 jours sur 7 pour les tâches de développement, constituant ainsi une plateforme accessible en continu pour l'expérimentation avec ce modèle spécifique."
       ]
     },
     {
@@ -199,8 +199,8 @@
         "Memoria's retrieval rate is 93.3% with gemma3:4b.",
         "The fallback chain is Ollama → LM Studio → OpenAI.",
         "Memoria v3.2.0 adds support for models with reasoning (Ollama/OpenAI-compatible).",
-        "Ollama a été configuré sur Sol avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil.",
-        "Sur un Mac Mini nommé Sol, l'outil Ollama a été configuré avec le modèle d'extraction gemma3:4b. Sol est disponible 24 heures sur 24 et 7 jours sur 7 pour les tâches de développement, constituant ainsi une plateforme accessible en continu pour l'expérimentation avec ce modèle spécifique."
+        "Ollama a été configuré sur Capella avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil.",
+        "Sur un Mac Mini nommé Capella, l'outil Ollama a été configuré avec le modèle d'extraction gemma3:4b. Capella est disponible 24 heures sur 24 et 7 jours sur 7 pour les tâches de développement, constituant ainsi une plateforme accessible en continu pour l'expérimentation avec ce modèle spécifique."
       ]
     },
     {
@@ -220,17 +220,17 @@
       "context_facts": [
         "Bureau utilise Convex comme backend",
         "Le module CRM gère 11 structures : entreprises, associations et collectivités",
-        "The token Hello-Primo is used for Bureau projects on Vercel.",
-        "Convex est utilisé comme backend par l'outil Bureau, notamment pour la synchronisation de Qonto via une action Convex, et non via un script bash. Cette action Convex est actuellement en cours d'utilisation pour la synchronisation Qonto, bien que son implémentation initiale ait été une action et non un script bash. L'utilisation de Convex est donc centrale à la fonctionnalité de synchronisation Qonto au sein de l'écosystème Bureau.",
-        "Vercel est une plateforme de déploiement d'applications, notamment via l'intégration avec GitHub pour un déploiement automatique. Elle utilise le token \"Hello-Primo\" pour les projets Bureau et gère le DNS de primo-studio.fr via Cloudflare, avec un proxy vers Vercel et un tunnel vers NAS via Directus.  Ces configurations permettent une infrastructure optimisée pour les applications déployées sur Vercel."
+        "The token Hello-Azur is used for Bureau projects on Vercel.",
+        "Convex est utilisé comme backend par l'outil Bureau, notamment pour la synchronisation de Banqo via une action Convex, et non via un script bash. Cette action Convex est actuellement en cours d'utilisation pour la synchronisation Banqo, bien que son implémentation initiale ait été une action et non un script bash. L'utilisation de Convex est donc centrale à la fonctionnalité de synchronisation Banqo au sein de l'écosystème Bureau.",
+        "Vercel est une plateforme de déploiement d'applications, notamment via l'intégration avec GitHub pour un déploiement automatique. Elle utilise le token \"Hello-Azur\" pour les projets Bureau et gère le DNS de studio.example via Cloudflare, avec un proxy vers Vercel et un tunnel vers NAS via Directus.  Ces configurations permettent une infrastructure optimisée pour les applications déployées sur Vercel."
       ]
     },
     {
       "question": "Quelles sont les 3 machines de l'équipe et leurs rôles ?",
-      "expected": "Mac Studio (Neto), iMac Luna (emails/cal), Mac Mini Sol (dev 24/7)",
-      "answer": "- **Sol** (Mac Mini) : plateforme de développement 24/7, hébergeant Ollama avec le modèle gemma3:4b pour l’extraction et les tests.  \n- **Mac Studio de Neto** : poste principal de travail, utilisé depuis la Guyane française (GMT‑3) pour les activités quotidiennes.  \n- **Serveur Convex** : backend du système Bureau, responsable de la synchronisation Qonto via l’action Convex.",
+      "expected": "Mac Studio (Remi), iMac Mira (emails/cal), Mac Mini Capella (dev 24/7)",
+      "answer": "- **Capella** (Mac Mini) : plateforme de développement 24/7, hébergeant Ollama avec le modèle gemma3:4b pour l’extraction et les tests.  \n- **Mac Studio de Remi** : poste principal de travail, utilisé depuis la Bretagne (GMT‑3) pour les activités quotidiennes.  \n- **Serveur Convex** : backend du système Bureau, responsable de la synchronisation Banqo via l’action Convex.",
       "verdict": "partial",
-      "reason": "L’answer mentionne bien 3 machines, dont Mac Studio de Neto et une machine “Sol” (Mac Mini) pour le dev 24/7. En revanche, il manque l’iMac Luna (emails/cal) et remplace ce point par “Serveur Convex”, donc le rôle de la 3e machine attendue n’est pas couvert.",
+      "reason": "L’answer mentionne bien 3 machines, dont Mac Studio de Remi et une machine “Capella” (Mac Mini) pour le dev 24/7. En revanche, il manque l’iMac Mira (emails/cal) et remplace ce point par “Serveur Convex”, donc le rôle de la 3e machine attendue n’est pas couvert.",
       "category": "SSA",
       "retrieval_hit": false,
       "latency_s": 7.38,
@@ -240,10 +240,10 @@
       ],
       "context_facts": [
         "Le module CRM gère 11 structures : entreprises, associations et collectivités",
-        "Sur un Mac Mini nommé Sol, l'outil Ollama a été configuré avec le modèle d'extraction gemma3:4b. Sol est disponible 24 heures sur 24 et 7 jours sur 7 pour les tâches de développement, constituant ainsi une plateforme accessible en continu pour l'expérimentation avec ce modèle spécifique.",
-        "Ollama a été configuré sur Sol avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil.",
-        "Convex est utilisé comme backend par l'outil Bureau, notamment pour la synchronisation de Qonto via une action Convex, et non via un script bash. Cette action Convex est actuellement en cours d'utilisation pour la synchronisation Qonto, bien que son implémentation initiale ait été une action et non un script bash. L'utilisation de Convex est donc centrale à la fonctionnalité de synchronisation Qonto au sein de l'écosystème Bureau.",
-        "Neto travaille depuis la Guyane française, avec un fuseau horaire de GMT-3, et privilégie une approche méthodique, détestant les régessions. Son environnement de travail principal est un Mac Studio équipé de 64 Go de RAM. Il utilise cet outil pour ses activités, sans indication de version spécifique."
+        "Sur un Mac Mini nommé Capella, l'outil Ollama a été configuré avec le modèle d'extraction gemma3:4b. Capella est disponible 24 heures sur 24 et 7 jours sur 7 pour les tâches de développement, constituant ainsi une plateforme accessible en continu pour l'expérimentation avec ce modèle spécifique.",
+        "Ollama a été configuré sur Capella avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil.",
+        "Convex est utilisé comme backend par l'outil Bureau, notamment pour la synchronisation de Banqo via une action Convex, et non via un script bash. Cette action Convex est actuellement en cours d'utilisation pour la synchronisation Banqo, bien que son implémentation initiale ait été une action et non un script bash. L'utilisation de Convex est donc centrale à la fonctionnalité de synchronisation Banqo au sein de l'écosystème Bureau.",
+        "Remi travaille depuis la Bretagne, avec un fuseau horaire de GMT-3, et privilégie une approche méthodique, détestant les régessions. Son environnement de travail principal est un Mac Studio équipé de 64 Go de RAM. Il utilise cet outil pour ses activités, sans indication de version spécifique."
       ]
     },
     {
@@ -263,31 +263,31 @@
       "context_facts": [
         "Memoria's retrieval rate is 93.3% with gemma3:4b.",
         "Memoria v3.2.0 adds support for models with reasoning (Ollama/OpenAI-compatible).",
-        "Ollama a été configuré sur Sol avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil.",
-        "Neto's main machine is a Mac Studio with 64 GB of RAM.",
+        "Ollama a été configuré sur Capella avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil.",
+        "Remi's main machine is a Mac Studio with 64 GB of RAM.",
         "Version actuelle : v0.5.0 avec apply-to-dock sécurisé via SIGHUP."
       ]
     },
     {
-      "question": "Quels services Cloudflare fournit pour primo-studio.fr ?",
+      "question": "Quels services Cloudflare fournit pour studio.example ?",
       "expected": "DNS, proxy Vercel front, tunnel NAS Directus",
-      "answer": "Cloudflare gère le DNS de primo‑studio.fr, fournit un proxy vers Vercel pour l’hébergement front‑end et ouvre un tunnel vers le NAS via Directus.",
+      "answer": "Cloudflare gère le DNS de azur‑studio.fr, fournit un proxy vers Vercel pour l’hébergement front‑end et ouvre un tunnel vers le NAS via Directus.",
       "verdict": "correct",
-      "reason": "L’answer mentionne bien : gestion DNS de primo-studio.fr, un proxy vers Vercel pour le front-end, et un tunnel vers le NAS via Directus. Aucun élément clé n’est manquant ou contredit.",
+      "reason": "L’answer mentionne bien : gestion DNS de studio.example, un proxy vers Vercel pour le front-end, et un tunnel vers le NAS via Directus. Aucun élément clé n’est manquant ou contredit.",
       "category": "SSA",
       "retrieval_hit": true,
       "latency_s": 1.82,
       "expanded_queries": [
-        "Quels services Cloudflare fournit pour primo-studio.fr ?",
+        "Quels services Cloudflare fournit pour studio.example ?",
         "Quels",
         "Cloudflare"
       ],
       "context_facts": [
-        "Cloudflare manages the DNS for primo-studio.fr with a proxy to Vercel (front) and a tunnel to NAS (Directus).",
+        "Cloudflare manages the DNS for studio.example with a proxy to Vercel (front) and a tunnel to NAS (Directus).",
         "The Cloudflare zone ID is 403c7dc0dfe5c1ec6e94d92d8d0765ba.",
-        "Vercel est une plateforme de déploiement d'applications, notamment via l'intégration avec GitHub pour un déploiement automatique. Elle utilise le token \"Hello-Primo\" pour les projets Bureau et gère le DNS de primo-studio.fr via Cloudflare, avec un proxy vers Vercel et un tunnel vers NAS via Directus.  Ces configurations permettent une infrastructure optimisée pour les applications déployées sur Vercel.",
-        "DockGroups est une app macOS menu bar pour organiser le Dock.",
-        "Primask is a planning app developed by Primo Studio."
+        "Vercel est une plateforme de déploiement d'applications, notamment via l'intégration avec GitHub pour un déploiement automatique. Elle utilise le token \"Hello-Azur\" pour les projets Bureau et gère le DNS de studio.example via Cloudflare, avec un proxy vers Vercel et un tunnel vers NAS via Directus.  Ces configurations permettent une infrastructure optimisée pour les applications déployées sur Vercel.",
+        "QuaiGroups est une app macOS menu bar pour organiser le Dock.",
+        "Maskly is a planning app developed by Azur Studio."
       ]
     },
     {
@@ -309,37 +309,37 @@
         "The fallback chain is Ollama → LM Studio → OpenAI.",
         "Memoria's retrieval rate is 93.3% with gemma3:4b.",
         "Memoria v3.2.0 adds support for models with reasoning (Ollama/OpenAI-compatible).",
-        "Ollama a été configuré sur Sol avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil.",
+        "Ollama a été configuré sur Capella avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil.",
         "Le module CRM gère 11 structures : entreprises, associations et collectivités"
       ]
     },
     {
-      "question": "Comment synchroniser Qonto avec Bureau ?",
-      "expected": "via action Convex syncQonto, pas script bash",
-      "answer": "Pour synchroniser Qonto avec Bureau : utilisez l’action Convex intégrée dans le backend de Bureau (et non un script bash). Cette action, déjà en production, gère la synchronisation Qonto via Convex.",
+      "question": "Comment synchroniser Banqo avec Bureau ?",
+      "expected": "via action Convex syncBanqo, pas script bash",
+      "answer": "Pour synchroniser Banqo avec Bureau : utilisez l’action Convex intégrée dans le backend de Bureau (et non un script bash). Cette action, déjà en production, gère la synchronisation Banqo via Convex.",
       "verdict": "correct",
-      "reason": "L’essentiel est présent : synchroniser Qonto avec Bureau via l’action Convex intégrée, et explicitement pas via un script bash. Répond à la contrainte attendue.",
+      "reason": "L’essentiel est présent : synchroniser Banqo avec Bureau via l’action Convex intégrée, et explicitement pas via un script bash. Répond à la contrainte attendue.",
       "category": "SSP",
       "retrieval_hit": false,
       "latency_s": 1.91,
       "expanded_queries": [
-        "Comment synchroniser Qonto avec Bureau ?",
+        "Comment synchroniser Banqo avec Bureau ?",
         "Comment",
-        "Qonto",
+        "Banqo",
         "Bureau"
       ],
       "context_facts": [
-        "La sync Qonto se fait via une action Convex",
+        "La sync Banqo se fait via une action Convex",
         "Bureau utilise Convex comme backend",
-        "La sync Qonto se fait via une action Convex, pas un script bash",
-        "Convex est utilisé comme backend par l'outil Bureau, notamment pour la synchronisation de Qonto via une action Convex, et non via un script bash. Cette action Convex est actuellement en cours d'utilisation pour la synchronisation Qonto, bien que son implémentation initiale ait été une action et non un script bash. L'utilisation de Convex est donc centrale à la fonctionnalité de synchronisation Qonto au sein de l'écosystème Bureau.",
-        "The token Hello-Primo is used for Bureau projects on Vercel."
+        "La sync Banqo se fait via une action Convex, pas un script bash",
+        "Convex est utilisé comme backend par l'outil Bureau, notamment pour la synchronisation de Banqo via une action Convex, et non via un script bash. Cette action Convex est actuellement en cours d'utilisation pour la synchronisation Banqo, bien que son implémentation initiale ait été une action et non un script bash. L'utilisation de Convex est donc centrale à la fonctionnalité de synchronisation Banqo au sein de l'écosystème Bureau.",
+        "The token Hello-Azur is used for Bureau projects on Vercel."
       ]
     },
     {
       "question": "Quelle est la procédure pour déployer sur Vercel ?",
       "expected": "push GitHub déclenche auto-deploy",
-      "answer": "Déployer sur Vercel :  \n1. Pousser le code vers GitHub (branch principale).  \n2. Vercel détecte la push et lance automatiquement le déploiement via l’intégration GitHub.  \n3. Le token « Hello‑Primo » est utilisé pour les projets Bureau afin d’autoriser le déploiement.  \n4. Vercel gère le DNS via Cloudflare (proxy vers Vercel) et ouvre un tunnel Directus vers le NAS.",
+      "answer": "Déployer sur Vercel :  \n1. Pousser le code vers GitHub (branch principale).  \n2. Vercel détecte la push et lance automatiquement le déploiement via l’intégration GitHub.  \n3. Le token « Hello‑Azur » est utilisé pour les projets Bureau afin d’autoriser le déploiement.  \n4. Vercel gère le DNS via Cloudflare (proxy vers Vercel) et ouvre un tunnel Directus vers le NAS.",
       "verdict": "correct",
       "reason": "La réponse inclut bien l’idée clé que la push sur GitHub déclenche un déploiement automatique via l’intégration GitHub sur Vercel.",
       "category": "SSP",
@@ -352,32 +352,32 @@
       ],
       "context_facts": [
         "Deployment is done via GitHub → Vercel with auto-deploy.",
-        "La sync Qonto se fait via une action Convex",
-        "Vercel est une plateforme de déploiement d'applications, notamment via l'intégration avec GitHub pour un déploiement automatique. Elle utilise le token \"Hello-Primo\" pour les projets Bureau et gère le DNS de primo-studio.fr via Cloudflare, avec un proxy vers Vercel et un tunnel vers NAS via Directus.  Ces configurations permettent une infrastructure optimisée pour les applications déployées sur Vercel.",
-        "The token Hello-Primo is used for Bureau projects on Vercel.",
-        "Cloudflare manages the DNS for primo-studio.fr with a proxy to Vercel (front) and a tunnel to NAS (Directus)."
+        "La sync Banqo se fait via une action Convex",
+        "Vercel est une plateforme de déploiement d'applications, notamment via l'intégration avec GitHub pour un déploiement automatique. Elle utilise le token \"Hello-Azur\" pour les projets Bureau et gère le DNS de studio.example via Cloudflare, avec un proxy vers Vercel et un tunnel vers NAS via Directus.  Ces configurations permettent une infrastructure optimisée pour les applications déployées sur Vercel.",
+        "The token Hello-Azur is used for Bureau projects on Vercel.",
+        "Cloudflare manages the DNS for studio.example with a proxy to Vercel (front) and a tunnel to NAS (Directus)."
       ]
     },
     {
-      "question": "Comment appliquer les groupes au Dock dans DockGroups ?",
+      "question": "Comment appliquer les groupes au Dock dans QuaiGroups ?",
       "expected": "apply-to-dock sécurisé via SIGHUP",
-      "answer": "Appliquez les groupes en lançant :  \n`dockgroups apply-to-dock --sighup` (ou simplement `dockgroups apply-to-dock`).  \nCette commande envoie un SIGHUP au Dock pour recharger les groupes.",
+      "answer": "Appliquez les groupes en lançant :  \n`quaigroups apply-to-dock --sighup` (ou simplement `quaigroups apply-to-dock`).  \nCette commande envoie un SIGHUP au Dock pour recharger les groupes.",
       "verdict": "correct",
-      "reason": "L’answer indique d’utiliser dockgroups apply-to-dock avec l’option --sighup pour envoyer un SIGHUP au Dock et recharger les groupes, ce qui correspond à l’attendu.",
+      "reason": "L’answer indique d’utiliser quaigroups apply-to-dock avec l’option --sighup pour envoyer un SIGHUP au Dock et recharger les groupes, ce qui correspond à l’attendu.",
       "category": "SSP",
       "retrieval_hit": true,
       "latency_s": 1.9,
       "expanded_queries": [
-        "Comment appliquer les groupes au Dock dans DockGroups ?",
+        "Comment appliquer les groupes au Dock dans QuaiGroups ?",
         "Comment",
         "Dock"
       ],
       "context_facts": [
-        "DockGroups est une app macOS menu bar pour organiser le Dock.",
+        "QuaiGroups est une app macOS menu bar pour organiser le Dock.",
         "Version actuelle : v0.5.0 avec apply-to-dock sécurisé via SIGHUP.",
         "Le drag & drop a été retiré car instable dans MenuBarExtra.",
-        "Sur un Mac Mini nommé Sol, l'outil Ollama a été configuré avec le modèle d'extraction gemma3:4b. Sol est disponible 24 heures sur 24 et 7 jours sur 7 pour les tâches de développement, constituant ainsi une plateforme accessible en continu pour l'expérimentation avec ce modèle spécifique.",
-        "Ollama a été configuré sur Sol avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil."
+        "Sur un Mac Mini nommé Capella, l'outil Ollama a été configuré avec le modèle d'extraction gemma3:4b. Capella est disponible 24 heures sur 24 et 7 jours sur 7 pour les tâches de développement, constituant ainsi une plateforme accessible en continu pour l'expérimentation avec ce modèle spécifique.",
+        "Ollama a été configuré sur Capella avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil."
       ]
     },
     {
@@ -396,75 +396,75 @@
       "context_facts": [
         "Le module CRM gère 11 structures : entreprises, associations et collectivités",
         "HybridSearch is adaptive: more cosine weight for short queries.",
-        "DockGroups est une app macOS menu bar pour organiser le Dock.",
+        "QuaiGroups est une app macOS menu bar pour organiser le Dock.",
         "Le drag & drop a été retiré car instable dans MenuBarExtra.",
-        "Sur un Mac Mini nommé Sol, l'outil Ollama a été configuré avec le modèle d'extraction gemma3:4b. Sol est disponible 24 heures sur 24 et 7 jours sur 7 pour les tâches de développement, constituant ainsi une plateforme accessible en continu pour l'expérimentation avec ce modèle spécifique."
+        "Sur un Mac Mini nommé Capella, l'outil Ollama a été configuré avec le modèle d'extraction gemma3:4b. Capella est disponible 24 heures sur 24 et 7 jours sur 7 pour les tâches de développement, constituant ainsi une plateforme accessible en continu pour l'expérimentation avec ce modèle spécifique."
       ]
     },
     {
-      "question": "Quel est le taux horaire actuel d'Alexandre ?",
-      "expected": "6.50€/h",
-      "answer": "Le taux horaire actuel d'Alexandre est **6,50 €/h**.",
+      "question": "Quel est le taux horaire actuel de Mathis ?",
+      "expected": "11.80€/h",
+      "answer": "Le taux horaire actuel de Mathis est **11,80 €/h**.",
       "verdict": "correct",
-      "reason": "L’answer indique clairement 6,50 €/h, ce qui correspond à la valeur attendue.",
+      "reason": "L’answer indique clairement 11,80 €/h, ce qui correspond à la valeur attendue.",
       "category": "KU",
       "retrieval_hit": true,
       "latency_s": 1.57,
       "expanded_queries": [
-        "Quel est le taux horaire actuel d'Alexandre ?",
-        "Quel est le €/h actuel d'Alexandre ?",
-        "Quel est le salaire actuel d'Alexandre ?",
+        "Quel est le taux horaire actuel de Mathis ?",
+        "Quel est le €/h actuel de Mathis ?",
+        "Quel est le salaire actuel de Mathis ?",
         "Quel"
       ],
       "context_facts": [
         "Le module CRM gère 11 structures : entreprises, associations et collectivités",
-        "Alexandre's hourly rate is 5.19€/h.",
-        "Alexandre's hourly rate was increased to 6.50€/h.",
-        "Pierre's hourly rate was 7.39€/h.",
-        "DockGroups est une app macOS menu bar pour organiser le Dock."
+        "Mathis's hourly rate is 11.20€/h.",
+        "Mathis's hourly rate was increased to 11.80€/h.",
+        "Hugo's hourly rate was 12.40€/h.",
+        "QuaiGroups est une app macOS menu bar pour organiser le Dock."
       ]
     },
     {
-      "question": "Pierre travaille-t-il encore chez Primo Studio ?",
+      "question": "Hugo travaille-t-il encore chez Azur Studio ?",
       "expected": "non, contrat terminé",
       "answer": "Non, son contrat n’a pas été renouvelé.",
       "verdict": "correct",
-      "reason": "La réponse indique que son contrat n’a pas été renouvelé, ce qui correspond à l’idée que Pierre ne travaille plus chez Primo Studio (contrat terminé).",
+      "reason": "La réponse indique que son contrat n’a pas été renouvelé, ce qui correspond à l’idée que Hugo ne travaille plus chez Azur Studio (contrat terminé).",
       "category": "KU",
       "retrieval_hit": false,
       "latency_s": 1.79,
       "expanded_queries": [
-        "Pierre travaille-t-il encore chez Primo Studio ?",
-        "Pierre",
-        "Primo Studio"
+        "Hugo travaille-t-il encore chez Azur Studio ?",
+        "Hugo",
+        "Azur Studio"
       ],
       "context_facts": [
-        "Pierre's hourly rate was 7.39€/h.",
-        "Pierre's contract was not renewed.",
+        "Hugo's hourly rate was 12.40€/h.",
+        "Hugo's contract was not renewed.",
         "The fallback chain is Ollama → LM Studio → OpenAI.",
-        "Primask is a planning app developed by Primo Studio.",
-        "Neto's main machine is a Mac Studio with 64 GB of RAM."
+        "Maskly is a planning app developed by Azur Studio.",
+        "Remi's main machine is a Mac Studio with 64 GB of RAM."
       ]
     },
     {
-      "question": "Le drag & drop fonctionne-t-il dans DockGroups ?",
+      "question": "Le drag & drop fonctionne-t-il dans QuaiGroups ?",
       "expected": "non, retiré car instable",
-      "answer": "Non, le drag & drop a été retiré et ne fonctionne pas dans DockGroups.",
+      "answer": "Non, le drag & drop a été retiré et ne fonctionne pas dans QuaiGroups.",
       "verdict": "correct",
-      "reason": "L’answer indique que le drag & drop a été retiré et ne fonctionne pas dans DockGroups, ce qui correspond à l’attendu (retiré car instable).",
+      "reason": "L’answer indique que le drag & drop a été retiré et ne fonctionne pas dans QuaiGroups, ce qui correspond à l’attendu (retiré car instable).",
       "category": "KU",
       "retrieval_hit": true,
       "latency_s": 1.41,
       "expanded_queries": [
-        "Le drag & drop fonctionne-t-il dans DockGroups ?",
+        "Le drag & drop fonctionne-t-il dans QuaiGroups ?",
         "Dock"
       ],
       "context_facts": [
-        "DockGroups est une app macOS menu bar pour organiser le Dock.",
+        "QuaiGroups est une app macOS menu bar pour organiser le Dock.",
         "Le module CRM gère 11 structures : entreprises, associations et collectivités",
         "Version actuelle : v0.5.0 avec apply-to-dock sécurisé via SIGHUP.",
         "Le drag & drop a été retiré car instable dans MenuBarExtra.",
-        "Sur un Mac Mini nommé Sol, l'outil Ollama a été configuré avec le modèle d'extraction gemma3:4b. Sol est disponible 24 heures sur 24 et 7 jours sur 7 pour les tâches de développement, constituant ainsi une plateforme accessible en continu pour l'expérimentation avec ce modèle spécifique."
+        "Sur un Mac Mini nommé Capella, l'outil Ollama a été configuré avec le modèle d'extraction gemma3:4b. Capella est disponible 24 heures sur 24 et 7 jours sur 7 pour les tâches de développement, constituant ainsi une plateforme accessible en continu pour l'expérimentation avec ce modèle spécifique."
       ]
     },
     {
@@ -484,9 +484,9 @@
       "context_facts": [
         "Memoria's retrieval rate is 93.3% with gemma3:4b.",
         "Memoria v3.2.0 adds support for models with reasoning (Ollama/OpenAI-compatible).",
-        "La sync Qonto se fait via une action Convex",
-        "Ollama a été configuré sur Sol avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil.",
-        "La sync Qonto se fait via une action Convex, pas un script bash"
+        "La sync Banqo se fait via une action Convex",
+        "Ollama a été configuré sur Capella avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil.",
+        "La sync Banqo se fait via une action Convex, pas un script bash"
       ]
     },
     {
@@ -508,11 +508,11 @@
         "Le module CRM gère 11 structures : entreprises, associations et collectivités",
         "Memoria v3.2.0 adds support for models with reasoning (Ollama/OpenAI-compatible).",
         "LongMemEval-S tests 6 categories: SSU, SSA, SSP, KU, TR, MS.",
-        "Ollama a été configuré sur Sol avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil."
+        "Ollama a été configuré sur Capella avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil."
       ]
     },
     {
-      "question": "Quand Koda a-t-il été promu Dev Senior ?",
+      "question": "Quand Merlin a-t-il été promu Dev Senior ?",
       "expected": "22 mars 2026",
       "answer": "Le 22 mars 2026.",
       "verdict": "correct",
@@ -521,46 +521,46 @@
       "retrieval_hit": false,
       "latency_s": 1.4,
       "expanded_queries": [
-        "Quand Koda a-t-il été promu Dev Senior ?",
-        "Quand Koda",
+        "Quand Merlin a-t-il été promu Dev Senior ?",
+        "Quand Merlin",
         "Dev Senior"
       ],
       "context_facts": [
-        "Koda is a senior AI developer.",
-        "Koda was promoted on March 22, 2026.",
+        "Merlin is a senior AI developer.",
+        "Merlin was promoted on March 22, 2026.",
         "Le drag & drop a été retiré car instable dans MenuBarExtra.",
-        "Sur un Mac Mini nommé Sol, l'outil Ollama a été configuré avec le modèle d'extraction gemma3:4b. Sol est disponible 24 heures sur 24 et 7 jours sur 7 pour les tâches de développement, constituant ainsi une plateforme accessible en continu pour l'expérimentation avec ce modèle spécifique.",
-        "Sol is available 24/7 for development tasks."
+        "Sur un Mac Mini nommé Capella, l'outil Ollama a été configuré avec le modèle d'extraction gemma3:4b. Capella est disponible 24 heures sur 24 et 7 jours sur 7 pour les tâches de développement, constituant ainsi une plateforme accessible en continu pour l'expérimentation avec ce modèle spécifique.",
+        "Capella is available 24/7 for development tasks."
       ]
     },
     {
-      "question": "Quelle version de DockGroups a introduit apply-to-dock sécurisé ?",
+      "question": "Quelle version de QuaiGroups a introduit apply-to-dock sécurisé ?",
       "expected": "v0.5.0",
-      "answer": "La version v0.5.0 de DockGroups a introduit l’apply‑to‑dock sécurisé.",
+      "answer": "La version v0.5.0 de QuaiGroups a introduit l’apply‑to‑dock sécurisé.",
       "verdict": "correct",
-      "reason": "L’essentiel est correct : l’answer indique que la version v0.5.0 de DockGroups a introduit l’apply-to-dock sécurisé.",
+      "reason": "L’essentiel est correct : l’answer indique que la version v0.5.0 de QuaiGroups a introduit l’apply-to-dock sécurisé.",
       "category": "TR",
       "retrieval_hit": true,
       "latency_s": 1.86,
       "expanded_queries": [
-        "Quelle version de DockGroups a introduit apply-to-dock sécurisé ?",
+        "Quelle version de QuaiGroups a introduit apply-to-dock sécurisé ?",
         "Quelle",
         "Dock"
       ],
       "context_facts": [
-        "DockGroups est une app macOS menu bar pour organiser le Dock.",
+        "QuaiGroups est une app macOS menu bar pour organiser le Dock.",
         "Version actuelle : v0.5.0 avec apply-to-dock sécurisé via SIGHUP.",
-        "Sur un Mac Mini nommé Sol, l'outil Ollama a été configuré avec le modèle d'extraction gemma3:4b. Sol est disponible 24 heures sur 24 et 7 jours sur 7 pour les tâches de développement, constituant ainsi une plateforme accessible en continu pour l'expérimentation avec ce modèle spécifique.",
+        "Sur un Mac Mini nommé Capella, l'outil Ollama a été configuré avec le modèle d'extraction gemma3:4b. Capella est disponible 24 heures sur 24 et 7 jours sur 7 pour les tâches de développement, constituant ainsi une plateforme accessible en continu pour l'expérimentation avec ce modèle spécifique.",
         "Le drag & drop a été retiré car instable dans MenuBarExtra.",
-        "Ollama a été configuré sur Sol avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil."
+        "Ollama a été configuré sur Capella avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil."
       ]
     },
     {
       "question": "Le CA a-t-il augmenté ou baissé entre 2025 et l'objectif 2026 ?",
-      "expected": "baissé (111K → 80-100K objectif)",
-      "answer": "Le chiffre d’affaires a baissé : il passe de 111 223 € en 2025 à un objectif compris entre 80 000 et 100 000 € pour 2026.",
+      "expected": "baissé (250K → 150-200K objectif)",
+      "answer": "Le chiffre d’affaires a baissé : il passe de 250 000 € en 2025 à un objectif compris entre 150 000 et 200 000 € pour 2026.",
       "verdict": "correct",
-      "reason": "Le CA est indiqué comme ayant baissé entre 2025 (111 223 €) et l’objectif 2026 (80 000–100 000 €), ce qui correspond à l’attendu.",
+      "reason": "Le CA est indiqué comme ayant baissé entre 2025 (250 000 €) et l’objectif 2026 (150 000–200 000 €), ce qui correspond à l’attendu.",
       "category": "TR",
       "retrieval_hit": false,
       "latency_s": 1.88,
@@ -570,10 +570,10 @@
       ],
       "context_facts": [
         "Le module CRM gère 11 structures : entreprises, associations et collectivités",
-        "The 2025 revenue was 111,223€.",
-        "The 2026 revenue target is 80-100K€.",
-        "DockGroups est une app macOS menu bar pour organiser le Dock.",
-        "Koda was promoted on March 22, 2026."
+        "The 2025 revenue was 250,000€.",
+        "The 2026 revenue target is 150-200K€.",
+        "QuaiGroups est une app macOS menu bar pour organiser le Dock.",
+        "Merlin was promoted on March 22, 2026."
       ]
     },
     {
@@ -592,8 +592,8 @@
       "context_facts": [
         "Memoria's retrieval rate is 93.3% with gemma3:4b.",
         "Le module CRM gère 11 structures : entreprises, associations et collectivités",
-        "Ollama a été configuré sur Sol avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil.",
-        "DockGroups est une app macOS menu bar pour organiser le Dock.",
+        "Ollama a été configuré sur Capella avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil.",
+        "QuaiGroups est une app macOS menu bar pour organiser le Dock.",
         "HybridSearch is adaptive: more cosine weight for short queries."
       ]
     },
@@ -614,17 +614,17 @@
       "context_facts": [
         "Le module CRM gère 11 structures : entreprises, associations et collectivités",
         "Memoria v3.2.0 adds support for models with reasoning (Ollama/OpenAI-compatible).",
-        "Ollama a été configuré sur Sol avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil.",
-        "La sync Qonto se fait via une action Convex",
-        "La sync Qonto se fait via une action Convex, pas un script bash"
+        "Ollama a été configuré sur Capella avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil.",
+        "La sync Banqo se fait via une action Convex",
+        "La sync Banqo se fait via une action Convex, pas un script bash"
       ]
     },
     {
       "question": "Quelles machines utilisent Memoria ?",
-      "expected": "Mac Studio (Koda) et Mac Mini (Sol)",
-      "answer": "Les machines qui utilisent Memoria sont :  \n- **Sol** (via Ollama avec le modèle gemma3:4b) ;  \n- **le Mac Studio de Neto** (64 GB RAM).",
+      "expected": "Mac Studio (Merlin) et Mac Mini (Capella)",
+      "answer": "Les machines qui utilisent Memoria sont :  \n- **Capella** (via Ollama avec le modèle gemma3:4b) ;  \n- **le Mac Studio de Remi** (64 GB RAM).",
       "verdict": "partial",
-      "reason": "L’exemple attendu (Mac Mini = Sol) est présent, et Mac Studio est bien mentionné. En revanche, le nom associé à Mac Studio est incorrect (attendu: Koda, réponse: Neto), donc l’info clé n’est pas entièrement fidèle.",
+      "reason": "L’exemple attendu (Mac Mini = Capella) est présent, et Mac Studio est bien mentionné. En revanche, le nom associé à Mac Studio est incorrect (attendu: Merlin, réponse: Remi), donc l’info clé n’est pas entièrement fidèle.",
       "category": "MS",
       "retrieval_hit": false,
       "latency_s": 4.06,
@@ -636,100 +636,100 @@
       "context_facts": [
         "Memoria's retrieval rate is 93.3% with gemma3:4b.",
         "Memoria v3.2.0 adds support for models with reasoning (Ollama/OpenAI-compatible).",
-        "Ollama a été configuré sur Sol avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil.",
-        "Neto's main machine is a Mac Studio with 64 GB of RAM.",
-        "Neto travaille depuis la Guyane française, avec un fuseau horaire de GMT-3, et privilégie une approche méthodique, détestant les régessions. Son environnement de travail principal est un Mac Studio équipé de 64 Go de RAM. Il utilise cet outil pour ses activités, sans indication de version spécifique."
+        "Ollama a été configuré sur Capella avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil.",
+        "Remi's main machine is a Mac Studio with 64 GB of RAM.",
+        "Remi travaille depuis la Bretagne, avec un fuseau horaire de GMT-3, et privilégie une approche méthodique, détestant les régessions. Son environnement de travail principal est un Mac Studio équipé de 64 Go de RAM. Il utilise cet outil pour ses activités, sans indication de version spécifique."
       ]
     },
     {
-      "question": "Quel est le lien entre Bureau et Qonto ?",
+      "question": "Quel est le lien entre Bureau et Banqo ?",
       "expected": "sync via action Convex, matching auto virements↔projets",
-      "answer": "Bureau utilise le backend Convex pour synchroniser Qonto via une action Convex (et non un script bash).",
+      "answer": "Bureau utilise le backend Convex pour synchroniser Banqo via une action Convex (et non un script bash).",
       "verdict": "correct",
-      "reason": "L’answer indique que Bureau synchronise Qonto via le backend Convex au moyen d’une action Convex (et non un script bash). C’est l’information centrale attendue ; la partie sur le matching auto virements↔projets n’est pas explicitement mentionnée, mais n’est pas contredite.",
+      "reason": "L’answer indique que Bureau synchronise Banqo via le backend Convex au moyen d’une action Convex (et non un script bash). C’est l’information centrale attendue ; la partie sur le matching auto virements↔projets n’est pas explicitement mentionnée, mais n’est pas contredite.",
       "category": "MS",
       "retrieval_hit": false,
       "latency_s": 1.82,
       "expanded_queries": [
-        "Quel est le lien entre Bureau et Qonto ?",
+        "Quel est le lien entre Bureau et Banqo ?",
         "Quel",
         "Bureau",
-        "Qonto"
+        "Banqo"
       ],
       "context_facts": [
-        "La sync Qonto se fait via une action Convex",
+        "La sync Banqo se fait via une action Convex",
         "Bureau utilise Convex comme backend",
-        "Convex est utilisé comme backend par l'outil Bureau, notamment pour la synchronisation de Qonto via une action Convex, et non via un script bash. Cette action Convex est actuellement en cours d'utilisation pour la synchronisation Qonto, bien que son implémentation initiale ait été une action et non un script bash. L'utilisation de Convex est donc centrale à la fonctionnalité de synchronisation Qonto au sein de l'écosystème Bureau.",
-        "La sync Qonto se fait via une action Convex, pas un script bash",
-        "The token Hello-Primo is used for Bureau projects on Vercel."
+        "Convex est utilisé comme backend par l'outil Bureau, notamment pour la synchronisation de Banqo via une action Convex, et non via un script bash. Cette action Convex est actuellement en cours d'utilisation pour la synchronisation Banqo, bien que son implémentation initiale ait été une action et non un script bash. L'utilisation de Convex est donc centrale à la fonctionnalité de synchronisation Banqo au sein de l'écosystème Bureau.",
+        "La sync Banqo se fait via une action Convex, pas un script bash",
+        "The token Hello-Azur is used for Bureau projects on Vercel."
       ]
     },
     {
-      "question": "Quels sont les projets actifs de Primo Studio ?",
-      "expected": "Bureau, Primask, DockGroups, Transport Rino, Memoria",
-      "answer": "Les projets actifs de Primo Studio sont :\n\n- **Primask** (application de planification)  \n- Les projets **Bureau** déployés sur Vercel (utilisant le token “Hello‑Primo”).",
+      "question": "Quels sont les projets actifs de Azur Studio ?",
+      "expected": "Bureau, Maskly, QuaiGroups, Transport Ondine, Memoria",
+      "answer": "Les projets actifs de Azur Studio sont :\n\n- **Maskly** (application de planification)  \n- Les projets **Bureau** déployés sur Vercel (utilisant le token “Hello‑Azur”).",
       "verdict": "partial",
-      "reason": "L’actual answer mentionne bien Primask et Bureau, mais omet DockGroups, Transport Rino et Memoria. Donc ce n’est pas la liste complète des projets actifs attendus.",
+      "reason": "L’actual answer mentionne bien Maskly et Bureau, mais omet QuaiGroups, Transport Ondine et Memoria. Donc ce n’est pas la liste complète des projets actifs attendus.",
       "category": "MS",
       "retrieval_hit": true,
       "latency_s": 2.47,
       "expanded_queries": [
-        "Quels sont les projets actifs de Primo Studio ?",
+        "Quels sont les projets actifs de Azur Studio ?",
         "Quels",
-        "Primo Studio"
+        "Azur Studio"
       ],
       "context_facts": [
         "The fallback chain is Ollama → LM Studio → OpenAI.",
-        "Primask is a planning app developed by Primo Studio.",
-        "Neto's main machine is a Mac Studio with 64 GB of RAM.",
-        "The token Hello-Primo is used for Bureau projects on Vercel.",
-        "Vercel est une plateforme de déploiement d'applications, notamment via l'intégration avec GitHub pour un déploiement automatique. Elle utilise le token \"Hello-Primo\" pour les projets Bureau et gère le DNS de primo-studio.fr via Cloudflare, avec un proxy vers Vercel et un tunnel vers NAS via Directus.  Ces configurations permettent une infrastructure optimisée pour les applications déployées sur Vercel."
+        "Maskly is a planning app developed by Azur Studio.",
+        "Remi's main machine is a Mac Studio with 64 GB of RAM.",
+        "The token Hello-Azur is used for Bureau projects on Vercel.",
+        "Vercel est une plateforme de déploiement d'applications, notamment via l'intégration avec GitHub pour un déploiement automatique. Elle utilise le token \"Hello-Azur\" pour les projets Bureau et gère le DNS de studio.example via Cloudflare, avec un proxy vers Vercel et un tunnel vers NAS via Directus.  Ces configurations permettent une infrastructure optimisée pour les applications déployées sur Vercel."
       ]
     },
     {
-      "question": "Quels modèles LLM sont disponibles sur Sol ?",
+      "question": "Quels modèles LLM sont disponibles sur Capella ?",
       "expected": "gemma3:4b, nomic-embed, qwen3.5:27b, GPT-OSS 20B via LM Studio",
-      "answer": "Les LLM disponibles sur Sol :  \n- **gemma3:4b** (via Ollama)  \n- Les modèles accessibles via la chaîne de secours : **Ollama, LM Studio et OpenAI**.",
+      "answer": "Les LLM disponibles sur Capella :  \n- **gemma3:4b** (via Ollama)  \n- Les modèles accessibles via la chaîne de secours : **Ollama, LM Studio et OpenAI**.",
       "verdict": "partial",
       "reason": "L’answer mentionne bien gemma3:4b, mais omet nomic-embed et qwen3.5:27b et ne précise pas correctement GPT-OSS 20B via LM Studio (reste trop général).",
       "category": "MS",
       "retrieval_hit": true,
       "latency_s": 3.15,
       "expanded_queries": [
-        "Quels modèles LLM sont disponibles sur Sol ?",
-        "Quels models LLM sont disponibles sur Sol ?",
+        "Quels modèles LLM sont disponibles sur Capella ?",
+        "Quels models LLM sont disponibles sur Capella ?",
         "Quels",
-        "Sol"
+        "Capella"
       ],
       "context_facts": [
-        "Ollama was configured on Sol with gemma3:4b as the extraction model.",
-        "Sol is a Mac Mini.",
-        "Sol is available 24/7 for development tasks.",
-        "Sur un Mac Mini nommé Sol, l'outil Ollama a été configuré avec le modèle d'extraction gemma3:4b. Sol est disponible 24 heures sur 24 et 7 jours sur 7 pour les tâches de développement, constituant ainsi une plateforme accessible en continu pour l'expérimentation avec ce modèle spécifique.",
-        "Ollama a été configuré sur Sol avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil."
+        "Ollama was configured on Capella with gemma3:4b as the extraction model.",
+        "Capella is a Mac Mini.",
+        "Capella is available 24/7 for development tasks.",
+        "Sur un Mac Mini nommé Capella, l'outil Ollama a été configuré avec le modèle d'extraction gemma3:4b. Capella est disponible 24 heures sur 24 et 7 jours sur 7 pour les tâches de développement, constituant ainsi une plateforme accessible en continu pour l'expérimentation avec ce modèle spécifique.",
+        "Ollama a été configuré sur Capella avec le modèle gemma3:4b comme modèle d'extraction, tandis que la chaîne de secours utilise Ollama, LM Studio et OpenAI. L'ajout de Memoria v3.2.0 apporte un support pour les modèles de raisonnement compatibles avec Ollama et OpenAI, élargissant ainsi les capacités de l'outil."
       ]
     },
     {
-      "question": "Quels taux horaires sont pratiqués chez Primo Studio ?",
-      "expected": "Neto 0€, Alexandre 6.50€, Pierre 7.39€ (parti)",
-      "answer": "Je ne dispose d’aucune information sur les taux horaires pratiqués chez Primo Studio.",
+      "question": "Quels taux horaires sont pratiqués chez Azur Studio ?",
+      "expected": "Remi 0€, Mathis 11.80€, Hugo 12.40€ (parti)",
+      "answer": "Je ne dispose d’aucune information sur les taux horaires pratiqués chez Azur Studio.",
       "verdict": "wrong",
-      "reason": "L’answer ne fournit aucun des taux horaires attendus (0€, 6.50€, 7.39€) et dit ne pas avoir l’information.",
+      "reason": "L’answer ne fournit aucun des taux horaires attendus (0€, 11.80€, 12.40€) et dit ne pas avoir l’information.",
       "category": "MS",
       "retrieval_hit": false,
       "latency_s": 1.2,
       "expanded_queries": [
-        "Quels taux horaires sont pratiqués chez Primo Studio ?",
-        "Quels €/hs sont pratiqués chez Primo Studio ?",
-        "Quels salaires sont pratiqués chez Primo Studio ?",
+        "Quels taux horaires sont pratiqués chez Azur Studio ?",
+        "Quels €/hs sont pratiqués chez Azur Studio ?",
+        "Quels salaires sont pratiqués chez Azur Studio ?",
         "Quels"
       ],
       "context_facts": [
         "The fallback chain is Ollama → LM Studio → OpenAI.",
-        "Neto's main machine is a Mac Studio with 64 GB of RAM.",
-        "Primask is a planning app developed by Primo Studio.",
-        "The token Hello-Primo is used for Bureau projects on Vercel.",
-        "Cloudflare manages the DNS for primo-studio.fr with a proxy to Vercel (front) and a tunnel to NAS (Directus)."
+        "Remi's main machine is a Mac Studio with 64 GB of RAM.",
+        "Maskly is a planning app developed by Azur Studio.",
+        "The token Hello-Azur is used for Bureau projects on Vercel.",
+        "Cloudflare manages the DNS for studio.example with a proxy to Vercel (front) and a tunnel to NAS (Directus)."
       ]
     }
   ]

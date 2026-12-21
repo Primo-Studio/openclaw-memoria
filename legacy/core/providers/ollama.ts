@@ -1,5 +1,5 @@
 /**
- * Ollama Provider — local, free, default for Koda
+ * Ollama Provider — local, free, default for Merlin
  */
 
 import type { EmbedProvider, LLMProvider, GenerateOptions, GenerateResult } from "./types.js";

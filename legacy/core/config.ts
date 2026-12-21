@@ -94,7 +94,7 @@ export function parseConfig(raw: Record<string, unknown> | undefined): MemoriaCo
     autoCapture: raw?.autoCapture !== false,
     recallLimit: (raw?.recallLimit as number) || 12,
     captureMaxFacts: (raw?.captureMaxFacts as number) || 8,
-    defaultAgent: (raw?.defaultAgent as string) || "koda",
+    defaultAgent: (raw?.defaultAgent as string) || "merlin",
     contextWindow: (raw?.contextWindow as number) || 200000,
     workspacePath: (raw?.workspacePath as string) || process.env.HOME + "/.openclaw/workspace",
     syncMd: raw?.syncMd !== false,

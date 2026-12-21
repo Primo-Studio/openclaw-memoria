@@ -51,7 +51,7 @@ async function main() {
         confidence: old.confidence,
         source: old.source || "convex-import",
         tags: JSON.stringify(old.tags || []),
-        agent: old.agent || "koda",
+        agent: old.agent || "merlin",
         created_at: old.createdAt,
         updated_at: old.updatedAt,
         access_count: old.accessCount ?? 0,

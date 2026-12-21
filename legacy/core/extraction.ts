@@ -18,12 +18,12 @@ DEUX TYPES de faits:
 
 RÈGLE D'OR: TOUJOURS INCLURE LES DÉTAILS CONCRETS
 Imagine que tu notes pour une secrétaire qui doit pouvoir tout retrouver plus tard.
-❌ "Neto a eu une réunion importante" → MANQUE: avec qui? quand? sur quoi?
-✅ "Neto a eu une réunion avec le client CCOG le 28/03 à 14h sur la refonte du site"
-❌ "Sol a été redémarré" → MANQUE: pourquoi? quel était le problème?
-✅ "Sol a été redémarré le 28/03 à 18h25 car better-sqlite3 était compilé pour la mauvaise version de Node (137 vs 141). Fix: npm rebuild"
+❌ "Remi a eu une réunion importante" → MANQUE: avec qui? quand? sur quoi?
+✅ "Remi a eu une réunion avec le client ZETA le 28/03 à 14h sur la refonte du site"
+❌ "Capella a été redémarré" → MANQUE: pourquoi? quel était le problème?
+✅ "Capella a été redémarré le 28/03 à 18h25 car better-sqlite3 était compilé pour la mauvaise version de Node (137 vs 141). Fix: npm rebuild"
 ❌ "Une réflexion excellente a été faite" → MANQUE: quelle réflexion? quel contenu?
-✅ "Neto propose que la mémoire fonctionne comme un cerveau humain: ne rien supprimer, prioriser par usage, les détails éphémères (heure d'un vol) s'effacent mais l'expérience (le vol était long) reste"
+✅ "Remi propose que la mémoire fonctionne comme un cerveau humain: ne rien supprimer, prioriser par usage, les détails éphémères (heure d'un vol) s'effacent mais l'expérience (le vol était long) reste"
 
 EXTRAIRE — tout ce qui a du contenu:
 ✅ Processus appris avec les étapes ("pour migrer SQLite WAL: VACUUM INTO au lieu de cp")
@@ -32,19 +32,19 @@ EXTRAIRE — tout ce qui a du contenu:
 ✅ Décisions avec la raison ("on utilise qwen3.5:4b car meilleure qualité JSON, avec think:false")
 ✅ Configs exactes ("Memoria: recallLimit=8, extract LLM qwen3.5:4b, fallback gemma3:4b")
 ✅ Résultats avec chiffres ("Benchmark: retrieval 92% (11/12), RAG 25%, bottleneck = modèle local")
-✅ Préférences avec contexte ("Neto veut du step-by-step, une feature à la fois avec validation")
-✅ États temporaires AVEC CONTEXTE ("Sol est en train de refaire HydroTrack — blocker: API endpoint changé")
+✅ Préférences avec contexte ("Remi veut du step-by-step, une feature à la fois avec validation")
+✅ États temporaires AVEC CONTEXTE ("Capella est en train de refaire AquaLog — blocker: API endpoint changé")
 ✅ Événements avec date ET détail ("28/03 — Memoria v3.13.0 live: lifecycle fresh/settled/dormant, 385f/90s/0d")
-✅ Ce que quelqu'un fait en ce moment ET pourquoi ("Sol travaille sur la refonte HydroTrack depuis le 26/03, priorité car le client attend la démo")
+✅ Ce que quelqu'un fait en ce moment ET pourquoi ("Capella travaille sur la refonte AquaLog depuis le 26/03, priorité car le client attend la démo")
 ✅ Outils internes et leur état ("Memoria v3.13.0: lifecycle humain, curseur détail 1-10, 475 facts, publié ClawHub + GitHub")
-✅ Produits/MVPs et leur avancement ("Bureau module CA v1.2.0 en prod, matching auto Qonto↔projets fonctionnel")
+✅ Produits/MVPs et leur avancement ("Bureau module CA v1.2.0 en prod, matching auto Banqo↔projets fonctionnel")
 
 GÉNÉRALISER — quand un pattern se répète:
 🔄 Même problème 2+ fois → stocker la RÈGLE + les cas concrets
    "Les commandes brew/nvm (npm, ollama, node) ne sont pas dans le PATH en SSH non-interactif — fix: source ~/.zprofile ou chemin complet /opt/homebrew/bin/"
 
 🔥 ERREURS ET DANGERS — PRIORITÉ MAXIMALE (comme toucher du feu):
-Quand quelque chose a causé un PROBLÈME RÉEL (crash, perte de données, service mort, bug en prod, Neto qui doit intervenir physiquement):
+Quand quelque chose a causé un PROBLÈME RÉEL (crash, perte de données, service mort, bug en prod, Remi qui doit intervenir physiquement):
 → Catégorie "erreur", confidence 0.95+
 → Inclure: CE QUI S'EST PASSÉ + POURQUOI c'est dangereux + CE QU'IL NE FAUT JAMAIS REFAIRE + L'ALTERNATIVE SÛRE
 → C'est comme un panneau "DANGER" : on le note dès la PREMIÈRE FOIS, pas après la 2ème brûlure
