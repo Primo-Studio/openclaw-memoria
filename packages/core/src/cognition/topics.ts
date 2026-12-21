@@ -448,6 +448,14 @@ export interface TopicEngineOptions {
 export class TopicEngine {
   private readonly store: ContentStore
   private llm: LlmProvider | null
+  /**
+   * Mots-clés de tous les thèmes, analysés une fois pour tous les faits d'une
+   * passe (voir topicKeywordSets). Pourquoi : assignFact relisait la table
+   * topics et analysait le JSON de chaque thème POUR CHAQUE FAIT ; 16 ms par
+   * fait sur une base de 13 178 thèmes, environ 25 ms avec la comparaison.
+   * Une rafale de 200 store_fact faisait des blocs de 0,5 à 0,7 s.
+   */
+  private keywordCache: { signature: string; byTopic: Map<string, Set<string>> } | null = null
 
   constructor(opts: TopicEngineOptions) {
     this.store = opts.store
@@ -467,6 +475,52 @@ export class TopicEngine {
 
   private get db(): Database {
     return this.store.db
+  }
+
+  /**
+   * Empreinte de la table topics : nombre de lignes, dernière mise à jour, et
+   * data_version (change quand une AUTRE connexion a écrit). 0,7 ms sur
+   * 13 178 thèmes, contre 16 ms pour relire et analyser les mots-clés.
+   */
+  private topicsSignature(): string {
+    const r = this.db.prepare('SELECT COUNT(*) AS n, MAX(updated_at) AS u FROM topics').get() as { n: number; u: string | null }
+    return `${String(this.db.pragma('data_version', { simple: true }))}|${r.n}|${r.u ?? ''}`
+  }
+
+  /**
+   * Mots-clés analysés de tous les thèmes, dans l'ordre de la table. Relus
+   * seulement si l'empreinte a changé depuis la dernière lecture : un autre
+   * moteur de thèmes, une fusion, un oubli ou un autre processus a écrit. Les
+   * écritures de CE moteur sont reportées dans le cache (keepKeywordCache).
+   */
+  private topicKeywordSets(): Map<string, Set<string>> {
+    const signature = this.topicsSignature()
+    if (this.keywordCache?.signature === signature) return this.keywordCache.byTopic
+    const byTopic = new Map<string, Set<string>>()
+    for (const t of this.db.prepare('SELECT id, keywords FROM topics').all() as Array<{ id: string; keywords: string }>) {
+      byTopic.set(t.id, new Set(fromJsonArray(t.keywords)))
+    }
+    this.keywordCache = { signature, byTopic }
+    return byTopic
+  }
+
+  /**
+   * Écriture de CE moteur sur un thème (création, mots-clés recalculés,
+   * suppression) : `keywords` = ses mots-clés après l'écriture, null s'il
+   * disparaît. Le cache suit si personne d'autre n'a écrit depuis sa lecture
+   * (empreinte vérifiée AVANT l'écriture) ; sinon il est jeté et sera relu.
+   */
+  private keepKeywordCache(topicId: string, keywords: string[] | null, write: () => void): void {
+    const cache = this.keywordCache
+    const fresh = cache !== null && cache.signature === this.topicsSignature()
+    write()
+    if (!cache || !fresh) {
+      this.keywordCache = null
+      return
+    }
+    if (keywords === null) cache.byTopic.delete(topicId)
+    else cache.byTopic.set(topicId, new Set(keywords))
+    cache.signature = this.topicsSignature()
   }
 
   /** Entités d'un fait (via la jointure du graphe), bruit « fichier/chemin » exclu. */
@@ -612,18 +666,12 @@ export class TopicEngine {
 
     // 2) Sinon, candidat par recouvrement de keywords (Jaccard > 0.4).
     if (!topicId && keywords.length > 0) {
-      const all = this.db.prepare('SELECT id, keywords FROM topics').all() as Array<{ id: string; keywords: string }>
-      const set = new Set(keywords)
-      let best: { id: string; score: number } | null = null
-      for (const t of all) {
-        const tk = new Set(fromJsonArray(t.keywords))
-        if (tk.size === 0) continue
-        const inter = [...set].filter(k => tk.has(k)).length
-        const union = new Set([...set, ...tk]).size
-        const score = union > 0 ? inter / union : 0
-        if (score > 0.4 && (!best || score > best.score)) best = { id: t.id, score }
+      topicId = this.bestKeywordTopic(new Set(keywords))
+      // Thème supprimé entre deux faits sans que l'empreinte le voie : relu.
+      if (topicId && !this.db.prepare('SELECT 1 FROM topics WHERE id = ?').get(topicId)) {
+        this.keywordCache = null
+        topicId = this.bestKeywordTopic(new Set(keywords))
       }
-      if (best) topicId = best.id
     }
 
     let created = false
@@ -640,6 +688,24 @@ export class TopicEngine {
 
     const name = (this.db.prepare('SELECT name FROM topics WHERE id = ?').get(topicId) as { name: string }).name
     return { topic_ids: [topicId], topic_names: [name], created }
+  }
+
+  /**
+   * Thème dont les mots-clés recouvrent le plus ceux du fait (Jaccard > 0,4),
+   * le premier dans l'ordre de la table à score égal ; null sinon.
+   */
+  private bestKeywordTopic(set: Set<string>): string | null {
+    let best: { id: string; score: number } | null = null
+    for (const [id, tk] of this.topicKeywordSets()) {
+      if (tk.size === 0) continue
+      let inter = 0
+      for (const k of set) if (tk.has(k)) inter++
+      // |A ∪ B| = |A| + |B| − |A ∩ B| : même valeur que l'union construite avant.
+      const union = set.size + tk.size - inter
+      const score = union > 0 ? inter / union : 0
+      if (score > 0.4 && (!best || score > best.score)) best = { id, score }
+    }
+    return best?.id ?? null
   }
 
   private async createTopic(
@@ -693,12 +759,14 @@ export class TopicEngine {
 
     const id = newId()
     const ts = nowISO()
-    this.db
-      .prepare(
-        `INSERT INTO topics (id, name, scope_id, sensitivity, importance_score, keywords, slug, fact_count, created_at, updated_at, anchor_entity_id)
-         VALUES (?, ?, ?, 'normal', 0, ?, ?, 0, ?, ?, ?)`,
-      )
-      .run(id, label, fact.scope_id, toJson(keywords.slice(0, 8)), slug, ts, ts, candidates[0]?.id ?? '')
+    this.keepKeywordCache(id, keywords.slice(0, 8), () => {
+      this.db
+        .prepare(
+          `INSERT INTO topics (id, name, scope_id, sensitivity, importance_score, keywords, slug, fact_count, created_at, updated_at, anchor_entity_id)
+           VALUES (?, ?, ?, 'normal', 0, ?, ?, 0, ?, ?, ?)`,
+        )
+        .run(id, label, fact.scope_id, toJson(keywords.slice(0, 8)), slug, ts, ts, candidates[0]?.id ?? '')
+    })
     return id
   }
 
@@ -747,7 +815,7 @@ export class TopicEngine {
   private recompute(topicId: string, extraKeywords: string[]): void {
     const count = (this.db.prepare('SELECT COUNT(*) AS c FROM fact_topics WHERE topic_id = ?').get(topicId) as { c: number }).c
     if (count === 0) {
-      this.db.prepare('DELETE FROM topics WHERE id = ?').run(topicId)
+      this.keepKeywordCache(topicId, null, () => this.db.prepare('DELETE FROM topics WHERE id = ?').run(topicId))
       return
     }
     // récence : dernier fait du topic
@@ -762,9 +830,12 @@ export class TopicEngine {
 
     const existing = new Set(fromJsonArray((this.db.prepare('SELECT keywords FROM topics WHERE id = ?').get(topicId) as { keywords: string }).keywords))
     for (const k of extraKeywords) existing.add(k)
-    this.db
-      .prepare('UPDATE topics SET fact_count = ?, importance_score = ?, keywords = ?, updated_at = ? WHERE id = ?')
-      .run(count, importance, toJson([...existing].slice(0, 12)), nowISO(), topicId)
+    const kept = [...existing].slice(0, 12)
+    this.keepKeywordCache(topicId, kept, () =>
+      this.db
+        .prepare('UPDATE topics SET fact_count = ?, importance_score = ?, keywords = ?, updated_at = ? WHERE id = ?')
+        .run(count, importance, toJson(kept), nowISO(), topicId),
+    )
   }
 
   /** Range tous les faits actifs sans topic (post-capture async + rattrapage boot). */

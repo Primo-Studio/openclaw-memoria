@@ -331,8 +331,6 @@ export const COGNITION_LLM_PER_PASS = 100
 export const DEFAULT_SUBSCRIPTION_WINDOWS_PER_CALL = 5
 /** Graphe : faits par appel avec un moteur par abonnement (même raison). */
 export const DEFAULT_SUBSCRIPTION_FACTS_PER_CALL = 10
-/** Faits rangés par thème entre deux retours à la boucle d'événements. */
-const COGNITION_TOPIC_SLICE = 20
 /**
  * Extractions ratées d'affilée qui arrêtent un rattrapage LLM. Chez un
  * fournisseur cloud, isAvailable() veut dire « clé présente » : une API en
@@ -2472,7 +2470,10 @@ export class Memoria {
           // en pause. Les autres (validés, partagés, hérités, thèmes supprimés
           // par un oubli) n'ont pas à partir au LLM hors du rattrapage plafonné.
           await topics.assignFact(id, { labelLlm: processedNow.has(id) && !overBudgetNow.has(id) && this.isEnabled() })
-          if ((i + 1) % COGNITION_TOPIC_SLICE === 0) await yieldToEventLoop()
+          // La main est rendue après CHAQUE fait. Tous les 20 faits, une rafale
+          // de 200 store_fact faisait des blocs de 0,5 à 0,7 s sur une base
+          // de 13 178 thèmes (mesuré le 21/12/2026).
+          await yieldToEventLoop()
         }
       } catch (err) {
         result.errors++
