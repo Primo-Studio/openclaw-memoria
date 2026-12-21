@@ -149,8 +149,13 @@ const DEFAULT_JACCARD = 0.45
  * processeur et figé le daemon plus de 2 minutes ; le coût croissait comme le
  * carré du nombre de faits (1 917 faits : 0,7 s). 1 500 faits couvrent environ
  * 12 jours d'activité de cette base, la plus grosse : c'est là que naissent les
- * récurrences à proposer. Les propositions déjà en base qui portent sur des
- * faits plus anciens restent listées (detect ne supprime jamais rien).
+ * récurrences à proposer. Les membres encore actifs des récurrences déjà en
+ * base s'y ajoutent, même plus anciens (1 927 sur cette base, voir `detect`) :
+ * les 411 récurrences sortent alors identiques, membres et fait canonique, à
+ * celles du calcul sur toute la base. Seuls manquent les groupes faits
+ * uniquement de faits anciens hors récurrence (4 sur cette base). Coût mesuré
+ * le 21/12/2026 : 0,6 s base froide (dont 0,28 s pour lire les membres
+ * anciens), 0,21 s chaude, contre 2,6 s sur toute la base.
  */
 export const PATTERN_CANDIDATE_CAP = 1500
 /** Mot considéré significatif au-delà de cette longueur (aligné queryTokens). */
@@ -209,11 +214,14 @@ export class PatternEngine {
    * proches/récurrents, et PROPOSE un pattern par groupe de ≥ minOccurrences.
    * N'applique RIEN aux faits (bucket D).
    *
-   * Un groupe qui touche un pattern existant reprend les membres de ce pattern
-   * restés hors de la fenêtre (encore actifs) : la détection sur toute la base
-   * les aurait retrouvés dans le même groupe. Sans cela, les quelques membres
-   * récents d'un pattern ancien devenaient une seconde proposition, presque en
-   * double (mesuré : 1 sur la grosse base, sous-ensemble d'un pattern de 13).
+   * Les membres encore actifs des patterns déjà en base (proposés, acceptés ou
+   * écartés) restés hors de la fenêtre sont candidats eux aussi, comme des faits
+   * ordinaires : ils ne relient des groupes que par une vraie similarité, comme
+   * sur toute la base. Sans eux, les quelques membres récents d'un pattern
+   * ancien devenaient une seconde proposition presque en double (mesuré : 1 sur
+   * la grosse base), et un sujet écarté revenait dès sa 3e occurrence récente.
+   * Fenêtre complète : rien n'est ajouté, les groupes sont ceux de l'ancien
+   * calcul sur toute la base.
    *
    * Réconciliation idempotente : un groupe dont l'ensemble de membres correspond
    * à un pattern existant (par empreinte) le met à jour ; un label proche d'un
@@ -225,19 +233,22 @@ export class PatternEngine {
     const jaccard = opts.jaccardThreshold ?? DEFAULT_JACCARD
     const cap = Math.max(1, Math.floor(opts.maxCandidates ?? PATTERN_CANDIDATE_CAP))
 
-    const candidates = this.loadCandidates(cap)
+    // Membres des patterns lus et analysés UNE fois par détection : la
+    // recherche de recouvrement relisait toute la table pour chaque groupe.
+    const known = this.loadKnownPatterns()
+    const recent = this.loadRecentRows(cap)
+    // Membres anciens d'abord : tout fait actif hors de la fenêtre a un rowid
+    // plus petit que ceux de la fenêtre, l'ensemble reste dans l'ordre
+    // d'insertion, celui du calcul sur toute la base.
+    const candidates = [...this.loadOlderMembers(known, recent), ...toCandidates(recent)]
     const groups = clusterCandidates(candidates, jaccard)
-    const inWindow = new Set(candidates.map(c => c.id))
 
     let created = 0
     let updated = 0
     let skippedDismissed = 0
 
     const tx = this.db.transaction(() => {
-      // Membres des patterns lus et analysés UNE fois par détection : la
-      // recherche de recouvrement relisait toute la table pour chaque groupe.
-      const known = this.loadKnownPatterns()
-      for (const group of this.withOlderMembers(groups, known, inWindow)) {
+      for (const group of groups) {
         if (group.length < minOcc) continue
         const outcome = this.upsertPattern(group, known)
         if (outcome === 'created') created++
@@ -377,9 +388,8 @@ export class PatternEngine {
   // --- interne -------------------------------------------------------------
 
   /**
-   * Charge en candidats les `cap` faits actifs enregistrés en dernier (tokens
-   * normalisés pré-calculés), rendus dans l'ordre d'insertion, celui que suivait
-   * la lecture sans tri d'avant.
+   * Les `cap` faits actifs enregistrés en dernier, dans l'ordre d'insertion,
+   * celui que suivait la lecture sans tri d'avant.
    *
    * « Récent » = ordre d'insertion (rowid), pas `created_at` : l'index
    * idx_facts_lifecycle rend les faits actifs dans cet ordre, la requête lit
@@ -387,7 +397,7 @@ export class PatternEngine {
    * date (470 ms base froide, 92 ms chaude, contre 4 ms mesurés). Sur la grosse
    * base, les deux fenêtres sont identiques (1 500 faits sur 1 500).
    */
-  private loadCandidates(cap: number): Candidate[] {
+  private loadRecentRows(cap: number): CandidateRow[] {
     const rows = this.db
       .prepare(
         `SELECT id, fact, category, topic_id, created_at
@@ -397,78 +407,31 @@ export class PatternEngine {
          LIMIT ?`,
       )
       .all(cap) as CandidateRow[]
-    rows.reverse()
-    return toCandidates(rows)
+    return rows.reverse()
   }
 
   /**
-   * Groupes de la fenêtre complétés par les patterns existants (voir `detect`).
-   * Les groupes qui touchent un même pattern sont réunis : sur toute la base,
-   * les membres anciens de ce pattern les auraient reliés. Chaque groupe reprend
-   * ensuite les membres des patterns touchés qui sont hors de la fenêtre et
-   * encore actifs. Un membre de la fenêtre absent du groupe n'est pas repris :
-   * il a été comparé, il est ailleurs.
+   * Membres encore actifs des patterns connus, quel que soit leur statut,
+   * restés hors de la fenêtre `recent`, en candidats, dans l'ordre d'insertion
+   * (voir `detect`).
    */
-  private withOlderMembers(groups: Candidate[][], known: KnownPattern[], inWindow: Set<string>): Candidate[][] {
-    const patternsOfFact = new Map<string, KnownPattern[]>()
-    for (const p of known) {
-      for (const id of p.members) {
-        const list = patternsOfFact.get(id)
-        if (list) list.push(p)
-        else patternsOfFact.set(id, [p])
-      }
-    }
-    const parent = groups.map((_, i) => i)
-    const find = (x: number): number => {
-      while (parent[x] !== x) x = parent[x] = parent[parent[x]!]!
-      return x
-    }
-    const firstGroupOf = new Map<KnownPattern, number>()
-    groups.forEach((group, gi) => {
-      for (const c of group) {
-        for (const p of patternsOfFact.get(c.id) ?? []) {
-          const first = firstGroupOf.get(p)
-          if (first === undefined) {
-            firstGroupOf.set(p, gi)
-            continue
-          }
-          const a = find(first)
-          const b = find(gi)
-          if (a !== b) parent[Math.max(a, b)] = Math.min(a, b)
-        }
-      }
-    })
-    if (firstGroupOf.size === 0) return groups
-
-    const merged = new Map<number, { members: Candidate[]; touched: Set<KnownPattern> }>()
-    groups.forEach((group, gi) => {
-      const root = find(gi)
-      let entry = merged.get(root)
-      if (!entry) merged.set(root, (entry = { members: [], touched: new Set() }))
-      entry.members.push(...group)
-      for (const c of group) for (const p of patternsOfFact.get(c.id) ?? []) entry.touched.add(p)
-    })
+  private loadOlderMembers(known: KnownPattern[], recent: CandidateRow[]): Candidate[] {
+    const inWindow = new Set(recent.map(r => r.id))
+    const older = new Set<string>()
+    for (const p of known) for (const id of p.members) if (!inWindow.has(id)) older.add(id)
+    if (older.size === 0) return []
     // Le « + » écarte idx_facts_lifecycle : sans lui, SQLite parcourt les
     // 22 000 faits actifs pour quelques centaines d'ids (440 ms base froide,
     // 76 ms chaude) au lieu de les chercher par la clé primaire.
-    const loadOlder = this.db.prepare(
-      `SELECT id, fact, category, topic_id, created_at
-       FROM facts
-       WHERE id IN (SELECT value FROM json_each(?)) AND +superseded = 0 AND +lifecycle_state = 'active'
-       ORDER BY rowid`,
-    )
-    const out: Candidate[][] = []
-    for (const { members, touched } of merged.values()) {
-      const older = new Set<string>()
-      for (const p of touched) for (const id of p.members) if (!inWindow.has(id)) older.add(id)
-      if (older.size === 0) {
-        out.push(members)
-        continue
-      }
-      const rows = loadOlder.all(JSON.stringify([...older])) as CandidateRow[]
-      out.push([...toCandidates(rows), ...members])
-    }
-    return out
+    const rows = this.db
+      .prepare(
+        `SELECT id, fact, category, topic_id, created_at
+         FROM facts
+         WHERE id IN (SELECT value FROM json_each(?)) AND +superseded = 0 AND +lifecycle_state = 'active'
+         ORDER BY rowid`,
+      )
+      .all(JSON.stringify([...older])) as CandidateRow[]
+    return toCandidates(rows)
   }
 
   /**

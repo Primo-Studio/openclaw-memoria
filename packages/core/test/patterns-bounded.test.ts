@@ -10,6 +10,11 @@
  *  - seuls les N faits actifs enregistrés en dernier sont candidats ;
  *  - un groupe récent qui touche un pattern ancien le complète au lieu de
  *    proposer un quasi-doublon ;
+ *  - les membres anciens ne relient deux groupes que par similarité : une
+ *    récurrence dont le fait « pont » est sorti des faits actifs se scinde
+ *    comme dans l'ancien calcul, au lieu d'agréger deux sujets ;
+ *  - une récurrence écartée dont les membres sont hors de la fenêtre n'est
+ *    jamais reproposée quand son sujet revient ;
  *  - la détection de fond tourne après l'appel, au plus une fois toutes les
  *    6 heures par instance, et ses erreurs ne remontent pas.
  */
@@ -171,6 +176,80 @@ describe('detect() bornée aux faits récents', () => {
     const p = engine.getPattern(id)!
     expect(p.occurrences).toBe(5)
     expect([...p.member_fact_ids].sort()).toEqual([...old, bridge, ...recent].sort())
+  })
+
+  /** Membres de tous les patterns, ensembles triés, eux-mêmes triés. */
+  const allMemberSets = (): string[] =>
+    (store.db.prepare('SELECT member_fact_ids AS m FROM patterns').all() as Array<{ m: string }>)
+      .map(r => JSON.stringify([...(JSON.parse(r.m) as string[])].sort()))
+      .sort()
+  const sorted = (ids: string[]): string => JSON.stringify([...ids].sort())
+
+  /**
+   * Deux sujets reliés par un seul fait « pont » : a, b, c parlent de l'un,
+   * d, e de l'autre, x des deux. Une seule récurrence P = {a, b, c, d, e, x}.
+   */
+  function twoSubjectsWithBridge(): { abc: string[]; de: string[]; x: string; engine: PatternEngine; p: string } {
+    const abc = [fact('alpha bravo charlie delta'), fact('alpha bravo charlie echo'), fact('alpha bravo charlie foxtrot')]
+    const de = [fact('golf hotel india juliet'), fact('golf hotel india kilo')]
+    const x = fact('alpha bravo charlie delta golf hotel india juliet')
+    const engine = new PatternEngine({ store })
+    const first = engine.detect({ minOccurrences: 3 })
+    expect(first.created).toBe(1)
+    expect(first.proposed[0]!.member_fact_ids).toHaveLength(6)
+    return { abc, de, x, engine, p: first.proposed[0]!.id }
+  }
+
+  it('pont supersédé puis oublié : la récurrence se scinde comme sur toute la base, fenêtre complète ou bornée', () => {
+    for (const cap of [1_000, 1]) {
+      store.db.exec('DELETE FROM patterns; DELETE FROM facts;')
+      const { abc, de, x, engine, p } = twoSubjectsWithBridge()
+      store.db.prepare('UPDATE facts SET superseded = 1 WHERE id = ?').run(x)
+      engine.onForget([x])
+      const f = fact('golf hotel india lima')
+      // Ancien calcul (tout à tout) : {a, b, c} met P à jour (recouvrement 3/5),
+      // {d, e, f} devient une nouvelle proposition. Avant cette correction, les
+      // deux groupes étaient réunis parce qu'ils touchaient tous deux P : une
+      // seule récurrence {a…f}, dont « Consolider » aurait supersédé a, b et c
+      // au profit de f, un fait sur un autre sujet.
+      const res = engine.detect({ minOccurrences: 3, maxCandidates: cap })
+      expect({ cap, created: res.created, updated: res.updated }).toEqual({ cap, created: 1, updated: 1 })
+      expect(allMemberSets()).toEqual([sorted(abc), sorted([...de, f])].sort())
+      expect([...engine.getPattern(p)!.member_fact_ids].sort()).toEqual([...abc].sort())
+    }
+  })
+
+  it('pont devenu dormant (sans oubli) : groupes de l’ancien calcul, aucun mélange des deux sujets', () => {
+    const { abc, de, x, engine, p } = twoSubjectsWithBridge()
+    store.db.prepare("UPDATE facts SET lifecycle_state = 'dormant' WHERE id = ?").run(x)
+    const f = fact('golf hotel india lima')
+    // Ancien calcul : {a, b, c} recouvre P à 3/6 (pas plus de 0,5) et
+    // {d, e, f} à 2/7 : deux nouvelles propositions, P reste tel quel.
+    const res = engine.detect({ minOccurrences: 3 })
+    expect(res.created).toBe(2)
+    expect(res.updated).toBe(0)
+    expect(allMemberSets()).toEqual([sorted(abc), sorted([...de, f]), sorted([...abc, ...de, x])].sort())
+    expect(engine.getPattern(p)!.member_fact_ids).toHaveLength(6)
+  })
+
+  it('récurrence écartée hors de la fenêtre : jamais reproposée quand le sujet revient', () => {
+    for (const w of ['delta', 'echo', 'foxtrot', 'golf', 'hotel']) fact(`alpha bravo charlie ${w}`)
+    const engine = new PatternEngine({ store })
+    const d = engine.detect({ minOccurrences: 3 })
+    expect(d.created).toBe(1)
+    engine.dismiss(d.proposed[0]!.id)
+    // 20 faits sans rapport entre eux (2 mots communs sur 8 : Jaccard 0,25).
+    const word = (n: number): string => `mot${String.fromCharCode(97 + (n % 26), 97 + (Math.floor(n / 26) % 26))}`
+    for (let i = 0; i < 20; i++) fact(`note numero ${word(i)} ${word(i + 100)} ${word(i + 200)}`)
+    for (const w of ['india', 'juliet', 'kilo']) fact(`alpha bravo charlie ${w}`)
+    // Fenêtre de 20 : les 3 retours du sujet et 17 notes. Les 5 membres de la
+    // récurrence écartée sont hors fenêtre mais candidats : le groupe les
+    // reprend par similarité, la récurrence écartée est reconnue et sautée.
+    // Avant : created = 1, « alpha bravo charlie » reproposé à l'écran.
+    const res = engine.detect({ minOccurrences: 3, maxCandidates: 20 })
+    expect(res.created).toBe(0)
+    expect(res.skippedDismissed).toBe(1)
+    expect(res.proposed).toHaveLength(0)
   })
 
   it('un membre ancien devenu inactif n’est pas repris', () => {
