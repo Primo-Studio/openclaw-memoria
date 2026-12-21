@@ -89,9 +89,12 @@ export function mapZones(
   points: ReadonlyArray<Pick<MemoryMapPoint, 'x' | 'y' | 'topic'>>,
   opts: { grid?: number; share?: number; minPoints?: number; max?: number } = {},
 ): MapZone[] {
-  const grid = opts.grid ?? 12
-  const share = opts.share ?? 0.3
-  const minPoints = opts.minPoints ?? Math.max(8, Math.round(points.length * 0.004))
+  // Réglés le 21/12/2026 sur une vraie carte (27 000 points, 2 000 thèmes souvent
+  // petits) : 12 × 12, 30 % et 0,4 % ne nommaient que 3 zones, dont un doublon ;
+  // 20 × 20, 20 % et 0,1 % en nomment une dizaine, toutes lisibles.
+  const grid = opts.grid ?? 20
+  const share = opts.share ?? 0.2
+  const minPoints = opts.minPoints ?? Math.max(8, Math.round(points.length * 0.001))
   const max = opts.max ?? 14
   const cellOf = (v: number): number => Math.min(grid - 1, Math.max(0, Math.floor(((v + 1) / 2) * grid)))
   const cells = new Map<number, { total: number; byTopic: Map<string, { n: number; sx: number; sy: number }> }>()
@@ -147,7 +150,9 @@ export function mapZones(
     }
     if (n >= minPoints) zones.push({ topic: first.topic, x: sx / n, y: sy / n, size: n })
   }
-  return zones.sort((a, b) => b.size - a.size).slice(0, max)
+  // Un nom par thème : le plus gros de ses amas (avant, « Facturation » s'écrivait deux fois).
+  zones.sort((a, b) => b.size - a.size)
+  return zones.filter((z, i) => zones.findIndex(o => o.topic === z.topic) === i).slice(0, max)
 }
 
 /**

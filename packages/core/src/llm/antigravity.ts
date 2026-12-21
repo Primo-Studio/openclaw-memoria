@@ -166,6 +166,22 @@ export function parseResetsIn(text: string, now: number): Date | null {
 const USAGE_LIMIT = /RESOURCE_EXHAUSTED|quota|usage limit|rate[ _-]?limit|limit reached|out of .*credits|\b429\b/i
 const AUTH_FAILED = /sign in|not logged in|not signed in|agy login|UNAUTHENTICATED|unauthori[sz]ed|\b401\b/i
 
+/**
+ * Lectures de la réserve PARTAGÉES par toutes les instances du moteur (clé :
+ * binaire). Le bilan des moteurs recrée ses moteurs à chaque appel : avec un
+ * cache par instance, `agy usage` (9 s mesurées le 21/12/2026) repartait à
+ * chaque bilan et le tableau de bord attendait 5 s. Un échec est gardé 1 min.
+ */
+const USAGE_FAILURE_CACHE_MS = 60_000
+type UsageEntry = { at: number; ttl: number; buckets: Promise<AntigravityBucket[]> }
+/** Par environnement (le daemon n'en a qu'un : process.env), puis par binaire. */
+const sharedUsage = new WeakMap<NodeJS.ProcessEnv, Map<string, UsageEntry>>()
+function usageCacheFor(env: NodeJS.ProcessEnv): Map<string, UsageEntry> {
+  let map = sharedUsage.get(env)
+  if (!map) sharedUsage.set(env, (map = new Map()))
+  return map
+}
+
 const percent = (value: number | undefined, fallback: number): number =>
   typeof value === 'number' && Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : fallback
 
@@ -179,7 +195,6 @@ export class AntigravityProvider implements LlmProvider {
   private readonly timeoutMs: number
   private readonly now: () => number
   private readonly queue = new CallQueue()
-  private usageCache: { at: number; buckets: Promise<AntigravityBucket[]> } | null = null
 
   constructor(opts: AntigravityProviderOptions = {}) {
     this.model = opts.model?.trim() || DEFAULT_ANTIGRAVITY_MODEL
@@ -204,6 +219,8 @@ export class AntigravityProvider implements LlmProvider {
    */
   async isAvailable(): Promise<boolean> {
     if (this.command === null) return false
+    // Plafond réglé à 0 : moteur éteint par choix (config), rien à vérifier ni à lancer.
+    if (this.caps.short === 0 || this.caps.weekly === 0) return false
     try {
       await this.readUsage()
       return true
@@ -227,8 +244,10 @@ export class AntigravityProvider implements LlmProvider {
 
   private readUsage(): Promise<AntigravityBucket[]> {
     const at = this.now()
-    if (this.usageCache && at - this.usageCache.at < RESERVE_CACHE_MS) return this.usageCache.buckets
     const command = this.command!
+    const shared = usageCacheFor(this.env)
+    const known = shared.get(command)
+    if (known && at - known.at >= 0 && at - known.at < known.ttl) return known.buckets
     const buckets = runProcess(command, ['usage', '--json'], '', cliEnv(command, this.env), USAGE_TIMEOUT_MS, tmpdir()).then(r => {
       if (r.timedOut) throw new Error(`agy usage : délai dépassé après ${USAGE_TIMEOUT_MS} ms`)
       if (r.spawnError) throw new Error(`agy usage injoignable : ${r.spawnError.message}`)
@@ -236,10 +255,11 @@ export class AntigravityProvider implements LlmProvider {
       if (r.code !== 0 || !r.stdout.includes('{')) throw new Error(`agy usage : ${detail.trim().replace(/\s+/g, ' ').slice(0, 300)}`)
       return parseAntigravityUsage(r.stdout)
     })
-    const cache = { at, buckets }
-    this.usageCache = cache
+    const cache = { at, ttl: RESERVE_CACHE_MS, buckets }
+    shared.set(command, cache)
+    // Échec : gardé 1 min seulement (assez pour ne pas relancer à chaque bilan).
     buckets.catch(() => {
-      if (this.usageCache === cache) this.usageCache = null
+      if (shared.get(command) === cache) cache.ttl = USAGE_FAILURE_CACHE_MS
     })
     return buckets
   }
@@ -302,7 +322,7 @@ export class AntigravityProvider implements LlmProvider {
   private failure(message: string, stderr: string, code: number | null): Error {
     const detail = [message, stderr.trim()].filter(s => s !== '').join(' | ').replace(/\s+/g, ' ').slice(0, 400) || `code de sortie ${code}`
     if (USAGE_LIMIT.test(detail)) {
-      this.usageCache = null
+      if (this.command) usageCacheFor(this.env).delete(this.command)
       return new SubscriptionReserveError({ provider: this.name, model: this.model, reason: 'limit', detail, resetsAt: parseResetsIn(detail, this.now()) })
     }
     if (AUTH_FAILED.test(detail)) return new Error(`antigravity : session refusée (HTTP 401), relancer « agy login » : ${detail}`)

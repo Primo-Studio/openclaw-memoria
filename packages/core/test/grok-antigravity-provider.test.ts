@@ -227,6 +227,12 @@ describe('AntigravityProvider', () => {
     expect(classifyEngineFailure(tool)).toBeNull()
   })
 
+  it('plafond réglé à 0 (moteur éteint par choix) : indisponible tout de suite, sans lancer la CLI', async () => {
+    const before = calls().length
+    expect(await agy({}, { reserveWeeklyPercent: 0 }).isAvailable()).toBe(false)
+    expect(calls().length).toBe(before)
+  })
+
   it('quota épuisé : toujours DISPONIBLE (il reviendra) ; déconnecté : indisponible', async () => {
     expect(await agy({ FAKE_LEFT: '0' }).isAvailable()).toBe(true)
     expect(await agy({ FAKE_MODE: 'loggedout' }).isAvailable()).toBe(false)

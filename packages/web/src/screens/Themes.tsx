@@ -21,6 +21,7 @@ import { Button } from '../components/ui/button'
 import { Skeleton } from '../components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../components/ui/tabs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../components/ui/tooltip'
+import { Input } from '../components/ui/input'
 import { useT } from '../i18n'
 import { categoryLabel } from '../lib/labels'
 import { cn } from '../lib/utils'
@@ -253,6 +254,19 @@ function ThemeGrid({
   onTidy: () => void
 }) {
   const { t } = useT()
+  // LISTE LONGUE (règle de Néto, 16/12) : recherche, puis les plus gros d'abord, par
+  // paquets de PAGE. Avant : 2 000 cartes d'un bloc, une page de 69 000 px de haut.
+  const [query, setQuery] = useState('')
+  const [shown, setShown] = useState(PAGE)
+  const fold = (x: string): string => x.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+  const needle = fold(query.trim())
+  const matching = useMemo(() => {
+    const sorted = [...topics].sort((a, b) => b.fact_count - a.fact_count)
+    return needle ? sorted.filter(tp => fold(tp.name).includes(needle) || tp.keywords.some(k => fold(k).includes(needle))) : sorted
+    // fold est pur : seule la recherche compte.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [topics, needle])
+  const visible = matching.slice(0, shown)
   return (
     <SectionCard
       title={t('themes.list_title')}
@@ -273,8 +287,20 @@ function ThemeGrid({
           {refining ? t('themes.refining') : t('themes.refine_button')}
         </Button>
       </div>
+      <Input
+        type="search"
+        value={query}
+        onChange={e => {
+          setQuery(e.target.value)
+          setShown(PAGE)
+        }}
+        placeholder={t('themes.search_placeholder')}
+        aria-label={t('themes.search_placeholder')}
+        className="max-sm:h-11 sm:max-w-sm"
+      />
+      {needle && matching.length === 0 && <p className="text-sm text-muted-foreground">{t('themes.search_none')}</p>}
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {topics.map(topic => {
+        {visible.map(topic => {
           const isActive = topic.id === activeId
           return (
             <button
@@ -300,9 +326,17 @@ function ThemeGrid({
           )
         })}
       </div>
+      {matching.length > visible.length && (
+        <Button variant="outline" size="sm" className="self-start" onClick={() => setShown(n => n + PAGE)}>
+          {t('themes.show_more', { count: formatNumber(Math.min(PAGE, matching.length - visible.length)), left: formatNumber(matching.length - visible.length) })}
+        </Button>
+      )}
     </SectionCard>
   )
 }
+
+/** Thèmes montrés d'un coup, puis par paquets (« Afficher plus »). */
+const PAGE = 60
 
 /** Souvenirs du thème ouvert, sous la grille (mots-clés en badges, un bloc par souvenir). */
 function ThemeDetail({

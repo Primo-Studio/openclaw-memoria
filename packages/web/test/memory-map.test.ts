@@ -250,6 +250,11 @@ describe('mapZones : zones nommées de la carte', () => {
     expect(zones[0]!.size).toBe(60)
   })
 
+  it('un seul nom par thème, même s’il forme deux amas', () => {
+    const deux = [...amas(-0.5, 0.5, 'Jardin partagé', 30), ...amas(0.5, -0.5, 'Jardin partagé', 20)]
+    expect(mapZones(deux, { minPoints: 8 })).toHaveLength(1)
+  })
+
   it('un thème minoritaire ou trop petit ne nomme pas de zone', () => {
     expect(mapZones(points, { minPoints: 50 }).map(z => z.topic)).toEqual(['Jardin partagé'])
     expect(mapZones([{ x: 0, y: 0, topic: 'Seul' }])).toEqual([])
