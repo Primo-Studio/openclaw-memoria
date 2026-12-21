@@ -61,7 +61,7 @@ describe('cleanTopicLabel (mise en forme d’un libellé)', () => {
     // Deux passes au plus : préposition + article.
     expect(cleanTopicLabel('Pour le client Brivane')).toBe('Client Brivane')
     // Un mot COMPOSÉ n'est pas un mot-outil : « Sous-traitance » reste entier.
-    expect(cleanTopicLabel('Sous-traitance Awara')).toBe('Sous-traitance Awara')
+    expect(cleanTopicLabel('Sous-traitance Brivane')).toBe('Sous-traitance Brivane')
   })
 
   it('garde les sigles et la casse interne (CLI, API, MCP, FENOR, SketchBox, macOS)', () => {

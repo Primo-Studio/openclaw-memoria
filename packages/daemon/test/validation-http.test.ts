@@ -198,7 +198,7 @@ describe('routes admin — identifiants inconnus → 404, tableaux → 400', () 
     expect((await admin('/v1/admin/policy', { assistant_id: assistantId, scope_id: userScopeId, can_read: true })).status).toBe(200)
   })
   it('person_identifier : personne inconnue → 404', async () => {
-    const r = await admin('/v1/admin/person_identifier', { person_id: 'inexistant', kind: 'phone', value: '+33694000000' })
+    const r = await admin('/v1/admin/person_identifier', { person_id: 'inexistant', kind: 'phone', value: '+33612000000' })
     expect(r.status).toBe(404)
     expect(r.error).toContain('personne')
   })

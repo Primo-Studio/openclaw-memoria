@@ -34,12 +34,12 @@ describe('personnes & identifiants', () => {
 
   it('normalise les identifiants (téléphone, telegram, email)', () => {
     const p = m.createPerson({ display_name: 'Claire' })
-    m.addPersonIdentifier(p.id, 'phone', '+33 6 94 12 34 56')
+    m.addPersonIdentifier(p.id, 'phone', '+33 6 12 34 56 78')
     m.addPersonIdentifier(p.id, 'telegram', '@Claire_Studio')
     m.addPersonIdentifier(p.id, 'email', 'Claire@Example.COM')
 
     // matching insensible à la mise en forme (même numéro, ponctuation différente)
-    expect(m.identifyInterlocutor({ phone: '+33-6-94.12.34.56' })?.person.display_name).toBe('Claire')
+    expect(m.identifyInterlocutor({ phone: '+33-6-12.34.56.78' })?.person.display_name).toBe('Claire')
     expect(m.identifyInterlocutor({ telegram: 'claire_studio' })?.person.display_name).toBe('Claire')
     expect(m.identifyInterlocutor({ email: 'claire@example.com' })?.person.display_name).toBe('Claire')
   })
@@ -95,14 +95,14 @@ describe('personnes & identifiants', () => {
 
   it('identifyOrCreateInterlocutor crée la personne au 1er contact puis la retrouve', () => {
     // 1er contact d'un numéro WhatsApp inconnu → création automatique
-    const first = m.identifyOrCreateInterlocutor({ whatsapp: '+33694000000', name: 'Patron Verso' })
+    const first = m.identifyOrCreateInterlocutor({ whatsapp: '+33612000000', name: 'Patron Verso' })
     expect(first).not.toBeNull()
     expect(first!.created).toBe(true)
     expect(first!.person.display_name).toBe('Patron Verso')
     expect(first!.person.identifiers.some(i => i.kind === 'whatsapp')).toBe(true)
 
     // 2e contact du même numéro → retrouvée, PAS recréée
-    const second = m.identifyOrCreateInterlocutor({ whatsapp: '+33694000000' })
+    const second = m.identifyOrCreateInterlocutor({ whatsapp: '+33612000000' })
     expect(second!.created).toBe(false)
     expect(second!.person.id).toBe(first!.person.id)
     expect(m.listPersons()).toHaveLength(1)

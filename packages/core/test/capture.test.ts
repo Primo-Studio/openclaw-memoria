@@ -390,8 +390,8 @@ describe('captureTurn concurrents (daemon HTTP : requêtes en parallèle)', () =
     const pipeline = makePipeline(llm)
 
     const [r1, r2] = await Promise.all([
-      pipeline.captureTurn({ instance: INSTANCE, messages: [{ role: 'user', content: 'Le projet awara tourne sur vnnox' }] }),
-      pipeline.captureTurn({ instance: INSTANCE, messages: [{ role: 'user', content: 'Le projet fretto est une pwa en prod' }] }),
+      pipeline.captureTurn({ instance: INSTANCE, messages: [{ role: 'user', content: 'Le projet brivane tourne sur signage-cloud' }] }),
+      pipeline.captureTurn({ instance: INSTANCE, messages: [{ role: 'user', content: 'Le projet ondine est une pwa en prod' }] }),
     ])
 
     expect(llm.calls).toBe(2)

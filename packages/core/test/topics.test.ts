@@ -108,7 +108,7 @@ describe('TopicEngine — consolidation (anti-fragmentation)', () => {
     'SketchBox utilise Firebase eur3 et un compte démo appreview@example.com',
     'Rémi prend son café sans sucre le matin',
     'Le NAS QNAP héberge environ 12 GB de sauvegardes vidéo',
-    'La télécommande Clim-Haier passe par le cloud hOn, pas d’API locale',
+    'La télécommande Clim-Zephyr passe par le cloud zCloud, pas d’API locale',
     'Le Mac Studio de Rémi tourne sous macOS 26 avec 64 GB de RAM',
   ]
 

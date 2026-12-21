@@ -83,13 +83,13 @@ describe('CognitionEngine.processFact', () => {
   })
 
   it('utilise le LLM injecté quand disponible (relations typées)', async () => {
-    const fact = store.insertFact({ fact: 'Ostara dépend de IgaraKit', category: 'config', scope_id: 's1' })
+    const fact = store.insertFact({ fact: 'Ostara dépend de QuaiKit', category: 'config', scope_id: 's1' })
     const llm = new FakeGraphLlm({
       entities: [
         { name: 'Ostara', type: 'project' },
-        { name: 'IgaraKit', type: 'tool' },
+        { name: 'QuaiKit', type: 'tool' },
       ],
-      relations: [{ from: 'Ostara', to: 'IgaraKit', type: 'depends_on' }],
+      relations: [{ from: 'Ostara', to: 'QuaiKit', type: 'depends_on' }],
     })
     const engine = new CognitionEngine({ store, llm })
     const r = await engine.processFact(fact.id)

@@ -42,8 +42,8 @@ describe('shareFacts', () => {
     expect(m.recall({ instance: merlin.assistant_instance_id, query: 'nom utilisateur Remi azur_compte' }).items.length).toBeGreaterThan(0)
 
     // déplacement, pas duplication : le fait n'est plus dans la DB privée Merlin
-    const kodaDb = m['openContent'](m.paths.assistantDb(merlin.assistant_instance_id))
-    expect(kodaDb.getFact(f.id)).toBeNull()
+    const merlinDb = m['openContent'](m.paths.assistantDb(merlin.assistant_instance_id))
+    expect(merlinDb.getFact(f.id)).toBeNull()
   })
 
   it('refuse le partage vers un scope privé ou la quarantaine', () => {

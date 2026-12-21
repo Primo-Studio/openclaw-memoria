@@ -18,7 +18,7 @@ describe('RegexRedactor — patterns ajoutés (audit QW1)', () => {
     ['stripe-session', `session ${'cs_live_' + 'a1b2c3d4e5f6g7h8i9j0k1l2m3'} ouverte`],
     ['stripe-webhook', `webhook ${'whsec_' + 'aBcDeF1234567890aBcDeF1234'} configuré`],
     ['google-oauth', `token ${'ya29.' + 'A0ARrdaM-abcdefghij1234567890'} reçu`],
-    ['connection-string', `postgres://admin:${'S3cretPass'}@db.azur.fr:5432/prod`],
+    ['connection-string', `postgres://admin:${'S3cretPass'}@db.azur.example:5432/prod`],
   ]
   for (const [label, text] of cases) {
     it(`redacte ${label}`, () => {

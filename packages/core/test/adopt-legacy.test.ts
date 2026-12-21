@@ -43,8 +43,8 @@ describe('adoptLegacyInto', () => {
     expect(legacyDb.countFacts()).toBe(0)
 
     // mémoire privée de Merlin peuplée et recallable
-    const kodaDb = m['openContent'](m.paths.assistantDb(merlin.assistant_instance_id))
-    expect(kodaDb.countFacts()).toBe(adopted.facts)
+    const merlinDb = m['openContent'](m.paths.assistantDb(merlin.assistant_instance_id))
+    expect(merlinDb.countFacts()).toBe(adopted.facts)
     const recall = m.recall({ instance: merlin.assistant_instance_id, query: 'Directus Cloudflare deploiement', limit: 50 })
     expect(recall.items.length).toBeGreaterThan(0)
 
