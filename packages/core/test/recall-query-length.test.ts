@@ -6,12 +6,19 @@
  * (2 000 : 0,46 s). Garanties : un mot placé après le 2 000e caractère n'est
  * plus cherché, le même mot placé avant l'est ; le moteur de vecteurs ne reçoit
  * que la requête coupée ; la coupe ne casse pas un caractère en deux.
+ *
+ * Les 2 000 caractères laissent encore environ 250 mots, soit 234 à 298 ms de
+ * rappel plein texte à chaud (faits réels mis bout à bout) : seuls les 64
+ * premiers mots partent à la recherche plein texte (MAX_FTS_QUERY_TOKENS),
+ * 73 à 83 ms mesurés. Garanties : le 65e mot n'est pas cherché, le 64e l'est,
+ * doublons compris ; l'oubli par requête exige toujours TOUS les mots.
  */
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { Memoria, MAX_RECALL_QUERY_CHARS, clampRecallQuery, type EmbeddingProvider } from '../src/index.js'
+import { Memoria, MAX_RECALL_QUERY_CHARS, clampRecallQuery, toFtsQuery, type EmbeddingProvider } from '../src/index.js'
+import { MAX_FTS_QUERY_TOKENS } from '../src/storage/content.js'
 
 let root: string
 let m: Memoria
@@ -69,5 +76,26 @@ describe('requête de rappel bornée à 2 000 caractères', () => {
     const cut = clampRecallQuery(q)
     expect(cut).toBe('a'.repeat(MAX_RECALL_QUERY_CHARS - 1))
     expect(clampRecallQuery('court')).toBe('court')
+  })
+
+  it('seuls les 64 premiers mots partent à la recherche plein texte, doublons compris', () => {
+    expect(MAX_FTS_QUERY_TOKENS).toBe(64)
+    const words = Array.from({ length: 70 }, (_, i) => `mot${String.fromCharCode(97 + (i % 26), 97 + Math.floor(i / 26))}`)
+    const fts = toFtsQuery(words.join(' '))!
+    expect(fts.split(' OR ')).toHaveLength(64)
+    expect(fts).toContain(`"${words[63]}"`)
+    expect(fts).not.toContain(`"${words[64]}"`)
+    // 64 mots de remplissage (le même, répété) : « Brumehost » est le 65e.
+    const pad = (n: number): string => 'zorglub '.repeat(n)
+    expect(m.recall({ instance, query: `${pad(64)}Brumehost` }).items).toHaveLength(0)
+    expect(m.recall({ instance, query: `${pad(63)}Brumehost` }).items).toHaveLength(1)
+  })
+
+  it('l’oubli par requête exige toujours TOUS les mots, même au-delà du 64e', () => {
+    const pad = 'portail '.repeat(64)
+    // Le 65e mot n'est pas cherché, mais le filtre « tous les mots » le lit :
+    // un fait qui ne le contient pas n'est pas visé.
+    expect(m.forget({ query: `${pad}inexistant`, confirm_bulk: true, dry_run: true }).matched).toBe(0)
+    expect(m.forget({ query: `${pad}Brumehost`, confirm_bulk: true, dry_run: true }).matched).toBe(1)
   })
 })
