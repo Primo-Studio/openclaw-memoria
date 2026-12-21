@@ -377,7 +377,8 @@ day-to-day development instead, put `MEMORIA_BRANCH=memoria-v1` before `sh` in t
 
 #### Known issues
 
-- No backup or restore command yet: copy `~/.memoria` while the service is stopped.
+- No backup or restore command yet: copy `~/.memoria` while the service is stopped
+  (and the data folder, if you put it somewhere else).
 - No notification when a new version is out.
 - Starting at login has not yet been checked on a brand-new Mac.
 - The installer does not set up automatic import or the service watchdog by itself: run
@@ -387,4 +388,4 @@ day-to-day development instead, put `MEMORIA_BRANCH=memoria-v1` before `sh` in t
 - On Linux there is no start at login: run `memoria start` after each restart.
 - The menu bar app is not yet notarized by Apple. It is not needed, and the installer does not install
   it.
-- Recall can still rank an off-topic memory above the right ones. A fix is in progress.
+- Recall can still rank an off-topic memory above the right ones, though much less often than before.

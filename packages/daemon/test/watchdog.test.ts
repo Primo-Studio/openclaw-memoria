@@ -12,10 +12,13 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const REPO = fileURLToPath(new URL('../../../', import.meta.url))
 const SCRIPT = join(REPO, 'scripts', 'watchdog.sh')
+
+// Chaque test lance bash et curl plusieurs fois : 5 s ne suffisent pas sur une machine chargée.
+vi.setConfig({ testTimeout: 20_000 })
 
 let home: string
 let data: string

@@ -581,18 +581,35 @@ describe('passe sur les messages : dry-run et autres sources', () => {
     )
     const m = env.m as unknown as { findSemanticDuplicate: (...a: unknown[]) => unknown }
     const original = m.findSemanticDuplicate.bind(env.m)
+    // Tours de boucle COMPTÉS entre deux faits, pas de chrono : sur une machine
+    // chargée, 80 ms de calcul en prennent bien plus, découpage correct ou non.
+    let turns = 0
+    let ticking = true
+    const tick = (): void => {
+      turns++
+      if (ticking) setImmediate(tick)
+    }
+    const turnsAtCall: number[] = []
     m.findSemanticDuplicate = (...a: unknown[]) => {
+      turnsAtCall.push(turns)
       const end = Date.now() + 80
       while (Date.now() < end) {
         /* calcul synchrone */
       }
       return original(...a)
     }
-    const t0 = performance.now()
-    const r = await pass()
-    const total = performance.now() - t0
+    setImmediate(tick)
+    let r
+    try {
+      r = await pass()
+    } finally {
+      ticking = false
+    }
     expect(r.facts_created).toBe(6)
-    expect(r.max_block_ms, `blocage ${r.max_block_ms} ms sur ${Math.round(total)} ms`).toBeLessThan(blockLimit(total))
+    expect(turnsAtCall).toHaveLength(6)
+    for (let i = 1; i < turnsAtCall.length; i++) {
+      expect(turnsAtCall[i], `fait ${i + 1} : la main n’a pas été rendue`).toBeGreaterThan(turnsAtCall[i - 1]!)
+    }
   }, 30_000)
 
   it('historique Codex : une source par session, sans le bruit système, dans la base de l’instance codex', async () => {
