@@ -1,7 +1,8 @@
 /**
  * Scoring GLOBAL du recall (spec §6.1, étape 3) :
- *   score = pertinence(FTS/cosine) × récence × confiance × usage × lifecycle
- *           × hot-tier × BOOST(active_context)
+ *   score = pertinence^1,8 × récence × confiance × historique × lifecycle
+ *           × BOOST(active_context) × procédure × épingle
+ *   historique = √(usage × poids des retours)
  * Le boost de contexte est une PERTINENCE, jamais une permission — le filtre
  * dur d'exclusion s'applique AVANT (pré-filtre SQL + filtre client).
  */
@@ -12,21 +13,26 @@ export interface ScoreParts {
   relevance: number
   recency: number
   confidence: number
+  /** Usage réel brut (retours « useful »), avant compression. */
   usage: number
+  /** Historique compressé : √(usage × poids des retours), entre √0,3 et √(1,3 × 1,6). */
+  history: number
   lifecycle: number
-  /** Couche 2 « hot-tier » : un fait consulté récemment est « chaud ». */
+  /**
+   * Ancien bonus « chaud » (dernier accès), retiré : toujours 1 (0 si
+   * expiré). Gardé pour les lecteurs de ScoreParts.
+   */
   hot: number
+  /** Contexte × procédure (le poids des retours est dans `history`). */
   boost: number
   total: number
 }
 
 const RECENCY_HALF_LIFE_DAYS = 90
 const RECENCY_FLOOR = 0.15
-const HOT_HALF_LIFE_DAYS = 3 // un accès « refroidit » en ~3 jours
 const RELEVANCE_EXPONENT = 1.8 // la pertinence doit dominer les modulateurs
 const USAGE_COEF = 0.12 // pente du bonus d'usage (log)
 const USAGE_MAX = 1.3 // plafond du bonus d'usage (anti auto-renforcement)
-const HOT_MAX_BONUS = 0.25 // bonus « chaud » max (était 0.5 → auto-renforçait trop)
 const PROCEDURE_BOOST = 1.25 // sur une requête impérative, une procédure/how-to prime
 
 /**
@@ -55,25 +61,22 @@ export function scoreFact(
   // supersédé. On ne le supprime pas — l'utilisateur a demandé qu'il cesse
   // d'être RAPPELÉ, pas qu'il soit détruit.
   if (row.expires_at && Date.parse(row.expires_at) <= now) {
-    return { relevance, recency: 0, confidence: 0, usage: 0, lifecycle: 0, hot: 0, boost: 0, total: 0 }
+    return { relevance, recency: 0, confidence: 0, usage: 0, history: 0, lifecycle: 0, hot: 0, boost: 0, total: 0 }
   }
   const ageDays = Math.max(0, (now - Date.parse(row.created_at)) / 86_400_000)
   const recency = Math.max(RECENCY_FLOOR, Math.exp((-Math.LN2 * ageDays) / RECENCY_HALF_LIFE_DAYS))
   const confidence = clamp(row.confidence, 0.05, 1)
-  // Bonus d'usage PLAFONNÉ : sans borne, les faits souvent rappelés grimpaient
-  // sans fin (touchFacts ré-incrémente à chaque recall) et enterraient les faits
-  // récents mais très pertinents — le riche s'enrichissait.
-  const usage = Math.min(USAGE_MAX, 1 + Math.log1p(row.used_count + 0.5 * row.recall_count) * USAGE_COEF)
+  // USAGE RÉEL SEULEMENT, PLAFONNÉ : used_count vient des retours « useful »
+  // (memoria_feedback). recall_count n'en fait plus partie : touchFacts
+  // l'incrémente pour TOUT fait rendu, si bien qu'un fait rappelé souvent
+  // (à tort ou à raison) montait encore, et le riche s'enrichissait.
+  const usage = Math.min(USAGE_MAX, 1 + Math.log1p(row.used_count) * USAGE_COEF)
   const lifecycle = row.lifecycle_state === 'active' ? 1 : row.lifecycle_state === 'dormant' ? 0.3 : 0
 
-  // HOT-TIER (couche 2) : boost transitoire des faits récemment ACCÉDÉS.
-  // Le recall met à jour last_accessed_at ; un fait « chaud » remonte un temps,
-  // puis refroidit (≠ récence de création, qui est figée).
-  let hot = 1
-  if (row.last_accessed_at) {
-    const sinceAccess = Math.max(0, (now - Date.parse(row.last_accessed_at)) / 86_400_000)
-    hot = 1 + HOT_MAX_BONUS * Math.exp((-Math.LN2 * sinceAccess) / HOT_HALF_LIFE_DAYS)
-  }
+  // Plus de bonus « chaud » : last_accessed_at est écrit par chaque rappel,
+  // pour tout fait rendu. Le bonus récompensait donc le simple fait d'avoir
+  // été rendu, y compris par erreur (même boucle que recall_count).
+  const hot = 1
 
   // BOOST de contexte PLAFONNÉ (audit QW4) : il ne doit jamais faire passer un
   // fait peu pertinent devant un fait très pertinent. Borne dure à ×2, et le
@@ -87,6 +90,13 @@ export function scoreFact(
   }
   boost = Math.min(boost, 2)
   const weight = clamp(row.relevance_weight, 0.3, 1.6)
+  // HISTORIQUE COMPRESSÉ : le poids des retours vaut pour TOUTES les requêtes,
+  // pas seulement celle où le fait a servi. Sans compression, usage × poids
+  // allait jusqu'à ×2,08 (×2,6 avec l'ancien « chaud ») et faisait passer un
+  // fait bien noté mais peu pertinent devant le bon (cas du 21/12/2026 :
+  // pertinence 0,431 contre 0,618). La racine le borne entre ×0,55 et ×1,44 :
+  // il départage, il ne domine plus.
+  const history = Math.sqrt(usage * weight)
 
   // BOOST PROCÉDURE : sur une requête impérative (« comment fermer… »), une
   // règle de type procédure/how-to est ce que l'agent doit appliquer → petit
@@ -100,8 +110,8 @@ export function scoreFact(
   // pourrait être annulé par un boost projet déjà au maximum.
   const pin = row.pinned ? PINNED_BOOST : 1
   const total =
-    Math.pow(Math.max(relevance, 1e-6), RELEVANCE_EXPONENT) * recency * confidence * usage * lifecycle * hot * boost * weight * procedure * pin
-  return { relevance, recency, confidence, usage, lifecycle, hot, boost: boost * weight * procedure, total }
+    Math.pow(Math.max(relevance, 1e-6), RELEVANCE_EXPONENT) * recency * confidence * history * lifecycle * boost * procedure * pin
+  return { relevance, recency, confidence, usage, history, lifecycle, hot, boost: boost * procedure, total }
 }
 
 /**

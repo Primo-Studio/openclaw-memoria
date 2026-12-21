@@ -21,7 +21,7 @@ distribution (scope npm, notarisation) et de quelques raffinements listés dans 
 | # | Couche | État | Note |
 |---|---|---|---|
 | 1 | db (schéma) | ✅ | schéma gouverné registry (v5) + contenu (v4), FTS, triggers |
-| 2 | scoring (+hot-tier) | ✅ | scoring complet + hot-tier (fait récemment accédé = chaud) ; boost plafonné ×2 |
+| 2 | scoring | ✅ | scoring complet ; historique = √(usage réel × poids des retours), entre ×0,55 et ×1,44 ; hot-tier retiré le 21/12/2026 (chaque rappel le nourrissait : auto-renforcement) ; boost plafonné ×2 |
 | 3 | selective (dedup/contradiction) | ✅ | dedup exact (déclarations) / near-dup Jaccard (capture, scopes partagés compris) + détection de contradiction (port/valeurs/négation, « plus de »/« sans » exclus) |
 | 4 | lifecycle | ✅ | active/dormant/archived + review ; un dormant n'est jamais rappelé ni embeddé |
 | 5 | budget (cap tokens) | ✅ | cap dur global (corrige le bug legacy) + `token_budget` sur `memoria_recall` |

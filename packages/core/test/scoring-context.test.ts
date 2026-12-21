@@ -1,6 +1,9 @@
 /**
- * Couche 2 (hot-tier) + couche 9 (context-tree).
- * - hot-tier : un fait récemment ACCÉDÉ remonte transitoirement.
+ * Historique du score + couche 9 (context-tree).
+ * - historique : seul un retour réel (memoria_feedback) compte, compressé
+ *   par une racine ; être rappelé (recall_count, last_accessed_at) ne fait
+ *   plus monter un fait. L'ancien bonus « chaud » (couche 2) est retiré :
+ *   chaque rappel l'écrivait pour tout fait rendu, il s'auto-renforçait.
  * - context-tree : déclarer un projet remonte sa hiérarchie (client + org).
  */
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -20,20 +23,44 @@ function rowOf(over: Partial<FactRow>): FactRow {
   }
 }
 
-describe('hot-tier (couche 2)', () => {
-  it('un fait accédé à l’instant marque > un fait jamais accédé', () => {
+describe('historique : pas d’auto-renforcement par le rappel', () => {
+  it('last_accessed_at à maintenant ou vide : même total (plus de bonus « chaud »)', () => {
     const now = Date.now()
-    const cold = scoreFact(rowOf({ last_accessed_at: null }), 1, undefined, now)
-    const hot = scoreFact(rowOf({ last_accessed_at: new Date(now).toISOString() }), 1, undefined, now)
-    expect(hot.hot).toBeGreaterThan(cold.hot)
-    expect(hot.total).toBeGreaterThan(cold.total)
+    const cold = scoreFact(rowOf({ last_accessed_at: null }), 0.6, undefined, now)
+    const hot = scoreFact(rowOf({ last_accessed_at: new Date(now).toISOString() }), 0.6, undefined, now)
+    expect(hot.total).toBe(cold.total)
+    expect(hot.hot).toBe(1)
   })
 
-  it('la chaleur retombe avec le temps écoulé depuis l’accès', () => {
+  it('recall_count à 0 ou à 1 000 : même total', () => {
     const now = Date.now()
-    const recent = scoreFact(rowOf({ last_accessed_at: new Date(now - 86_400_000).toISOString() }), 1, undefined, now)
-    const old = scoreFact(rowOf({ last_accessed_at: new Date(now - 30 * 86_400_000).toISOString() }), 1, undefined, now)
-    expect(recent.hot).toBeGreaterThan(old.hot)
+    const never = scoreFact(rowOf({ recall_count: 0 }), 0.6, undefined, now)
+    const often = scoreFact(rowOf({ recall_count: 1000 }), 0.6, undefined, now)
+    expect(often.total).toBe(never.total)
+    expect(often.usage).toBe(1)
+  })
+
+  it('un fait jugé utile départage à pertinence égale', () => {
+    const now = Date.now()
+    const useful = scoreFact(rowOf({ used_count: 5, relevance_weight: 1.5 }), 0.6, undefined, now)
+    expect(useful.total).toBeGreaterThan(scoreFact(rowOf({}), 0.6, undefined, now).total)
+  })
+
+  it('l’historique reste entre √0,3 et √(1,3 × 1,6)', () => {
+    const now = Date.now()
+    const base = scoreFact(rowOf({}), 0.6, undefined, now)
+    const max = scoreFact(
+      rowOf({ used_count: 10_000, relevance_weight: 2, recall_count: 10_000, last_accessed_at: new Date(now).toISOString() }),
+      0.6,
+      undefined,
+      now,
+    )
+    const min = scoreFact(rowOf({ relevance_weight: 0.01 }), 0.6, undefined, now)
+    expect(base.history).toBe(1)
+    expect(max.history).toBeCloseTo(Math.sqrt(1.3 * 1.6), 12)
+    expect(min.history).toBeCloseTo(Math.sqrt(0.3), 12)
+    expect(max.total / base.total).toBeCloseTo(Math.sqrt(1.3 * 1.6), 6)
+    expect(min.total / base.total).toBeCloseTo(Math.sqrt(0.3), 6)
   })
 
   it('QW4 : la pertinence domine le boost de contexte', () => {
@@ -43,6 +70,79 @@ describe('hot-tier (couche 2)', () => {
     // fait PEU pertinent mais dans le contexte projet
     const inContext = scoreFact(rowOf({ project_id: 'P' }), 0.25, { project_id: 'P' }, now)
     expect(relevant.total).toBeGreaterThan(inContext.total)
+  })
+})
+
+/**
+ * Cas du 21/12/2026, nombres relevés sur le cas réel, faits inventés. Avec
+ * l'ancienne formule, A faisait 0,422 et B 0,325 : l'historique de A
+ * (usage × « chaud » × poids, ×2,47) l'emportait sur une pertinence bien plus
+ * basse.
+ */
+describe('non-régression du 21/12 : la pertinence passe devant l’historique', () => {
+  const DAY = 86_400_000
+
+  it('B (pertinence 0,618, froid) passe devant A (0,431, chaud, bien noté)', () => {
+    const now = Date.parse('2026-06-15T12:00:00Z')
+    const a = scoreFact(
+      rowOf({
+        confidence: 0.8,
+        created_at: new Date(now - 4 * DAY).toISOString(),
+        used_count: 3,
+        recall_count: 17,
+        last_accessed_at: new Date(now).toISOString(),
+        relevance_weight: 1.525,
+      }),
+      0.431,
+      undefined,
+      now,
+    )
+    // Récence 0,771 : créé il y a 90 × log2(1 / 0,771) ≈ 33,8 jours.
+    const ageB = (90 * Math.log2(1 / 0.771)) * DAY
+    const b = scoreFact(rowOf({ confidence: 1, created_at: new Date(now - ageB).toISOString() }), 0.618, undefined, now)
+    expect(b.recency).toBeCloseTo(0.771, 3)
+    expect(b.total).toBeGreaterThan(a.total)
+  })
+
+  it('pertinence 0,618 bat 0,431 quel que soit l’historique (au plafond)', () => {
+    const now = Date.now()
+    const vrai = scoreFact(rowOf({}), 0.618, undefined, now)
+    const intrus = scoreFact(
+      rowOf({ used_count: 10_000, relevance_weight: 1.6, recall_count: 500, last_accessed_at: new Date(now).toISOString() }),
+      0.431,
+      undefined,
+      now,
+    )
+    expect(vrai.total).toBeGreaterThan(intrus.total)
+  })
+})
+
+describe('rappel réel : rappeler ne promeut pas, un retour « useful » oui', () => {
+  let root: string
+  let m: Memoria
+  let instance: string
+  beforeEach(() => {
+    root = mkdtempSync(join(tmpdir(), 'memoria-historique-'))
+    m = Memoria.init({ storageRoot: root, configPath: join(root, 'config.toml'), llm: { extraction: null }, secretsVault: 'aes-vault' })
+    instance = m.pairAssistant({ type: 'claude-code' }).assistant_instance_id
+  })
+  afterEach(() => {
+    m.close()
+    rmSync(root, { recursive: true, force: true })
+  })
+
+  it('30 rappels de A ne le font pas passer devant B ; deux retours « useful » sur A, oui', () => {
+    const a = m.storeFact({ instance, content: 'Le portail Lumen tourne chez Brumehost, contrat Orvane' }).id
+    const b = m.storeFact({ instance, content: 'Le portail Lumen tourne chez Brumehost' }).id
+    const order = () => m.recall({ instance, query: 'portail Lumen Brumehost', preview: true }).items.map(i => i.id)
+    expect(order()[0]).toBe(b)
+    // Rappels qui ne rendent que A : recall_count et last_accessed_at montent pour lui seul.
+    for (let i = 0; i < 30; i++) m.recall({ instance, query: 'contrat Orvane', limit: 1 })
+    m.flushRecallTouches()
+    expect(order()[0]).toBe(b)
+    m.reinforceFacts(instance, [a], true)
+    m.reinforceFacts(instance, [a], true)
+    expect(order()[0]).toBe(a)
   })
 })
 
