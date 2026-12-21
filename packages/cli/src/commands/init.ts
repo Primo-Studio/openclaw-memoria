@@ -6,6 +6,8 @@ import { existsSync } from 'node:fs'
 import { Command, Option } from 'clipanion/lib/advanced/index.js'
 import {
   DEFAULT_CONFIG_PATH,
+  destinationRisk,
+  destinationRiskMessage,
   ensureStorageTree,
   loadConfigFile,
   resolveStorageRoot,
@@ -36,6 +38,10 @@ export class InitCommand extends Command {
 
       // storage_path persisté = tous les clients (MCP, UI, daemon) retrouvent la même racine.
       if (!existing || existing.storage_path !== resolved.storageRoot) {
+        // Un avertissement, pas un refus : une installation qui marche déjà là
+        // (disque réseau assumé) ne doit pas casser à la relance.
+        const risk = destinationRisk(resolved.storageRoot)
+        if (risk) out.write(`⚠ ${destinationRiskMessage(risk, resolved.storageRoot)}\n`)
         saveConfigFile({ ...(existing ?? {}), storage_path: resolved.storageRoot }, configPath)
         out.write(`✓ config écrite : ${configPath}\n`)
       } else {

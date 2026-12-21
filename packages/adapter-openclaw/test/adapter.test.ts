@@ -2,6 +2,9 @@
  * Contrat de l'adaptateur OpenClaw : on mocke l'API de hooks et `fetch`, et on
  * vérifie le mapping hooks → daemon SANS vrai OpenClaw ni vrai daemon.
  */
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   buildActiveContext,
@@ -110,7 +113,22 @@ describe('helpers purs', () => {
 
   it('resolveBaseUrl : daemonUrl explicite gagne et est nettoyé', () => {
     expect(resolveBaseUrl({ daemonUrl: 'http://127.0.0.1:7077/' })).toBe('http://127.0.0.1:7077')
-    expect(resolveBaseUrl({ daemonUrl: undefined, storageRoot: '/tmp/inexistant-memoria-xyz' })).toBeNull()
+    // config.toml inventé : sinon ce test lirait celui de la machine.
+    expect(resolveBaseUrl({ daemonUrl: undefined, storageRoot: '/tmp/inexistant-memoria-xyz' }, '/tmp/inexistant-memoria-xyz.toml')).toBeNull()
+  })
+
+  it('resolveBaseUrl : données déplacées, le nouveau dossier est lu dans config.toml', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'memoria-adapter-'))
+    try {
+      const moved = join(dir, 'nouveau "disque"')
+      mkdirSync(moved)
+      writeFileSync(join(moved, 'daemon.json'), '{"port":4321}')
+      const config = join(dir, 'config.toml')
+      writeFileSync(config, `storage_path = ${JSON.stringify(moved)}\n[autre]\nstorage_path = "/piege"\n`)
+      expect(resolveBaseUrl({ daemonUrl: undefined, storageRoot: join(dir, 'ancien') }, config)).toBe('http://127.0.0.1:4321')
+    } finally {
+      rmSync(dir, { recursive: true, force: true })
+    }
   })
 })
 

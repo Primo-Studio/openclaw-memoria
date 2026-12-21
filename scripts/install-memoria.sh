@@ -23,7 +23,10 @@
 #                     de son clone tant que cette variable n'est pas donnée.
 #   MEMORIA_REPO_URL  dépôt à cloner          (défaut : le dépôt GitHub public)
 #   MEMORIA_REPO_DIR  dossier du dépôt        (défaut $HOME/openclaw-memoria)
-#   MEMORIA_HOME      dossier de données      (défaut $HOME/.memoria/data)
+#   MEMORIA_HOME      dossier de données      (défaut $HOME/.memoria/data), à
+#                     choisir à la PREMIÈRE installation :
+#                       curl -fsSL <adresse> | MEMORIA_HOME="/Volumes/MonDisque/memoria" sh
+#                     Pour en changer ensuite : memoria move --to <dossier>
 #   MEMORIA_BIN_DIR   dossier du raccourci    (défaut $HOME/.local/bin)
 #   MEMORIA_ZSHRC     fichier de profil shell (défaut $HOME/.zshrc)
 set -eu
@@ -37,7 +40,24 @@ BRANCH="${BRANCH_ASKED:-$DEFAULT_BRANCH}"
 # MEMORIA_HOME_REPO = ancien nom, accepté pour compatibilité.
 DEST="${MEMORIA_REPO_DIR:-${MEMORIA_HOME_REPO:-$HOME/openclaw-memoria}}"
 BIN_DIR="${MEMORIA_BIN_DIR:-$HOME/.local/bin}"
-DATA="${MEMORIA_HOME:-$HOME/.memoria/data}"
+# Dossier des données, dans le même ordre que Memoria (packages/core/src/config.ts) :
+# storage_path de config.toml, puis MEMORIA_HOME, puis le défaut. En dur, ce
+# chemin restait sur l'ancien dossier après un `memoria move`. Seul le début du
+# fichier compte (avant la première [section]). Même fonction dans auto-import.sh,
+# watchdog.sh et install-memoria.sh, qui doivent chacun marcher seuls.
+memoria_data_dir() {
+  dir=""
+  if [ -f "$HOME/.memoria/config.toml" ]; then
+    dir="$(sed -n -e '/^[[:space:]]*\[/q' \
+      -e 's/^[[:space:]]*storage_path[[:space:]]*=[[:space:]]*"\(.*\)"[[:space:]]*$/\1/p' \
+      -e "s/^[[:space:]]*storage_path[[:space:]]*=[[:space:]]*'\(.*\)'[[:space:]]*\$/\1/p" \
+      "$HOME/.memoria/config.toml" | head -1 | sed -e 's/\\\(["\\]\)/\1/g')"
+  fi
+  printf '%s' "${dir:-${MEMORIA_HOME:-$HOME/.memoria/data}}"
+}
+# Dossier demandé pour CETTE installation. Une installation existante garde le sien
+# (config.toml l'emporte) : on le dit plus bas, on ne déplace rien en silence.
+HOME_ASKED="${MEMORIA_HOME:-}"
 ZSHRC="${MEMORIA_ZSHRC:-$HOME/.zshrc}"
 OS="$(uname -s)"
 
@@ -66,11 +86,11 @@ if [ "$OS" = "Darwin" ]; then
     printf '\n\033[1;36m▸ %s\033[0m\n' "$(t "Quand l’installation est terminée, laisse cette fenêtre ouverte et recopie la ligne ci-dessous :" "When the installation is done, keep this window open and paste the line below again:")"
     # Un canal choisi à la main est réécrit lui aussi : sans lui, la commande
     # recopiée installerait le canal par défaut.
-    if [ -n "$BRANCH_ASKED" ]; then
-      printf '\n  curl -fsSL https://raw.githubusercontent.com/Primo-Studio/openclaw-memoria/%s/scripts/install-memoria.sh | MEMORIA_BRANCH=%s sh\n\n' "$BRANCH" "$BRANCH"
-    else
-      printf '\n  curl -fsSL https://raw.githubusercontent.com/Primo-Studio/openclaw-memoria/%s/scripts/install-memoria.sh | sh\n\n' "$BRANCH"
-    fi
+    # Idem pour le dossier des données (entre apostrophes : il peut contenir une espace).
+    AGAIN=""
+    [ -z "$BRANCH_ASKED" ] || AGAIN="MEMORIA_BRANCH=$BRANCH "
+    [ -z "$HOME_ASKED" ] || AGAIN="${AGAIN}MEMORIA_HOME='$(printf '%s' "$HOME_ASKED" | sed "s/'/'\\\\''/g")' "
+    printf '\n  curl -fsSL https://raw.githubusercontent.com/Primo-Studio/openclaw-memoria/%s/scripts/install-memoria.sh | %ssh\n\n' "$BRANCH" "$AGAIN"
     exit 0
   fi
 else
@@ -213,6 +233,12 @@ chmod +x "$BIN_DIR/memoria"
 #    bouclait en exit 1 toutes les ~10 s, sur chaque installation neuve.
 say "$(t "Initialisation du stockage…" "Setting up storage…")"
 "$BIN_DIR/memoria" init
+# Lu APRÈS init, qui vient d'écrire le dossier retenu dans config.toml.
+DATA="$(memoria_data_dir)"
+say "$(t "Tes données sont dans : $DATA (pour les déplacer : memoria move --to <dossier>)" "Your data is in: $DATA (to move it: memoria move --to <folder>)")"
+if [ -n "$HOME_ASKED" ] && [ "$(cd "$HOME_ASKED" 2>/dev/null && pwd -P)" != "$(cd "$DATA" 2>/dev/null && pwd -P)" ]; then
+  warn "$(t "Memoria était déjà installé avec ce dossier : MEMORIA_HOME ($HOME_ASKED) n’est pas pris en compte. Pour y déplacer tes données : memoria move --to \"$HOME_ASKED\"" "Memoria was already installed with this folder: MEMORIA_HOME ($HOME_ASKED) is not used. To move your data there: memoria move --to \"$HOME_ASKED\"")"
+fi
 if [ "$OS" = "Darwin" ]; then
   # ⚠️ NON VÉRIFIÉ en conditions neuves (au 28/08). Le label launchd
   #    `fr.primo-studio.memoria` est une constante et `launchctl bootout` est scopé

@@ -148,6 +148,19 @@ describe('install-memoria.sh — parcours complet (outils simulés)', () => {
     expect(stdout).toContain('Relier au hub')
   }, PARCOURS_MS)
 
+  it('installation existante avec un autre dossier : MEMORIA_HOME n’est pas pris en compte, et c’est dit', () => {
+    const { bin, data } = fakeTools('Darwin')
+    const current = join(home, 'donnees actuelles')
+    mkdirSync(join(home, '.memoria'))
+    mkdirSync(current)
+    writeFileSync(join(home, '.memoria', 'config.toml'), `storage_path = "${current}"\n`)
+    const env = { MEMORIA_REPO_DIR: join(home, 'repo'), MEMORIA_BIN_DIR: join(home, 'lbin'), MEMORIA_ZSHRC: join(home, '.zshrc') }
+    const { status, stdout } = runScript({ ...env, MEMORIA_HOME: data }, bin)
+    expect(status).toBe(0)
+    expect(stdout).toContain(`Your data is in: ${current}`)
+    expect(stdout).toContain(`memoria move --to "${data}"`)
+  }, PARCOURS_MS)
+
   it('Linux : init puis « start », pas de launchd', () => {
     const { bin, calls, data } = fakeTools('Linux')
     const { status, stdout } = runScript({ MEMORIA_REPO_DIR: join(home, 'repo'), MEMORIA_HOME: data, MEMORIA_BIN_DIR: join(home, 'lbin'), MEMORIA_ZSHRC: join(home, '.zshrc') }, bin)

@@ -168,16 +168,38 @@ function clampFloat(v: unknown, def: number, min: number, max: number): number {
 }
 
 /**
+ * `storage_path` de config.toml, lu sans analyseur TOML (ce plugin n'a aucune
+ * dépendance) : clé de premier niveau, donc avant la première [section].
+ */
+function configuredStoragePath(configPath: string): string | null {
+  try {
+    const top = readFileSync(configPath, 'utf8').split(/^\s*\[/m)[0]!
+    const m = /^\s*storage_path\s*=\s*(?:("(?:[^"\\]|\\.)*")|'([^']*)')/m.exec(top)
+    if (!m) return null
+    return m[1] ? (JSON.parse(m[1]) as string) : m[2]!
+  } catch {
+    return null
+  }
+}
+
+/**
  * URL de base du daemon : `daemonUrl` explicite, sinon découverte du PORT via le
  * fichier d'état `<storageRoot>/daemon.json` (le port est éphémère côté Memoria).
  * Le token d'instance, lui, vient TOUJOURS de la config (jamais de daemon.json,
  * qui ne contient que le token admin — inutilisable sur /v1/memory/*).
  */
-export function resolveBaseUrl(cfg: Pick<AdapterConfig, 'daemonUrl' | 'storageRoot'>): string | null {
+export function resolveBaseUrl(
+  cfg: Pick<AdapterConfig, 'daemonUrl' | 'storageRoot'>,
+  configPath: string = join(homedir(), '.memoria', 'config.toml'),
+): string | null {
   if (cfg.daemonUrl) return cfg.daemonUrl.replace(/\/+$/, '')
-  const root = cfg.storageRoot ?? join(homedir(), '.memoria', 'data')
-  const statePath = join(root, 'daemon.json')
-  if (!existsSync(statePath)) return null
+  // Le dossier réglé d'abord ; sans daemon dedans, celui que Memoria a noté dans
+  // config.toml : après un `memoria move`, l'ancien chemin ne mène plus à rien.
+  // Le dossier par défaut seulement si rien n'est réglé : ce serait la mémoire
+  // d'une AUTRE installation.
+  const roots = [cfg.storageRoot, configuredStoragePath(configPath) ?? (cfg.storageRoot ? undefined : join(homedir(), '.memoria', 'data'))]
+  const statePath = roots.map(r => (r ? join(r, 'daemon.json') : '')).find(p => p !== '' && existsSync(p))
+  if (!statePath) return null
   try {
     const state = JSON.parse(readFileSync(statePath, 'utf8')) as { port?: number }
     if (typeof state.port === 'number' && state.port > 0) return `http://127.0.0.1:${state.port}`

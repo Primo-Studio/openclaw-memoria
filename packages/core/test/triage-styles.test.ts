@@ -853,18 +853,36 @@ describe('passe styles : mode person', () => {
     // Dédoublonnage lent simulé : 80 ms de calcul synchrone par observation.
     const m = env.m as unknown as { findSemanticDuplicate: (...a: unknown[]) => unknown }
     const original = m.findSemanticDuplicate.bind(env.m)
+    // On COMPTE les tours de boucle entre deux observations au lieu de juger un
+    // chrono : sur une CI chargée, 80 ms de calcul en prenaient 319 et le test
+    // échouait alors que la main était bien rendue.
+    let turns = 0
+    let ticking = true
+    const tick = (): void => {
+      turns++
+      if (ticking) setImmediate(tick)
+    }
+    const turnsAtCall: number[] = []
     m.findSemanticDuplicate = (...a: unknown[]) => {
+      turnsAtCall.push(turns)
       const end = Date.now() + 80
       while (Date.now() < end) {
         /* calcul synchrone */
       }
       return original(...a)
     }
-    const t0 = performance.now()
-    const r = await pass()
-    const total = performance.now() - t0
+    setImmediate(tick)
+    let r
+    try {
+      r = await pass()
+    } finally {
+      ticking = false
+    }
     expect(r.facts_created).toBe(6)
-    expect(r.max_block_ms, `blocage ${r.max_block_ms} ms sur ${Math.round(total)} ms`).toBeLessThan(blockLimit(total))
+    expect(turnsAtCall).toHaveLength(6)
+    for (let i = 1; i < turnsAtCall.length; i++) {
+      expect(turnsAtCall[i], `observation ${i + 1} : la main n’a pas été rendue`).toBeGreaterThan(turnsAtCall[i - 1]!)
+    }
   }, 30_000)
 
   it('personne inconnue ou absente : refus clair, rien ne part', async () => {

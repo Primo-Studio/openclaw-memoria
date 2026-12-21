@@ -19,6 +19,7 @@ import {
   type EngineDegraded,
   type RecallResult,
   type Sensitivity,
+  resolveStorageRoot,
 } from '@memoria/core'
 import { daemonLooksAlive, ensureDaemon, type DaemonState } from '@memoria/daemon'
 import { loadCredentials } from './credentials.js'
@@ -1106,22 +1107,25 @@ export async function serve(opts: ServeOptions): Promise<void> {
       `credentials introuvables pour l'instance ${opts.instanceId} — lance d'abord : memoria-mcp connect --code XXXX-XXXX`,
     )
   }
-  const storageRoot = opts.storageRoot ?? creds.storage_root
+  // Relu à CHAQUE connexion : les identifiants gardent le dossier du jour de la
+  // connexion, et `memoria move` a pu déplacer les données depuis, même pendant
+  // cette session (`resolveStorageRoot` mène l'ancien dossier au nouveau).
+  const root = (): string => resolveStorageRoot({ storageRoot: opts.storageRoot ?? creds.storage_root }).storageRoot
 
   const connect = async (): Promise<DaemonGateway> => {
     // ensureDaemon = la « UNE tentative » : réutilise un daemon vivant, sinon
     // en démarre un détaché et attend son health (15 s max).
-    const state = await ensureDaemon({ storageRoot })
+    const state = await ensureDaemon({ storageRoot: root() })
     return new HttpDaemonGateway(state, creds.instance_token)
   }
 
   const tracker = new ActiveContextTracker()
   tracker.autoDetect() // contexte repo connu dès le démarrage
 
-  const peek = (): DaemonGateway | null => liveDaemonGateway(storageRoot, creds.instance_token)
+  const peek = (): DaemonGateway | null => liveDaemonGateway(root(), creds.instance_token)
 
   const { server } = buildServer({ instanceId: opts.instanceId, tracker, connect, peek })
   await server.connect(new StdioServerTransport())
   // stderr uniquement : stdout est le canal JSON-RPC
-  console.error(`[memoria-mcp] serveur stdio prêt (instance ${opts.instanceId}, storage ${storageRoot})`)
+  console.error(`[memoria-mcp] serveur stdio prêt (instance ${opts.instanceId}, storage ${root()})`)
 }

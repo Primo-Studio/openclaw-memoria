@@ -39,12 +39,14 @@ export {
   saveConfigFile,
   defaultStorageRoot,
   moveStorage,
+  checkMove,
+  resolveAbs,
   isEnabled,
   setEnabled,
   DEFAULT_CONFIG_PATH,
 } from './config.js'
-export type { MemoriaConfig, ResolvedConfig, ResolveOptions } from './config.js'
-export { AUTOSTART_LABEL, autostartStatus, buildPlist, reloadService, enableAutostart, disableAutostart, servicePath, autostartStorageRoot, kickstartService, storageRootFromPlist } from './control/autostart.js'
+export type { MemoriaConfig, MoveOps, ResolvedConfig, ResolveOptions } from './config.js'
+export { AUTOSTART_LABEL, autostartStatus, buildPlist, reloadService, enableAutostart, disableAutostart, servicePath, autostartStorageRoot, kickstartService, storageRootFromPlist, plistWithStorageRoot, unloadAutostart, retargetAutostart } from './control/autostart.js'
 export type { AutostartSpec, AutostartStatus, LaunchctlOps } from './control/autostart.js'
 export { RegistryStore } from './storage/registry.js'
 export { factOrigin, originLabel, needsCaution } from './engine/origin.js'
@@ -54,6 +56,8 @@ export type { ContentStoreOptions, FactRow, InsertFactInput, FtsHit, FtsSearchOp
 export { runMigrations, schemaVersion } from './storage/migrations.js'
 export type { Migration } from './storage/migrations.js'
 export { isOnNetworkVolume } from './storage/network-guard.js'
+export { destinationRisk, destinationRiskMessage } from './storage/destination.js'
+export type { DestinationProbe, DestinationRisk } from './storage/destination.js'
 export { openDatabase } from './storage/sqlite.js'
 export * from './types.js'
 export * from './secrets/types.js'

@@ -20,7 +20,7 @@ set -u
 # Tout reste surchargeable par l'environnement : c'est aussi ce qui rend le
 # script TESTABLE sans daemon réel ni ~/.memoria.
 #   MEMORIA_NODE      binaire node          MEMORIA_REPO_DIR  dépôt (CLI construite)
-#   MEMORIA_CLI       bin.js de la CLI      MEMORIA_HOME      dossier de données (daemon.json)
+#   MEMORIA_CLI       bin.js de la CLI      MEMORIA_HOME      dossier de données, si config.toml n'en dit rien
 #   MEMORIA_AUTO_IMPORT_LOG  journal
 #   MEMORIA_AUTO_IMPORT_POLL_S      sonde « import en cours ? » toutes les N s (défaut 10)
 #   MEMORIA_AUTO_IMPORT_MAX_WAIT_S  attente max d'un import concurrent (défaut 7200 = 2 h)
@@ -96,7 +96,22 @@ NODE="$(find_node || true)"
 # Racine du dépôt = dossier parent de scripts/, où vit ce script.
 ROOT="${MEMORIA_REPO_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." 2>/dev/null && pwd -P)}"
 CLI="${MEMORIA_CLI:-$ROOT/packages/cli/dist/bin.js}"
-DATA="${MEMORIA_HOME:-$HOME/.memoria/data}"
+# Dossier des données, dans le même ordre que Memoria (packages/core/src/config.ts) :
+# storage_path de config.toml, puis MEMORIA_HOME, puis le défaut. En dur, ce
+# chemin restait sur l'ancien dossier après un `memoria move`. Seul le début du
+# fichier compte (avant la première [section]). Même fonction dans auto-import.sh,
+# watchdog.sh et install-memoria.sh, qui doivent chacun marcher seuls.
+memoria_data_dir() {
+  dir=""
+  if [ -f "$HOME/.memoria/config.toml" ]; then
+    dir="$(sed -n -e '/^[[:space:]]*\[/q' \
+      -e 's/^[[:space:]]*storage_path[[:space:]]*=[[:space:]]*"\(.*\)"[[:space:]]*$/\1/p' \
+      -e "s/^[[:space:]]*storage_path[[:space:]]*=[[:space:]]*'\(.*\)'[[:space:]]*\$/\1/p" \
+      "$HOME/.memoria/config.toml" | head -1 | sed -e 's/\\\(["\\]\)/\1/g')"
+  fi
+  printf '%s' "${dir:-${MEMORIA_HOME:-$HOME/.memoria/data}}"
+}
+DATA="$(memoria_data_dir)"
 LOG="${MEMORIA_AUTO_IMPORT_LOG:-$HOME/.memoria/auto-import.log}"
 POLL_S="${MEMORIA_AUTO_IMPORT_POLL_S:-10}"
 MAX_WAIT_S="${MEMORIA_AUTO_IMPORT_MAX_WAIT_S:-7200}"

@@ -47,7 +47,20 @@ Without an engine, Memoria records conversations but extracts **no memories**: t
 - `memoria --version`: the installed version.
 - `memoria owner set --name "…" --context "…"`: tell Memoria who you are (also in Sharing), so it can spot the memories about you. Nothing is hard-coded: without it, only generic words count.
 
-All the data lives in `~/.memoria/data`, and `memoria export` writes your memories to Markdown files. A one-click backup and restore, and a notice when a new version is out, are not there yet ([`docs/v3/TODO.md`](docs/v3/TODO.md)).
+### Where your data lives
+
+Everything stays on your machine, in `~/.memoria/data` unless you say otherwise.
+
+- **Choose the folder when you install:** put `MEMORIA_HOME` before `sh`:
+
+  ```sh
+  curl -fsSL https://raw.githubusercontent.com/Primo-Studio/openclaw-memoria/stable/scripts/install-memoria.sh | MEMORIA_HOME="/Volumes/MyDisk/memoria" sh
+  ```
+
+- **Move it later, whenever you want:** `memoria move --to /Volumes/MyDisk/memoria`. Memoria stops, moves everything, then starts again at the new location, including at the next login. Connected agents and the automatic import follow. To another disk, the old folder is removed only once the copy has been checked.
+- Pick a disk that is always plugged in when you work. Synced folders (iCloud Drive, Dropbox) and network volumes are refused by `memoria move`: they can damage the databases.
+
+`memoria export` writes your memories to Markdown files. A one-click backup and restore, and a notice when a new version is out, are not there yet ([`docs/v3/TODO.md`](docs/v3/TODO.md)).
 
 📖 **Installing on another Mac and updating it afterwards:** [`docs/v3/INSTALLER-ET-METTRE-A-JOUR.md`](docs/v3/INSTALLER-ET-METTRE-A-JOUR.md) (in French: real prerequisites, measured timings, what to do when it goes wrong).
 

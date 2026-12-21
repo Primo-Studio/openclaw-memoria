@@ -474,18 +474,31 @@ Cinq points :
 ## 13. Sauvegarder, déplacer, désinstaller
 
 **Sauvegarder** : il n'existe **pas encore** de commande de sauvegarde. Le dossier à copier est
-`~/.memoria`, service arrêté (`memoria stop`) pour obtenir une copie cohérente.
+`~/.memoria`, service arrêté (`memoria stop`) pour obtenir une copie cohérente. Si les données ont été mises
+ailleurs, copier aussi leur dossier (`storage_path` dans `~/.memoria/config.toml`).
 
 > ⚠️ Ne pas se contenter de copier le dossier ailleurs et de le rouvrir : le registre interne retient
 > des chemins **absolus**, et une copie ouverte telle quelle irait travailler sur les bases
 > d'origine. Une vraie commande de sauvegarde/restauration est au [`TODO.md`](TODO.md) — c'est le
 > manque dont les conséquences seraient les plus irréversibles.
 
-**Déplacer** le stockage vers un autre disque :
+**Choisir** le dossier des données dès l'installation : `MEMORIA_HOME` devant `sh`.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/Primo-Studio/openclaw-memoria/stable/scripts/install-memoria.sh | MEMORIA_HOME="/Volumes/MonDisque/memoria" sh
+```
+
+**Déplacer** les données ensuite, quand on veut :
 
 ```sh
 memoria move --to /chemin/du/nouveau/dossier
 ```
+
+Le service s'arrête, les données bougent, le service repart au nouvel endroit, y compris à la prochaine
+ouverture de session. Les agents connectés et l'import automatique suivent. Vers un autre disque, l'ancien
+dossier n'est retiré qu'une fois la copie vérifiée ; si le déplacement échoue, Memoria repart sur l'ancien.
+Un dossier synchronisé (iCloud Drive, Dropbox) ou un volume réseau est refusé : il peut abîmer les bases.
+Sur un disque externe, Memoria ne marche que si le disque est branché.
 
 **Arrêter** temporairement : `memoria stop`. **Relancer** : `memoria start`.
 

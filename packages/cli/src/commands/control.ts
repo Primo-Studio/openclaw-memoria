@@ -9,27 +9,33 @@
  * l'arrête lui-même proprement avant de bouger les fichiers.
  */
 import { Command, Option } from 'clipanion/lib/advanced/index.js'
-import { autostartStatus, disableAutostart, enableAutostart, moveStorage, setEnabled } from '@memoria/core'
+import { rmSync } from 'node:fs'
+import { resolve } from 'node:path'
 import {
+  autostartStatus,
+  autostartStorageRoot,
+  checkMove,
+  disableAutostart,
+  enableAutostart,
+  moveStorage,
+  resolveAbs,
+  retargetAutostart,
+  setEnabled,
+  storagePaths,
+  unloadAutostart,
+} from '@memoria/core'
+import {
+  acquireLock,
   currentVersion,
+  daemonLooksAlive,
   daemonProgramArguments,
   ensureDaemon,
   pullAndBuild,
-  readDaemonState,
   scheduleRestart,
   waitForDaemon,
   waitForExit,
 } from '@memoria/daemon'
 import { fail, findAliveDaemon, resolveCommon } from '../index.js'
-
-function pidAlive(pid: number): boolean {
-  try {
-    process.kill(pid, 0)
-    return true
-  } catch {
-    return false
-  }
-}
 
 export class EnableCommand extends Command {
   static override paths = [['enable']]
@@ -74,13 +80,13 @@ export class DisableCommand extends Command {
 }
 
 /** Arrêt propre d'un daemon par pid : SIGTERM puis attente de la mort (≤ 5 s). */
-async function stopDaemonPid(pid: number): Promise<boolean> {
+async function stopDaemonPid(pid: number, timeoutMs = 5_000): Promise<boolean> {
   try {
     process.kill(pid, 'SIGTERM')
   } catch {
     return true // déjà mort
   }
-  return waitForExit(pid, 5_000)
+  return waitForExit(pid, timeoutMs)
 }
 
 /**
@@ -245,36 +251,107 @@ export class UpdateCommand extends Command {
   }
 }
 
+/**
+ * `memoria move` : arrêt, déplacement, redémarrage au nouvel endroit.
+ *
+ * Le bug d'origine : seul config.toml changeait. Le fichier launchd portait
+ * toujours l'ancien dossier, et l'ouverture de session suivante relançait
+ * Memoria dessus, vide.
+ */
 export class MoveCommand extends Command {
   static override paths = [['move']]
   static override usage = Command.Usage({
-    description: 'Déplace TOUTE la mémoire vers un nouvel emplacement (ex. clé USB) et met à jour config.toml.',
-    details: 'Le daemon est arrêté automatiquement (les DB ne peuvent bouger ouvertes), puis « memoria start » le relancera au nouvel emplacement.',
+    description: 'Déplace TOUTE la mémoire vers un autre dossier ou disque, puis relance Memoria au nouvel endroit.',
+    details:
+      'Le service s’arrête pendant le déplacement et repart tout seul au nouvel emplacement, y compris au prochain démarrage. ' +
+      'Vers un autre disque, l’ancien dossier n’est retiré qu’une fois la copie vérifiée. ' +
+      'Refusés : un dossier synchronisé (iCloud Drive, Dropbox) ou un volume réseau, qui peuvent abîmer les bases.',
+    examples: [['Vers un disque externe', 'memoria move --to /Volumes/MonDisque/memoria']],
   })
   to = Option.String('--to', { required: true, description: 'Dossier de destination (vide ou inexistant)' })
   storageRoot = Option.String('--storage-root', { description: 'Racine du stockage source' })
   config = Option.String('--config', { description: 'Fichier de découverte' })
 
+  /** Injectables pour les tests : jamais le vrai launchctl (son étiquette est la même pour tous les dossiers). */
+  autostartRootFn: () => string | null = () => autostartStorageRoot()
+  unloadAutostartFn: () => boolean = () => unloadAutostart()
+  retargetAutostartFn: (storageRoot: string) => void = root => retargetAutostart(root)
+  stopDaemonFn: (pid: number) => Promise<boolean> = pid => stopDaemonPid(pid, 20_000)
+  ensureDaemonFn: typeof ensureDaemon = ensureDaemon
+  waitForDaemonFn: typeof waitForDaemon = waitForDaemon
+  moveStorageFn: typeof moveStorage = moveStorage
+  startTimeoutMs = 30_000
+
   override async execute(): Promise<number> {
     const out = this.context.stdout
-    const opts = { storageRoot: this.storageRoot, configPath: this.config }
+    let restore: (() => Promise<void>) | null = null
+    let release: (() => void) | null = null
     try {
-      const { storageRoot, configPath } = resolveCommon(opts)
-      // 1) arrêter le daemon s'il vit (sinon DB ouvertes = déplacement risqué)
-      const state = readDaemonState(storageRoot)
-      if (state && pidAlive(state.pid)) {
-        out.write(`Arrêt du daemon (pid ${state.pid}) avant déplacement…\n`)
-        process.kill(state.pid, 'SIGTERM')
-        const deadline = Date.now() + 5_000
-        while (Date.now() < deadline && pidAlive(state.pid)) await new Promise(r => setTimeout(r, 100))
-        if (pidAlive(state.pid)) return fail(this.context.stderr, `move : le daemon (pid ${state.pid}) ne s’est pas arrêté — réessaie après « memoria stop ».`)
+      const { storageRoot: from, configPath } = resolveCommon({ storageRoot: this.storageRoot, configPath: this.config })
+      const to = resolveAbs(this.to)
+      // Tout ce qui peut être refusé l'est AVANT d'arrêter le service.
+      checkMove(from, to)
+
+      const serviceRoot = this.autostartRootFn()
+      const underLaunchd = serviceRoot !== null && resolve(serviceRoot) === from
+      const running = daemonLooksAlive(from)
+      const start = async (root: string): Promise<void> => {
+        if (underLaunchd) {
+          this.retargetAutostartFn(root)
+          if (!(await this.waitForDaemonFn(root, this.startTimeoutMs))) {
+            throw new Error('le service est rechargé mais ne répond pas encore (voir « memoria doctor » et ~/Library/Logs/memoria.err.log)')
+          }
+        } else if (running) {
+          await this.ensureDaemonFn({ storageRoot: root, configPath })
+        }
       }
-      // 2) déplacer + réécrire config.toml
-      const { from, to } = moveStorage({ from: storageRoot, to: this.to, configPath })
-      out.write(`✓ Mémoire déplacée :\n  de : ${from}\n  à  : ${to}\nconfig.toml mis à jour. Lance « memoria start » pour redémarrer au nouvel emplacement.\n`)
+
+      if (running || underLaunchd) out.write('Arrêt de Memoria le temps du déplacement…\n')
+      restore = () => start(from)
+      if (running && !(await this.stopDaemonFn(running.pid))) {
+        restore = null // il tourne toujours : rien à relancer
+        throw new Error(`Memoria (pid ${running.pid}) ne s’est pas arrêté, rien n’a bougé. Réessaie après « memoria stop »`)
+      }
+      if (underLaunchd && !this.unloadAutostartFn()) throw new Error('launchd n’a pas arrêté le service, rien n’a bougé. Réessaie dans une minute')
+      // Le verrou du daemon, tenu pendant toute la copie : un agent ouvert qui
+      // cherche sa mémoire à cet instant ne peut pas en relancer un ici.
+      release = acquireLock(from)
+      if (!release) throw new Error('un autre Memoria vient de démarrer sur ces données, rien n’a bougé. Ferme tes agents, puis réessaie')
+
+      out.write('Déplacement des données…\n')
+      const moved = this.moveStorageFn({ from, to, configPath })
+      restore = null
+      // Après un renommage, daemon.lock (le nôtre) et daemon.json ont suivi.
+      rmSync(storagePaths(to).daemonLock, { force: true })
+      rmSync(storagePaths(to).daemonState, { force: true })
+      out.write(`✓ Mémoire déplacée :\n  de : ${from}\n  à  : ${to}\n`)
+      if (moved.leftover) out.write(`⚠ L’ancien dossier n’a pas pu être retiré en entier : ${moved.leftover}. Il ne sert plus, tu peux le supprimer.\n`)
+      if (serviceRoot !== null && !underLaunchd) {
+        out.write(`⚠ Le lancement automatique vise un autre dossier (${serviceRoot}) et n’a pas été changé. Pour qu’il suive celui-ci : memoria autostart on\n`)
+      }
+
+      try {
+        await start(to)
+      } catch (err) {
+        return fail(this.context.stderr, `move : les données sont bien dans ${to}, mais Memoria n’a pas redémarré : ${(err as Error).message}. Lance « memoria start ».`)
+      }
+      out.write(
+        running || underLaunchd
+          ? '✓ Memoria tourne au nouvel emplacement. Tes agents connectés le suivent tout seuls.\n'
+          : 'Memoria était arrêté : lance « memoria start » quand tu veux.\n',
+      )
       return 0
     } catch (err) {
-      return fail(this.context.stderr, `move : ${(err as Error).message}`)
+      release?.()
+      let after = ''
+      if (restore) {
+        try {
+          await restore()
+        } catch (again) {
+          after = ` Memoria n’a pas pu être relancé à l’ancien emplacement (${(again as Error).message}) : lance « memoria start ».`
+        }
+      }
+      return fail(this.context.stderr, `move : ${(err as Error).message.replace(/\.$/, '')}.${after}`)
     }
   }
 }

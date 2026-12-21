@@ -198,6 +198,24 @@ export function storageRootFromPlist(xml: string): string | null {
   return m ? xmlUnescape(m[1]!) : null
 }
 
+/**
+ * Le même plist, visant un autre dossier de données : `--storage-root` et le
+ * dossier de travail (launchd refuse de lancer un service dont le dossier de
+ * travail n'existe plus). On MODIFIE le fichier au lieu de le régénérer : node,
+ * PATH, `--config` et les réglages faits à la main restent.
+ */
+export function plistWithStorageRoot(xml: string, storageRoot: string): string {
+  const old = storageRootFromPlist(xml)
+  if (old === null) throw new Error('lancement auto : fichier sans --storage-root')
+  const value = xmlEscape(storageRoot)
+  // Remplacements par fonction : un « $ » du chemin serait interprété sinon.
+  return xml
+    .replace(/(<string>--storage-root<\/string>\s*<string>)[^<]*(<\/string>)/, (_, a: string, b: string) => a + value + b)
+    .replace(/(<key>WorkingDirectory<\/key>\s*<string>)([^<]*)(<\/string>)/, (all, a: string, wd: string, b: string) =>
+      xmlUnescape(wd) === old ? a + value + b : all,
+    )
+}
+
 /** Racine de stockage du service installé, null si pas de plist / illisible. */
 export function autostartStorageRoot(label: string = AUTOSTART_LABEL): string | null {
   const path = plistPath(label)
@@ -356,6 +374,29 @@ export function enableAutostart(spec: AutostartSpec): AutostartStatus {
 
   reloadService(realOps(process.getuid?.() ?? 501, label, path))
   return autostartStatus(label)
+}
+
+/**
+ * Décharge le service SANS retirer son fichier (le temps de déplacer les
+ * données). Tant qu'il est chargé, un agent peut le relancer (`kickstart`) au
+ * milieu de la copie. false si launchd ne l'a pas lâché.
+ */
+export function unloadAutostart(label: string = AUTOSTART_LABEL): boolean {
+  if (platform() !== 'darwin' || !isLoaded(label)) return true
+  const ops = realOps(process.getuid?.() ?? 501, label, plistPath(label))
+  try {
+    ops.bootout()
+  } catch {
+    /* déjà en cours de déchargement : l'attente tranche */
+  }
+  return waitFor(ops, false, 2 * UNLOAD_TIMEOUT_MS)
+}
+
+/** Fait viser `storageRoot` au service installé, puis le recharge. Lève s'il n'est pas chargé au retour. */
+export function retargetAutostart(storageRoot: string, label: string = AUTOSTART_LABEL): void {
+  const path = plistPath(label)
+  writeFileSync(path, plistWithStorageRoot(readFileSync(path, 'utf8'), storageRoot), 'utf8')
+  reloadService(realOps(process.getuid?.() ?? 501, label, path))
 }
 
 /** Décharge et supprime le LaunchAgent (idempotent). */

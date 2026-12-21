@@ -21,7 +21,7 @@
 set -u
 
 # Tout est surchargeable par l'environnement (testable sans daemon réel).
-#   MEMORIA_HOME                 dossier de données (daemon.json)
+#   MEMORIA_HOME                 dossier de données, si config.toml n'en dit rien
 #   MEMORIA_WATCHDOG_STATE       compteur d'échecs consécutifs
 #   MEMORIA_WATCHDOG_LOG         journal
 #   MEMORIA_WATCHDOG_TIMEOUT_S   délai d'une sonde (défaut 10)
@@ -35,7 +35,22 @@ set -u
 #   MEMORIA_WATCHDOG_OLLAMA_START    commande de relance (défaut : open -g -j -a Ollama, macOS)
 #   MEMORIA_WATCHDOG_OLLAMA_STATE    heure de la dernière relance
 #   MEMORIA_WATCHDOG_OLLAMA_REPEAT_S délai minimal entre deux relances (défaut 3600 = 1 h)
-DATA="${MEMORIA_HOME:-$HOME/.memoria/data}"
+# Dossier des données, dans le même ordre que Memoria (packages/core/src/config.ts) :
+# storage_path de config.toml, puis MEMORIA_HOME, puis le défaut. En dur, ce
+# chemin restait sur l'ancien dossier après un `memoria move`. Seul le début du
+# fichier compte (avant la première [section]). Même fonction dans auto-import.sh,
+# watchdog.sh et install-memoria.sh, qui doivent chacun marcher seuls.
+memoria_data_dir() {
+  dir=""
+  if [ -f "$HOME/.memoria/config.toml" ]; then
+    dir="$(sed -n -e '/^[[:space:]]*\[/q' \
+      -e 's/^[[:space:]]*storage_path[[:space:]]*=[[:space:]]*"\(.*\)"[[:space:]]*$/\1/p' \
+      -e "s/^[[:space:]]*storage_path[[:space:]]*=[[:space:]]*'\(.*\)'[[:space:]]*\$/\1/p" \
+      "$HOME/.memoria/config.toml" | head -1 | sed -e 's/\\\(["\\]\)/\1/g')"
+  fi
+  printf '%s' "${dir:-${MEMORIA_HOME:-$HOME/.memoria/data}}"
+}
+DATA="$(memoria_data_dir)"
 STATE="${MEMORIA_WATCHDOG_STATE:-$HOME/.memoria/watchdog.state}"
 LOG="${MEMORIA_WATCHDOG_LOG:-$HOME/.memoria/watchdog.log}"
 TIMEOUT_S="${MEMORIA_WATCHDOG_TIMEOUT_S:-10}"

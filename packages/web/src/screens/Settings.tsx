@@ -1017,10 +1017,7 @@ function StorageCard({ doctor }: { doctor: DoctorReport | null }) {
           {t('settings.storage.desc.after')}
         </p>
         <CommandBlock text={moveCmd} copyLabel={t('settings.storage.copyCommand')} />
-        <p className="text-sm text-muted-foreground">
-          {t('settings.storage.restart.before')}
-          <code className="rounded bg-muted px-1 py-0.5 text-xs">memoria start</code> {t('settings.storage.restart.after')}
-        </p>
+        <p className="text-sm text-muted-foreground">{t('settings.storage.restart')}</p>
       </div>
     </SectionCard>
   )

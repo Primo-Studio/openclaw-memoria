@@ -58,6 +58,15 @@ publiées. Pour suivre le développement au jour le jour, ajoutez `MEMORIA_BRANC
   d'accès.
 - Un journal montre ce qui a quitté la machine.
 
+**Vos données, où vous voulez**
+- Choisissez leur dossier dès l'installation, avec `MEMORIA_HOME` devant `sh` :
+  `curl … | MEMORIA_HOME="/Volumes/MonDisque/memoria" sh`.
+- Changez-en quand vous voulez : `memoria move --to <dossier>`. Memoria s'arrête, déplace tout, puis
+  repart au nouvel endroit, y compris à la prochaine ouverture de session. Les agents connectés et
+  l'import automatique suivent. Avant, le démarrage automatique revenait sur l'ancien dossier, vide.
+- Vers un autre disque, l'ancien dossier n'est retiré qu'une fois la copie vérifiée. Un dossier
+  synchronisé (iCloud Drive, Dropbox) ou un volume réseau est refusé : il peut abîmer les données.
+
 **Une mémoire plus fiable**
 - Épingler un souvenir, lui donner une date d'expiration.
 - Chaque souvenir rappelé indique pourquoi il remonte et s'il est contesté ou remplacé.
@@ -181,7 +190,8 @@ publiées. Pour suivre le développement au jour le jour, ajoutez `MEMORIA_BRANC
 
 #### Problèmes connus
 
-- Pas encore de commande de sauvegarde ni de restauration : copiez `~/.memoria`, service arrêté.
+- Pas encore de commande de sauvegarde ni de restauration : copiez `~/.memoria`, service arrêté
+  (et le dossier des données, si vous l'avez mis ailleurs).
 - Aucune notification quand une nouvelle version sort.
 - Le démarrage automatique à l'ouverture de session n'a pas encore été vérifié sur un Mac neuf.
 - L'installateur ne met pas en place tout seul l'import automatique ni la surveillance du service : il
@@ -191,7 +201,7 @@ publiées. Pour suivre le développement au jour le jour, ajoutez `MEMORIA_BRANC
 - Sous Linux, pas de démarrage automatique : lancez `memoria start` après chaque redémarrage.
 - L'app de barre des menus n'est pas encore notarisée par Apple. Elle n'est pas nécessaire :
   l'installateur ne l'installe pas.
-- Le rappel peut encore placer un souvenir hors sujet devant les bons. Un correctif est en cours.
+- Le rappel peut encore placer un souvenir hors sujet devant les bons, mais nettement moins qu'avant.
 
 ### English
 
@@ -239,6 +249,15 @@ day-to-day development instead, put `MEMORIA_BRANCH=memoria-v1` before `sh` in t
   ["admin"]`): those memories stay in the agent's private memory and never enter the team space.
 - Secrets are masked before anything leaves: one-time codes, IBANs, card numbers, access tokens.
 - A log shows what left the machine.
+
+**Your data, wherever you want it**
+- Choose its folder when you install, with `MEMORIA_HOME` before `sh`:
+  `curl … | MEMORIA_HOME="/Volumes/MyDisk/memoria" sh`.
+- Change it whenever you want: `memoria move --to <folder>`. Memoria stops, moves everything, then starts
+  again at the new location, including at the next login. Connected agents and the automatic import
+  follow. Before, the automatic start went back to the old, empty folder.
+- To another disk, the old folder is removed only once the copy has been checked. A synced folder (iCloud
+  Drive, Dropbox) or a network volume is refused: it can damage the data.
 
 **A more reliable memory**
 - Pin a memory, or give it an expiry date.
