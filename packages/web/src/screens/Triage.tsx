@@ -15,7 +15,7 @@
  * partent jamais à une IA ; ils ont leur onglet, à revoir à la main.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Ban, Check, CheckSquare, ChevronDown, CircleStop, Gauge, Lightbulb, Play, Share2, ShieldCheck, SlidersHorizontal, Square, Tags } from 'lucide-react'
+import { Ban, Check, CheckSquare, ChevronDown, CircleStop, Gauge, Lightbulb, MoreHorizontal, Play, Share2, ShieldCheck, SlidersHorizontal, Square, Tags } from 'lucide-react'
 import { toast } from 'sonner'
 import {
   TRIAGE_GENRES,
@@ -55,7 +55,7 @@ import {
 } from '../components/ui/alert-dialog'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '../components/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '../components/ui/dropdown-menu'
 import { Input } from '../components/ui/input'
 import { Progress } from '../components/ui/progress'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
@@ -682,7 +682,9 @@ function TriageList({
     )
   }
   return (
-    <section aria-label={t('triage.list_label')} className="flex flex-col gap-3">
+    // Sans `gap-3` (21/12/2026) : il s'ajoutait sous le titre de la liste
+    // (« 5 souvenirs »), qui gère déjà son propre espace (MemListCount).
+    <section aria-label={t('triage.list_label')} className="flex flex-col">
       {error && <ErrorBanner message={error} onRetry={onRetry} />}
       <MemListCount
         label={items.length > 1 ? t('triage.count_plural', { count: formatNumber(items.length) }) : t('triage.count', { count: items.length })}
@@ -693,7 +695,7 @@ function TriageList({
           {allSelected ? t('selection.unselect_all') : t('selection.select_all')}
         </Button>
       </MemListCount>
-      {tab === 'sensible' && <p className="text-sm text-muted-foreground">{t('triage.sensitive_hint')}</p>}
+      {tab === 'sensible' && <p className="mb-2 text-sm text-muted-foreground">{t('triage.sensitive_hint')}</p>}
       <ul className="flex flex-col gap-3">
         {items.map(item => (
           <li key={item.fact_id}>
@@ -834,9 +836,45 @@ export function TriageCard({
           {onShare && !item.sensible && (
             <Button variant="ghost" size="sm" disabled={busy} onClick={onShare} title={t('triage.action.share_title')}>
               <Share2 aria-hidden="true" />
-              {t('triage.action.share')}
+              <span className="sm:hidden">{t('triage.action.share_short')}</span>
+              <span className="max-sm:hidden">{t('triage.action.share')}</span>
             </Button>
           )}
+          {/* Téléphone (21/12/2026) : quatre boutons passaient sur deux rangées de
+              44 px, et la 2e flottait plus loin de la 1re que la 1re des pastilles
+              (37 px contre 31). « Corriger » et « Marquer faux » vont dans un menu
+              « … » : une seule rangée, l'action principale reste en vue. */}
+          {(onCorrect || (onFalse && item.verdict !== 'faux')) && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="ghost" size="sm" className="max-sm:w-11 sm:hidden" disabled={busy} aria-label={t('triage.action.more')} title={t('triage.action.more')}>
+                  <MoreHorizontal aria-hidden="true" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                {onCorrect && (
+                  <>
+                    <DropdownMenuLabel>{t('triage.action.correct_label')}</DropdownMenuLabel>
+                    {TRIAGE_GENRES.filter(g => g !== item.genre).map(g => (
+                      <DropdownMenuItem key={g} onSelect={() => onCorrect(g)}>
+                        {t(`triage.genre.${g}`)}
+                      </DropdownMenuItem>
+                    ))}
+                  </>
+                )}
+                {onFalse && item.verdict !== 'faux' && (
+                  <>
+                    {onCorrect && <DropdownMenuSeparator />}
+                    <DropdownMenuItem variant="destructive" onSelect={onFalse}>
+                      <Ban aria-hidden="true" />
+                      {t('triage.action.mark_false')}
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
+          <span className="contents max-sm:hidden">
           {onCorrect && (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
@@ -862,6 +900,7 @@ export function TriageCard({
               {t('triage.action.mark_false')}
             </Button>
           )}
+          </span>
         </>
       }
     >

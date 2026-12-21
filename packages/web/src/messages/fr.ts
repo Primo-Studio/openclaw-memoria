@@ -1718,6 +1718,8 @@ export const fr: Messages = {
   'triage.action.validate_selected': 'Valider la sélection',
   'triage.action.share': 'Partager à toutes les IA',
   'triage.action.share_title': 'Valide si besoin, puis rend ce souvenir lisible par toutes tes IA.',
+  'triage.action.share_short': 'Partager',
+  'triage.action.more': 'Autres actions',
   'triage.action.mark_false': 'Marquer faux',
   'triage.action.validate': 'Valider',
   'triage.action.correct': 'Corriger le genre',

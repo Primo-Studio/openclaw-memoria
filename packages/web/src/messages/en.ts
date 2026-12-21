@@ -1716,6 +1716,8 @@ export const en: Messages = {
   'triage.action.validate_selected': 'Validate selection',
   'triage.action.share': 'Share with all AIs',
   'triage.action.share_title': 'Validates it if needed, then makes this memory readable by all your AIs.',
+  'triage.action.share_short': 'Share',
+  'triage.action.more': 'More actions',
   'triage.action.mark_false': 'Mark wrong',
   'triage.action.validate': 'Validate',
   'triage.action.correct': 'Correct the kind',

@@ -1716,6 +1716,8 @@ export const de: Messages = {
   'triage.action.validate_selected': 'Auswahl bestätigen',
   'triage.action.share': 'Mit allen KIs teilen',
   'triage.action.share_title': 'Bestätigt sie bei Bedarf und macht diese Erinnerung für all deine KIs lesbar.',
+  'triage.action.share_short': 'Teilen',
+  'triage.action.more': 'Weitere Aktionen',
   'triage.action.mark_false': 'Als falsch markieren',
   'triage.action.validate': 'Bestätigen',
   'triage.action.correct': 'Art korrigieren',
