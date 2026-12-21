@@ -99,7 +99,9 @@ publiées. Pour suivre le développement au jour le jour, ajoutez `MEMORIA_BRANC
 
 **Rapidité et stabilité**
 - Sur macOS, le service tourne avec la priorité d'une application au lieu d'être bridé comme un service
-  de fond : un rappel qui pouvait prendre 30 s quand le disque était occupé répond en une seconde.
+  de fond. Mesuré sur une copie de données réelles, pendant qu'un autre programme lisait le disque : un
+  rappel à froid est passé d'environ 50 s à environ 1,2 s. C'est la cause probable des rappels de 25 à
+  30 s observés, que le nouveau relevé permettra de confirmer.
 - L'écran des récurrences s'affiche tout de suite : le calcul se fait après, borné, au plus toutes les
   6 heures (il pouvait figer le service deux minutes sur une grosse mémoire).
 - Chaque rappel note le temps de processeur et les attentes, pour savoir si une lenteur vient du calcul,
@@ -276,8 +278,10 @@ day-to-day development instead, put `MEMORIA_BRANCH=memoria-v1` before `sh` in t
   changes or commits.
 
 **Speed and stability**
-- On macOS, the service runs with an app's priority instead of being throttled like a background job: a
-  recall that could take 30 s while the disk was busy now answers in about a second.
+- On macOS, the service runs with an app's priority instead of being throttled like a background job.
+  Measured on a copy of real data while another program was reading the disk: a cold recall went from
+  about 50 s to about 1.2 s. This is the likely cause of the 25 to 30 s recalls seen in use, which the
+  new logging will confirm.
 - The recurrences screen shows up at once: the detection runs afterwards, bounded, at most every 6 hours
   (it could freeze the service for two minutes on a large memory).
 - Every recall logs its CPU time and its waits, so a slowdown can be traced to computing, disk or a lock.
