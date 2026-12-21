@@ -57,7 +57,12 @@ F=~/Library/LaunchAgents/fr.primo-studio.memoria.autoimport.plist
 plutil -replace EnvironmentVariables.MEMORIA_AUTO_VALIDATE -string 1 "$F"
 launchctl bootout gui/$(id -u)/fr.primo-studio.memoria.autoimport; sleep 2
 launchctl bootstrap gui/$(id -u) "$F"
+launchctl print gui/$(id -u)/fr.primo-studio.memoria.autoimport >/dev/null && echo "chargé"
 ```
+
+Si la dernière ligne n'affiche pas « chargé », ou si `bootstrap` répond « 5: Input/output error »,
+launchd n'avait pas encore libéré la tâche : attendre quelques secondes et relancer les deux dernières
+lignes.
 
 Une autre variable s'ajoute de la même façon (`plutil -insert EnvironmentVariables.<NOM> -string
 <valeur> "$F"`, ou `-replace` si elle existe déjà).
