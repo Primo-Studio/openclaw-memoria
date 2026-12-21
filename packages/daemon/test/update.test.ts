@@ -10,9 +10,11 @@
  * nvm/pkg (npm sous le préfixe du node) et Homebrew (npm hors du Cellar, atteint
  * par une chaîne de symlinks).
  */
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
   NPM_MISSING_MESSAGE,
@@ -144,6 +146,49 @@ describe('lastBuiltSha', () => {
     expect(lastBuiltSha(root)).toBeNull()
     // …et un marqueur vide doit bien redéclencher un build
     expect(needsRebuild(false, 'abc123', lastBuiltSha(root))).toBe(true)
+  })
+})
+
+/**
+ * `npm run build` pose lui-même le marqueur (scripts/mark-build.mjs) : sans
+ * lui, un build lancé à la main (la commande de secours du CHANGELOG, par
+ * exemple) laissait le marqueur du build précédent, et le service annonçait
+ * une révision qu'il ne faisait plus tourner.
+ */
+describe('scripts/mark-build.mjs', () => {
+  const MARK = fileURLToPath(new URL('../../../scripts/mark-build.mjs', import.meta.url))
+  const gitEnv = {
+    ...process.env,
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_AUTHOR_NAME: 'Test',
+    GIT_AUTHOR_EMAIL: 'test@example.invalid',
+    GIT_COMMITTER_NAME: 'Test',
+    GIT_COMMITTER_EMAIL: 'test@example.invalid',
+  }
+  const git = (...args: string[]) => spawnSync('git', ['-C', root, ...args], { env: gitEnv, encoding: 'utf8' })
+
+  it('dépôt git : marqueur = révision COURTE de HEAD, relue telle quelle par lastBuiltSha', () => {
+    expect(git('init', '-q').status).toBe(0)
+    writeFileSync(join(root, 'a.txt'), 'a\n')
+    expect(git('add', 'a.txt').status).toBe(0)
+    expect(git('commit', '-qm', 'a').status).toBe(0)
+    const short = git('rev-parse', '--short', 'HEAD').stdout.trim()
+    const res = spawnSync(process.execPath, [MARK, root], { encoding: 'utf8' })
+    expect(res.status, res.stderr).toBe(0)
+    expect(readFileSync(buildMarkerPath(root), 'utf8')).toBe(`${short}\n`)
+    expect(lastBuiltSha(root)).toBe(short)
+    expect(needsRebuild(false, short, lastBuiltSha(root))).toBe(false)
+  })
+
+  it('hors dépôt git : rien d’écrit, et le build ne casse pas', () => {
+    const res = spawnSync(process.execPath, [MARK, root], { encoding: 'utf8' })
+    expect(res.status).toBe(0)
+    expect(existsSync(buildMarkerPath(root))).toBe(false)
+  })
+
+  it('appelé en DERNIER par `npm run build`, après `&&` : un build raté ne marque rien', () => {
+    const pkg = JSON.parse(readFileSync(fileURLToPath(new URL('../../../package.json', import.meta.url)), 'utf8')) as { scripts: Record<string, string> }
+    expect(pkg.scripts['build']).toMatch(/&& node scripts\/mark-build\.mjs$/)
   })
 })
 

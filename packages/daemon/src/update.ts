@@ -159,13 +159,11 @@ export function lastBuiltSha(dir: string): string | null {
 /**
  * Révision du code CHARGÉ par ce process : le marqueur de build lu une fois,
  * au chargement du module, donc au démarrage du daemon (ou de la CLI). Le
- * marqueur n'est posé qu'après un build réussi (installateur, bouton, `memoria
- * update`) : au démarrage, il désigne le code que le process vient de charger.
- * Lire HEAD à chaque appel donnait, juste après une mise à jour par le bouton
- * et avant le redémarrage, l'ancien numéro de version avec la nouvelle
- * révision. Limite : un `npm run build` lancé à la main ne pose pas le
- * marqueur, la révision affichée reste alors celle du build précédent jusqu'à
- * la prochaine mise à jour.
+ * marqueur n'est posé qu'après un build réussi (fin de `npm run build`,
+ * scripts/mark-build.mjs, puis installateur et mise à jour) : au démarrage, il
+ * désigne le code que le process vient de charger. Lire HEAD à chaque appel
+ * donnait, juste après une mise à jour par le bouton et avant le redémarrage,
+ * l'ancien numéro de version avec la nouvelle révision.
  */
 const LOADED_SHA: string | null = lastBuiltSha(repoRoot())
 

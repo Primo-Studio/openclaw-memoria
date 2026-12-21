@@ -351,8 +351,10 @@ commande échoue (« Cannot find module »), c'est que le stockage n'est pas à 
 taper simplement `memoria`, l'adresse complète s'affiche.
 
 Depuis la 5.0.0, l'installation écrit elle-même le marqueur de build (la révision **courte**, au
-format que compare `memoria update`) : `built_sha` est renseigné dès l'installation. Une installation
-plus ancienne le reçoit à son premier `memoria update`.
+format que compare `memoria update`) : `built_sha` est renseigné dès l'installation. Tout
+`npm run build` réussi le pose aussi, y compris la commande de secours lancée à la main : après un
+redémarrage, le service annonce la révision qu'il fait vraiment tourner. Une installation plus
+ancienne le reçoit à son premier `memoria update`.
 
 > ⚠️ **Défaut connu** : un marqueur écrit à la main au format **long** (40 caractères) ne tombe jamais
 > juste face à la révision courte, et le `memoria update` suivant reconstruit pour rien. Ce

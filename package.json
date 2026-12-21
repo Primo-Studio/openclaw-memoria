@@ -13,7 +13,7 @@
     "apps/*"
   ],
   "scripts": {
-    "build": "tsc -b && npm run build:vite --workspace @memoria/web",
+    "build": "tsc -b && npm run build:vite --workspace @memoria/web && node scripts/mark-build.mjs",
     "clean": "tsc -b --clean",
     "test": "vitest run",
     "test:watch": "vitest",
