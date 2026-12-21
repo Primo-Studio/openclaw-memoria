@@ -33,6 +33,18 @@ export interface StallDetectorOptions {
   thresholdMs?: number
   /** Sortie (défaut : sortie d'erreur du processus). */
   write?: (line: string) => void
+  /**
+   * Relevé du processus (défaut : process.cpuUsage et resourceUsage). Injectable
+   * pour tester la règle « calcul » ou « attente » sans dépendre de la charge de
+   * la machine : un vrai calcul de 400 ms n'obtient parfois que 190 ms de
+   * processeur quand d'autres processus occupent les cœurs (mesuré le 21/12/2026).
+   */
+  usage?: () => { cpuMicros: number; vcsw: number }
+}
+
+function processUsage(): { cpuMicros: number; vcsw: number } {
+  const cpu = process.cpuUsage()
+  return { cpuMicros: cpu.user + cpu.system, vcsw: process.resourceUsage().voluntaryContextSwitches }
 }
 
 /**
@@ -69,25 +81,23 @@ export function startStallDetector(opts: StallDetectorOptions = {}): { stop(): v
   const intervalMs = opts.intervalMs ?? LOOP_STALL_CHECK_MS
   const thresholdMs = opts.thresholdMs ?? LOOP_STALL_LOG_MS
   const write = opts.write ?? ((line: string) => void process.stderr.write(`${line}\n`))
+  const usage = opts.usage ?? processUsage
   let lastAt = performance.now()
-  let lastCpu = process.cpuUsage()
-  let lastVcsw = process.resourceUsage().voluntaryContextSwitches
+  let last = usage()
   const timer = setInterval(() => {
     const now = performance.now()
-    const cpu = process.cpuUsage()
-    const vcsw = process.resourceUsage().voluntaryContextSwitches
+    const cur = usage()
     const elapsed = now - lastAt
     const lag = elapsed - intervalMs
     if (lag > thresholdMs) {
-      const cpuMs = Math.round((cpu.user - lastCpu.user + cpu.system - lastCpu.system) / 1000)
+      const cpuMs = Math.round((cur.cpuMicros - last.cpuMicros) / 1000)
       const kind = cpuMs * 2 >= elapsed ? 'calcul' : 'attente'
       write(
-        `[memoria-daemon] boucle bloquée retard=${Math.round(lag)} ms=${Math.round(elapsed)} cpu=${cpuMs} vcsw=${vcsw - lastVcsw} (${kind})`,
+        `[memoria-daemon] boucle bloquée retard=${Math.round(lag)} ms=${Math.round(elapsed)} cpu=${cpuMs} vcsw=${cur.vcsw - last.vcsw} (${kind})`,
       )
     }
     lastAt = now
-    lastCpu = cpu
-    lastVcsw = vcsw
+    last = cur
   }, intervalMs)
   timer.unref()
   return { stop: () => clearInterval(timer) }

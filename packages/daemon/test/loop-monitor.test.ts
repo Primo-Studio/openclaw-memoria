@@ -167,9 +167,43 @@ describe('détecteur de blocage', () => {
     const v = parse(lines[0]!)
     expect(v['retard']).toBeGreaterThanOrEqual(300)
     expect(v['ms']).toBeGreaterThanOrEqual(v['retard']!)
-    expect(v['cpu']).toBeGreaterThanOrEqual(300)
+    // Le processeur reçu dépend de la charge de la machine (190 ms pour 400 ms
+    // de calcul sous la suite lancée en parallèle) : on vérifie qu'il est noté,
+    // la règle « calcul / attente » est prouvée plus bas avec un relevé simulé.
+    expect(v['cpu']).toBeGreaterThan(0)
     expect(v['vcsw']).toBeGreaterThanOrEqual(0)
+  })
+
+  it('règle : processeur au moins la moitié du temps écoulé → « calcul », sinon « attente »', async () => {
+    const lines: string[] = []
+    let cpu = 0
+    let mode: 'calcul' | 'attente' = 'calcul'
+    const t0 = performance.now()
+    let lastT = t0
+    // Relevé simulé : en « calcul », le processeur avance comme l'horloge ; en « attente », il reste figé.
+    const usage = () => {
+      const t = performance.now()
+      if (mode === 'calcul') cpu += (t - lastT) * 1000
+      lastT = t
+      return { cpuMicros: cpu, vcsw: 0 }
+    }
+    detector = startStallDetector({ intervalMs: 50, thresholdMs: 200, write: l => lines.push(l), usage })
+    await sleep(80)
+    let end = Date.now() + 350
+    while (Date.now() < end) {
+      /* blocage, compté comme du calcul par le relevé simulé */
+    }
+    await sleep(120)
+    mode = 'attente'
+    await sleep(60)
+    end = Date.now() + 350
+    while (Date.now() < end) {
+      /* blocage, compté comme une attente par le relevé simulé */
+    }
+    await sleep(120)
+    expect(lines).toHaveLength(2)
     expect(lines[0]).toContain('(calcul)')
+    expect(lines[1]).toContain('(attente)')
   })
 
   it('une attente qui bloque est écrite avec peu de processeur (attente)', async () => {
