@@ -650,6 +650,9 @@ export class Memoria {
   private cognitionEngines = new WeakMap<ContentStore, CognitionEngine>()
   private topicEngines = new WeakMap<ContentStore, TopicEngine>()
   private readonly patternEngines = new WeakMap<ContentStore, PatternEngine>()
+  /** Compteurs d'usage du rappel pas encore écrits, par base (voir queueRecallTouches). */
+  private readonly pendingRecallTouches = new Map<ContentStore, string[]>()
+  private recallTouchFlushQueued = false
   /** Dernière détection de récurrences lancée, par instance (voir PATTERN_DETECT_INTERVAL_MS). */
   private readonly patternDetectedAt = new Map<string, number>()
   /** Instances dont une détection différée attend son tour (une seule à la fois par instance). */
@@ -1750,6 +1753,46 @@ export class Memoria {
     return this.engines.snapshot()
   }
 
+  /**
+   * Met de côté les compteurs d'usage d'un rappel (recall_count, dernier
+   * accès) ; ils sont écrits par lot après la réponse, au tour suivant de la
+   * boucle (setImmediate), une transaction par base pour tous les rappels en
+   * attente. Pourquoi : c'était la seule écriture du rappel, faite pendant la
+   * réponse ; derrière un verrou SQLite elle la retenait jusqu'à 5 s
+   * (busy_timeout), et 2 963 ms sur 3 066 ms dans l'essai du verrou tenu 3 s.
+   * Un même fait rappelé deux fois compte deux fois, comme avant.
+   */
+  private queueRecallTouches(byStore: Map<ContentStore, string[]>): void {
+    for (const [store, ids] of byStore) {
+      const pending = this.pendingRecallTouches.get(store)
+      if (pending) pending.push(...ids)
+      else this.pendingRecallTouches.set(store, [...ids])
+    }
+    if (this.recallTouchFlushQueued || this.pendingRecallTouches.size === 0) return
+    this.recallTouchFlushQueued = true
+    setImmediate(() => this.flushRecallTouches())
+  }
+
+  /**
+   * Écrit tout de suite les compteurs d'usage en attente. Appelé après la
+   * réponse, à la fermeture, et par les tests qui relisent recall_count. Une
+   * base qui refuse l'écriture (verrou, base fermée) est journalisée : le
+   * rappel a déjà répondu, ses compteurs sont perdus, rien d'autre.
+   */
+  flushRecallTouches(): void {
+    this.recallTouchFlushQueued = false
+    if (this.pendingRecallTouches.size === 0) return
+    const pending = [...this.pendingRecallTouches]
+    this.pendingRecallTouches.clear()
+    for (const [store, ids] of pending) {
+      try {
+        store.touchFacts(ids)
+      } catch (err) {
+        console.warn(`[memoria] compteurs du rappel non écrits (${ids.length} faits) :`, (err as Error).message)
+      }
+    }
+  }
+
   private performRecall(
     input: RecallInput,
     search: (store: ContentStore, query: string, opts: FtsSearchOptions) => FtsHit[],
@@ -1970,7 +2013,9 @@ export class Memoria {
       byStore.set(s.store, arr)
     }
     // Un aperçu ne laisse aucune trace : ni compteur, ni « dernier accès ».
-    if (!input.preview) for (const [store, ids] of byStore) store.touchFacts(ids)
+    // Écrits APRÈS la réponse (voir queueRecallTouches) : c'était la seule
+    // écriture du rappel, une transaction par base dans le temps de la réponse.
+    if (!input.preview) this.queueRecallTouches(byStore)
 
     // Marque les souvenirs CONTESTÉS (révision proposée, pas encore tranchée).
     // Fait après la sélection : une seule requête par DB, sur les seuls ids
@@ -6651,6 +6696,8 @@ export class Memoria {
       clearTimeout(this.cognitionTimer)
       this.cognitionTimer = null
     }
+    // Les compteurs du dernier rappel avant les bases qui les reçoivent.
+    this.flushRecallTouches()
     for (const store of this.pool.values()) store.close()
     this.pool.clear()
     this.registry.close()

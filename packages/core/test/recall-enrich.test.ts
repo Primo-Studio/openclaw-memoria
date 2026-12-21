@@ -53,7 +53,9 @@ function privateDb(): Database {
   return (m as unknown as { openContent(p: string): { db: Database } }).openContent(path).db
 }
 
+/** Compteur relu après l'écriture différée des compteurs du rappel (faite après la réponse). */
 function recallCount(id: string): number {
+  m.flushRecallTouches()
   return (privateDb().prepare('SELECT recall_count AS c FROM facts WHERE id = ?').get(id) as { c: number }).c
 }
 
