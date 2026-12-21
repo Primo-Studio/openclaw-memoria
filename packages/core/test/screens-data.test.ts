@@ -133,3 +133,33 @@ describe('thèmes : ranger sans IA', () => {
     expect((db.prepare('SELECT COUNT(*) AS n FROM facts').get() as { n: number }).n).toBe(before)
   })
 })
+
+describe('thèmes : filets du rangement', () => {
+  it('deux thèmes au même nom fusionnés ; un nom réduit à un mot-outil défait', async () => {
+    const mem = open()
+    const a = mem.pairAssistant({ type: 'claude-code' }).assistant_instance_id
+    mem.cognitionDebounceMs = 60_000
+    const f = (content: string): string => mem.storeFact({ instance: a, content }).id
+    const ids = [
+      f('Le site Orion tourne sur le serveur Lyra depuis mars.'),
+      f('Le site Orion affiche la carte des boulangeries.'),
+      f('Pendant le salon, la chorale Rigel chante deux fois.'),
+      f('Pendant la nuit, la ferme Altair arrose ses serres.'),
+    ]
+    const db = mem['openContent'](mem.paths.assistantDb(a)).db
+    db.prepare('DELETE FROM fact_topics').run()
+    db.prepare('DELETE FROM topics').run()
+    const topic = (id: string, name: string, facts: string[]): void => {
+      db.prepare("INSERT INTO topics (id, name, slug, fact_count, importance_score, keywords, created_at, updated_at) VALUES (?, ?, '', ?, 1, '[]', '2026-01-01', '2026-01-01')").run(id, name, facts.length)
+      for (const fact of facts) db.prepare('INSERT INTO fact_topics (fact_id, topic_id) VALUES (?, ?)').run(fact, id)
+    }
+    topic('t-orion-1', 'Orion', [ids[0]!])
+    topic('t-orion-2', 'Orion', [ids[1]!])
+    topic('t-pendant', 'PENDANT', [ids[2]!, ids[3]!])
+    const r = await mem.tidyTopics()
+    expect(r.merged).toBeGreaterThanOrEqual(1)
+    expect(db.prepare("SELECT COUNT(*) AS n FROM topics WHERE name = 'Orion'").get()).toEqual({ n: 1 })
+    expect(db.prepare("SELECT COUNT(*) AS n FROM topics WHERE lower(name) = 'pendant'").get()).toEqual({ n: 0 })
+    expect((db.prepare('SELECT COUNT(*) AS n FROM facts').get() as { n: number }).n).toBe(4)
+  })
+})

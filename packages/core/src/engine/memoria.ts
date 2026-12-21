@@ -5377,6 +5377,7 @@ export class Memoria {
     examined: number
     renamed: number
     dissolved: number
+    merged: number
     facts_freed: number
     facts_reassigned: number
     collisions: number
@@ -5385,7 +5386,7 @@ export class Memoria {
   }> {
     this.assertOpen()
     const started = Date.now()
-    const out = { bases: 0, examined: 0, renamed: 0, dissolved: 0, facts_freed: 0, facts_reassigned: 0, collisions: 0, max_block_ms: 0, ms: 0 }
+    const out = { bases: 0, examined: 0, renamed: 0, dissolved: 0, merged: 0, facts_freed: 0, facts_reassigned: 0, collisions: 0, max_block_ms: 0, ms: 0 }
     for (const entry of this.registry.listDbs()) {
       if (entry.kind === 'registry' || !existsSync(entry.path)) continue
       this.assertOpen()
@@ -5403,7 +5404,13 @@ export class Memoria {
         out.facts_freed += r.incoherent.reduce((n, t) => n + t.facts, 0)
         continue
       }
-      const freed = engine.dissolveTopics(r.incoherent.map(t => t.id))
+      // Collisions : le bon nom existe déjà ; fusion quand c'est un vrai nom propre.
+      out.merged += await engine.mergeCollisions(r.collisions)
+      out.merged += await engine.mergeSameNames()
+      // Fourre-tout repérés, plus tout nom réduit à un mot-outil (« PENDANT ») que le
+      // renommage n'a pu ni renommer ni classer : jamais un nom de thème.
+      const toDissolve = new Set([...r.incoherent.map(t => t.id), ...engine.functionWordTopics()])
+      const freed = engine.dissolveTopics([...toDissolve])
       out.dissolved += freed.topics
       out.facts_freed += freed.facts
       // Rangement des souvenirs libérés, par paquets, la main rendue entre deux.

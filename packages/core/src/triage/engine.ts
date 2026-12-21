@@ -947,14 +947,27 @@ class DbPass {
       // la vraie base) tenaient la boucle ~100 ms d'un bloc en fin de passage.
       await yieldToEventLoop()
       this.checkStop()
-      const reps = this.db
-        .prepare(
-          `SELECT t.fact_id AS id, f.fact AS text, t.conversation_at, f.norm_hash, f.lifecycle_state AS state
-           FROM fact_triage t JOIN facts f ON f.id = t.fact_id
-           WHERE t.genre = ? AND t.amas_id = t.fact_id AND t.sensible = 0 AND t.same_as_active IS NULL AND t.verdict IS NULL
-             AND f.superseded = 0 AND f.deleted_at IS NULL AND f.lifecycle_state IN ('active','dormant')`,
-        )
-        .all(genre) as Array<{ id: string; text: string; conversation_at: string | null; norm_hash: string | null; state: string }>
+      // Par fenêtres de SCAN_WINDOW numéros de ligne, la main rendue entre deux : d'un
+      // bloc, les 80 000 représentants d'un genre tenaient la boucle 150 à 250 ms sur
+      // la CI (21/12/2026). « +t.genre » : pas l'index (genre, importance), qui ferait
+      // relire et trier tout le genre à chaque fenêtre.
+      const repsWindow = this.db.prepare(
+        `SELECT t.fact_id AS id, f.fact AS text, t.conversation_at, f.norm_hash, f.lifecycle_state AS state
+         FROM fact_triage t CROSS JOIN facts f ON f.id = t.fact_id
+         WHERE t.rowid > ? AND t.rowid <= ? AND +t.genre = ? AND t.amas_id = t.fact_id AND t.sensible = 0
+           AND t.same_as_active IS NULL AND t.verdict IS NULL
+           AND f.superseded = 0 AND f.deleted_at IS NULL AND f.lifecycle_state IN ('active','dormant')
+         ORDER BY t.rowid`,
+      )
+      const reps: Array<{ id: string; text: string; conversation_at: string | null; norm_hash: string | null; state: string }> = []
+      const topRow = (this.db.prepare('SELECT MAX(rowid) AS m FROM fact_triage').get() as { m: number | null }).m ?? 0
+      for (let last = 0; last < topRow; last += SCAN_WINDOW) {
+        if (last > 0) {
+          await yieldToEventLoop()
+          this.checkStop()
+        }
+        for (const r of repsWindow.all(last, last + SCAN_WINDOW, genre) as typeof reps) reps.push(r)
+      }
       if (!reps.some(r => this.newReps.has(r.id))) continue
 
       // Signatures de nombres (découpé : plusieurs milliers de représentants par genre).

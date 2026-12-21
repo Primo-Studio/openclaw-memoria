@@ -935,6 +935,91 @@ export class TopicEngine {
    * thème » et `assignPending` les range de nouveau, avec la création
    * corrigée. Rend le nombre de souvenirs libérés.
    */
+  /**
+   * FUSIONNE les « collisions » de `relabelTopics` : un thème au nom faible
+   * (« CTG Livr », « Primo Studio Clean Primo ») dont le bon nom (« CTG »)
+   * est déjà porté par un autre thème. Seulement si ce nom est un vrai nom
+   * propre (entité personne, entreprise, projet, outil ou lieu) et qu'un seul
+   * thème le porte : « Propose ajouter » → « Ajouter » serait aussi creux. Le
+   * plus gros des deux est gardé, sous le bon nom ; les souvenirs de l'autre
+   * y passent ; l'autre est supprimé. Aucun souvenir touché. Rend le nombre de
+   * fusions.
+   */
+  async mergeCollisions(collisions: Array<{ id: string; wanted: string }>): Promise<number> {
+    const STRONG = new Set(['person', 'company', 'project', 'tool', 'place'])
+    let merged = 0
+    for (const c of collisions) {
+      await new Promise<void>(resolve => setImmediate(resolve))
+      const targets = this.db.prepare('SELECT id, fact_count FROM topics WHERE name = ? COLLATE NOCASE AND id <> ?').all(c.wanted, c.id) as Array<{
+        id: string
+        fact_count: number
+      }>
+      if (targets.length !== 1) continue
+      const entity = this.db.prepare('SELECT id, type FROM entities WHERE name = ? COLLATE NOCASE ORDER BY mention_count DESC LIMIT 1').get(c.wanted) as
+        | { id: string; type: string }
+        | undefined
+      // Vrai nom propre : entité d'un type fort, OU nom en majuscule initiale dont le
+      // premier mot n'est ni un mot-outil ni un mot courant de la base. L'extraction
+      // range souvent « CTG » ou « Primo Studio » en simple concept.
+      const head = c.wanted.split(/\s+/)[0] ?? ''
+      const properName = /^\p{Lu}/u.test(c.wanted) && !isFunctionWord(head) && !this.isCommonWord(head)
+      if (!(entity && STRONG.has(entity.type)) && !properName) continue
+      const source = this.db.prepare('SELECT id, fact_count FROM topics WHERE id = ?').get(c.id) as { id: string; fact_count: number } | undefined
+      if (!source) continue
+      const keep = source.fact_count >= targets[0]!.fact_count ? source.id : targets[0]!.id
+      const drop = keep === source.id ? targets[0]!.id : source.id
+      this.db.transaction(() => {
+        this.db.prepare('INSERT OR IGNORE INTO fact_topics (fact_id, topic_id) SELECT fact_id, ? FROM fact_topics WHERE topic_id = ?').run(keep, drop)
+        this.db.prepare('INSERT OR IGNORE INTO topic_entities (topic_id, entity_id) SELECT ?, entity_id FROM topic_entities WHERE topic_id = ?').run(keep, drop)
+        this.db.prepare('DELETE FROM fact_topics WHERE topic_id = ?').run(drop)
+        this.db.prepare('DELETE FROM topic_entities WHERE topic_id = ?').run(drop)
+        this.db.prepare('DELETE FROM topics WHERE id = ?').run(drop)
+        this.db
+          .prepare('UPDATE topics SET name = ?, slug = ?, anchor_entity_id = ?, fact_count = (SELECT COUNT(*) FROM fact_topics WHERE topic_id = ?), updated_at = ? WHERE id = ?')
+          .run(c.wanted, topicSlug(c.wanted), entity?.id ?? null, keep, nowISO(), keep)
+      })()
+      await this.refreshTopicKeywords(keep)
+      merged++
+    }
+    return merged
+  }
+
+  /** Thèmes dont le nom est un mot-outil seul (« Avant », « PENDANT ») : toujours à défaire. */
+  functionWordTopics(): string[] {
+    return (this.db.prepare('SELECT id, name FROM topics').all() as Array<{ id: string; name: string }>)
+      .filter(t => isFunctionWordName(t.name))
+      .map(t => t.id)
+  }
+
+  /**
+   * Deux thèmes ou plus au MÊME nom (« Directus » deux fois) : fusionnés dans
+   * le plus gros. Rend le nombre de thèmes supprimés.
+   */
+  async mergeSameNames(): Promise<number> {
+    const groups = this.db
+      .prepare('SELECT lower(name) AS k FROM topics GROUP BY lower(name) HAVING COUNT(*) > 1')
+      .all() as Array<{ k: string }>
+    let merged = 0
+    for (const g of groups) {
+      await new Promise<void>(resolve => setImmediate(resolve))
+      const same = this.db.prepare('SELECT id FROM topics WHERE lower(name) = ? ORDER BY fact_count DESC, created_at').all(g.k) as Array<{ id: string }>
+      const keep = same[0]!.id
+      for (const { id: drop } of same.slice(1)) {
+        this.db.transaction(() => {
+          this.db.prepare('INSERT OR IGNORE INTO fact_topics (fact_id, topic_id) SELECT fact_id, ? FROM fact_topics WHERE topic_id = ?').run(keep, drop)
+          this.db.prepare('INSERT OR IGNORE INTO topic_entities (topic_id, entity_id) SELECT ?, entity_id FROM topic_entities WHERE topic_id = ?').run(keep, drop)
+          this.db.prepare('DELETE FROM fact_topics WHERE topic_id = ?').run(drop)
+          this.db.prepare('DELETE FROM topic_entities WHERE topic_id = ?').run(drop)
+          this.db.prepare('DELETE FROM topics WHERE id = ?').run(drop)
+        })()
+        merged++
+      }
+      this.db.prepare('UPDATE topics SET fact_count = (SELECT COUNT(*) FROM fact_topics WHERE topic_id = ?), updated_at = ? WHERE id = ?').run(keep, nowISO(), keep)
+      await this.refreshTopicKeywords(keep)
+    }
+    return merged
+  }
+
   dissolveTopics(topicIds: string[]): { topics: number; facts: number } {
     if (topicIds.length === 0) return { topics: 0, facts: 0 }
     const ids = JSON.stringify(topicIds)

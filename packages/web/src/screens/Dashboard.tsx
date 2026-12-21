@@ -211,7 +211,15 @@ function DashboardBody({
           label={t(stats.active !== undefined ? 'dashboard.stat.activeLabel' : 'dashboard.stat.factsLabel')}
           hint={
             stats.waiting !== undefined && stats.waiting > 0
-              ? t('dashboard.stat.activeHintWaiting', { count: formatNumber(stats.waiting) })
+              ? triage && triage.facts_total > 0
+                ? // Même chiffre que la carte « Tri des souvenirs » : à valider, et le reste mis de
+                  // côté (passagers, sensibles, en double), qui ne deviendra pas actif. Avant,
+                  // « 79 767 pas encore actifs » contredisait « 27 384 attendent une validation ».
+                  t('dashboard.stat.activeHintSplit', {
+                    pending: formatNumber(pendingToValidate(triage)),
+                    aside: formatNumber(Math.max(0, stats.waiting - pendingToValidate(triage))),
+                  })
+                : t('dashboard.stat.activeHintWaiting', { count: formatNumber(stats.waiting) })
               : t('dashboard.stat.factsHint')
           }
           icon={<Brain className="size-4" />}

@@ -97,6 +97,10 @@ const FUNCTION_WORDS_LIST = [
   'remarque', 'ajoute', 'repond', 'repondu', 'veut', 'voulu', 'prefere',
   'said', 'says', 'suggested', 'proposed', 'recommended', 'noted', 'asked', 'wants', 'decided',
   'confirmed', 'mentioned', 'indicated', 'explained',
+  // Verbes d'action génériques à l'infinitif ou conjugués (« Utiliser », « Propose
+  // ajouter ») : ils disent ce qu'on fait, jamais de quoi parle le souvenir.
+  'utiliser', 'utilise', 'ajouter', 'ajoute', 'creer', 'cree', 'garder', 'garde', 'faire', 'mettre',
+  'inclure', 'integrer', 'integre', 'eviter', 'evite', 'verifier', 'verifie', 'lancer', 'lance',
 ]
 
 export const FUNCTION_WORDS: ReadonlySet<string> = new Set(FUNCTION_WORDS_LIST)

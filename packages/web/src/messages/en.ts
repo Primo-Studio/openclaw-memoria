@@ -290,6 +290,7 @@ export const en: Messages = {
   'dashboard.overview.procedures_one': 'procedure',
   'dashboard.triage.body_one': '1 sorted memory is waiting for validation. It becomes active once validated.',
   'dashboard.triage.untriaged_one': '1 memory is not sorted yet.',
+  'dashboard.stat.activeHintSplit': 'What your agents can recall. {pending} to validate; {aside} set aside (short-lived, sensitive or duplicates).',
   'dashboard.stat.agentsHint': 'Assistants connected to this memory',
   'dashboard.stat.agentsLabel': 'Agents',
   'dashboard.stat.factsHint': 'Everything your agents have remembered',

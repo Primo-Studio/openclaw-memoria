@@ -290,6 +290,7 @@ export const es: Messages = {
   'dashboard.overview.procedures_one': 'procedimiento',
   'dashboard.triage.body_one': '1 recuerdo clasificado espera una validación. Se activa una vez validado.',
   'dashboard.triage.untriaged_one': '1 recuerdo aún no está clasificado.',
+  'dashboard.stat.activeHintSplit': 'Lo que tus agentes pueden recordar. {pending} por validar; {aside} apartados (pasajeros, sensibles o duplicados).',
   'dashboard.stat.agentsHint': 'Asistentes conectados a esta memoria',
   'dashboard.stat.agentsLabel': 'Agentes',
   'dashboard.stat.factsHint': 'Todo lo que tus agentes han retenido',
