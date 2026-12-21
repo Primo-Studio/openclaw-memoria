@@ -1,5 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  MODÈLE, pas un fichier à copier tel quel : scripts/install-launch-agents.sh
+  remplace __MEMORIA_REPO_DIR__ (le dépôt) et __HOME__ (le dossier personnel)
+  par les valeurs de CETTE machine, puis l'installe dans ~/Library/LaunchAgents.
+  launchd ne développe ni $HOME ni ~ : les chemins doivent y être absolus.
+-->
 <plist version="1.0">
 <dict>
   <key>Label</key>
@@ -7,7 +13,7 @@
   <key>ProgramArguments</key>
   <array>
     <string>/bin/bash</string>
-    <string>/Users/primostudio/openclaw-memoria/scripts/watchdog.sh</string>
+    <string>__MEMORIA_REPO_DIR__/scripts/watchdog.sh</string>
   </array>
   <!-- Un contrôle par minute : 3 ratés de suite = alerte au bout de 3 minutes. -->
   <key>StartInterval</key>
@@ -15,8 +21,8 @@
   <key>RunAtLoad</key>
   <true/>
   <key>StandardOutPath</key>
-  <string>/Users/primostudio/.memoria/watchdog.out.log</string>
+  <string>__HOME__/.memoria/watchdog.out.log</string>
   <key>StandardErrorPath</key>
-  <string>/Users/primostudio/.memoria/watchdog.err.log</string>
+  <string>__HOME__/.memoria/watchdog.err.log</string>
 </dict>
 </plist>
