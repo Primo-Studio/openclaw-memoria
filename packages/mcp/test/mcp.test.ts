@@ -127,9 +127,9 @@ describe('ActiveContextTracker', () => {
     const repo = join(root, 'repo-b')
     mkdirSync(join(repo, '.git'), { recursive: true })
     tracker.autoDetect(repo)
-    const effective = tracker.set({ project: 'primask', client: 'acme', repo_path: '/ailleurs' })
+    const effective = tracker.set({ project: 'maskly', client: 'acme', repo_path: '/ailleurs' })
     expect(effective).toMatchObject({
-      project_id: 'primask',
+      project_id: 'maskly',
       client_org_id: 'acme',
       repo_path: '/ailleurs', // explicite > détecté
       topic: 'repo-b',
@@ -138,29 +138,29 @@ describe('ActiveContextTracker', () => {
 })
 
 describe('normalisation des identifiants de contexte', () => {
-  it('« Velmar », « velmar » et « VELMAR  » donnent le même client_org_id', () => {
+  it('« Brivane », « brivane » et « BRIVANE  » donnent le même client_org_id', () => {
     // Deux agents n'écrivent jamais le même identifiant à la main ; l'isolation
     // client (égalité stricte côté core) masquait alors les souvenirs de l'autre.
-    const a = new ActiveContextTracker().set({ client: 'Velmar' })
-    const b = new ActiveContextTracker().set({ client: 'velmar' })
-    const c = new ActiveContextTracker().set({ client: ' VELMAR  ' })
-    expect(a.client_org_id).toBe('velmar')
-    expect(b.client_org_id).toBe('velmar')
-    expect(c.client_org_id).toBe('velmar')
+    const a = new ActiveContextTracker().set({ client: 'Brivane' })
+    const b = new ActiveContextTracker().set({ client: 'brivane' })
+    const c = new ActiveContextTracker().set({ client: ' BRIVANE  ' })
+    expect(a.client_org_id).toBe('brivane')
+    expect(b.client_org_id).toBe('brivane')
+    expect(c.client_org_id).toBe('brivane')
   })
 
   it('accents, espaces et ponctuation → slug stable ; un UUID reste intact', () => {
     expect(normalizeContextId('Mairie Sainte-Colombe du Vallon')).toBe('mairie-sainte-colombe-du-vallon')
     expect(normalizeContextId('Atelier Nord / refonte')).toBe('atelier-nord-refonte')
-    expect(normalizeContextId('Néto & Cie')).toBe('neto-cie')
+    expect(normalizeContextId('Rémi & Cie')).toBe('remi-cie')
     expect(normalizeContextId('7f3c2a10-4b2e-4c1d-9c6a-2c9d3e8f1a2b')).toBe('7f3c2a10-4b2e-4c1d-9c6a-2c9d3e8f1a2b')
     expect(normalizeContextId('')).toBeNull()
     expect(normalizeContextId('  ---  ')).toBeNull()
   })
 
   it('repo_path n’est PAS normalisé (c’est un chemin)', () => {
-    const ctx = new ActiveContextTracker().set({ repo_path: '/Users/Néto/Mon Projet' })
-    expect(ctx.repo_path).toBe('/Users/Néto/Mon Projet')
+    const ctx = new ActiveContextTracker().set({ repo_path: '/Users/Rémi/Mon Projet' })
+    expect(ctx.repo_path).toBe('/Users/Rémi/Mon Projet')
   })
 })
 
@@ -206,10 +206,10 @@ describe('buildServer handlers', () => {
         {
           kind: 'fact',
           id: 'f-1',
-          content: 'Néto préfère les réponses courtes.',
+          content: 'Rémi préfère les réponses courtes.',
           category: 'preference',
           scope_id: '7f3c2a10-4b2e-4c1d-9c6a-2c9d3e8f1a2b',
-          source_db: 'assistants/claude-code-72615d82/content.sqlite',
+          source_db: 'assistants/claude-code-0a1b2c3d/content.sqlite',
           score: 0.8123456789012345,
           created_at: '2026-08-27T09:12:33.123Z',
           origin: 'declared',
@@ -235,7 +235,7 @@ describe('buildServer handlers', () => {
     const payload = JSON.parse((res.content[0] as { type: 'text'; text: string }).text) as Record<string, unknown>
     expect(payload).toEqual({
       items: [
-        { id: 'f-1', kind: 'fact', content: 'Néto préfère les réponses courtes.', category: 'preference', date: '2026-08-27', score: 0.812, origin: 'declared' },
+        { id: 'f-1', kind: 'fact', content: 'Rémi préfère les réponses courtes.', category: 'preference', date: '2026-08-27', score: 0.812, origin: 'declared' },
         {
           id: 'f-2',
           kind: 'procedure',
@@ -262,9 +262,9 @@ describe('buildServer handlers', () => {
   it('memoria_identify_interlocutor / _or_create renvoient une personne compacte (id, nom, relation, notes, known, created)', async () => {
     const full = {
       id: 'p-1',
-      display_name: 'Hélène Rey',
+      display_name: 'Hélène Vidal',
       relation: 'client',
-      notes: 'GIREM',
+      notes: 'CIDOR',
       org_id: 'org-1',
       user_id: null,
       created_at: '2026-08-24T10:00:00.000Z',
@@ -272,15 +272,15 @@ describe('buildServer handlers', () => {
       identifiers: [{ id: 'pi-1', person_id: 'p-1', kind: 'email', value: 'm@x.fr', created_at: '2026-08-24T10:00:00.000Z' }],
     }
     const gateway = fakeGateway()
-    gateway.identifyInterlocutor = async () => ({ match: { person: full, known: ['Hélène Rey pilote la plénière GIREM.'] } })
+    gateway.identifyInterlocutor = async () => ({ match: { person: full, known: ['Hélène Vidal pilote la plénière CIDOR.'] } })
     gateway.identifyOrCreateInterlocutor = async () => ({ match: { person: full, known: [], created: true } })
     const { handlers } = buildServer({ instanceId: 'i', tracker: new ActiveContextTracker(), connect: async () => gateway })
 
     const a = JSON.parse(((await handlers.identifyInterlocutor({ email: 'm@x.fr' })).content[0] as { type: 'text'; text: string }).text)
     expect(a).toEqual({
       found: true,
-      person: { id: 'p-1', display_name: 'Hélène Rey', relation: 'client', notes: 'GIREM' },
-      known: ['Hélène Rey pilote la plénière GIREM.'],
+      person: { id: 'p-1', display_name: 'Hélène Vidal', relation: 'client', notes: 'CIDOR' },
+      known: ['Hélène Vidal pilote la plénière CIDOR.'],
     })
     const b = JSON.parse(((await handlers.identifyOrCreateInterlocutor({ email: 'm@x.fr' })).content[0] as { type: 'text'; text: string }).text)
     expect(b).toMatchObject({ found: true, created: true })
@@ -296,12 +296,12 @@ describe('buildServer handlers', () => {
     const tracker = new ActiveContextTracker()
     const { handlers } = buildServer({ instanceId: 'i', tracker, connect: async () => gateway })
 
-    await handlers.storeFact({ content: 'Néto préfère le français', category: 'preference', tags: ['langue'] })
+    await handlers.storeFact({ content: 'Rémi préfère le français', category: 'preference', tags: ['langue'] })
     await handlers.captureTurn({ messages: [{ role: 'user', content: 'salut' }] })
 
     expect(gateway.calls.map(c => c.method)).toEqual(['storeFact', 'captureTurn'])
     expect(gateway.calls[0]?.input).toEqual({
-      content: 'Néto préfère le français',
+      content: 'Rémi préfère le français',
       category: 'preference',
       tags: ['langue'],
     })
@@ -313,15 +313,15 @@ describe('buildServer handlers', () => {
     // client_org_id=null : visible sous le client B, jamais boosté par le projet.
     const gateway = fakeGateway()
     const tracker = new ActiveContextTracker()
-    tracker.set({ project: 'site-primo', client: 'primo', org: 'primo-studio' })
+    tracker.set({ project: 'site-azur', client: 'azur', org: 'azur-studio' })
     const { handlers } = buildServer({ instanceId: 'i', tracker, connect: async () => gateway })
 
     await handlers.storeFact({ content: 'Le site est déployé sur Vercel' })
     expect(gateway.calls[0]?.input).toMatchObject({
       content: 'Le site est déployé sur Vercel',
-      project_id: 'site-primo',
-      client_org_id: 'primo',
-      org_id: 'primo-studio',
+      project_id: 'site-azur',
+      client_org_id: 'azur',
+      org_id: 'azur-studio',
     })
     // repo_path/topic auto-détectés ne sont PAS des identifiants de scoping :
     // ils ne doivent pas être envoyés comme tels.
@@ -332,7 +332,7 @@ describe('buildServer handlers', () => {
     const gateway = fakeGateway()
     const { handlers } = buildServer({ instanceId: 'i', tracker: new ActiveContextTracker(), connect: async () => gateway })
 
-    await handlers.storeFact({ content: 'Néto préfère les réponses courtes', category: 'preference', scope: 'user' })
+    await handlers.storeFact({ content: 'Rémi préfère les réponses courtes', category: 'preference', scope: 'user' })
     await handlers.storeFact({ content: 'Le build passe par tsc -b', scope: 'private' })
     await handlers.storeFact({ content: 'Sans scope' })
 
@@ -349,7 +349,7 @@ describe('buildServer handlers', () => {
       return {
         fact: {
           id: 'f-42',
-          fact: 'Néto préfère les réponses courtes.',
+          fact: 'Rémi préfère les réponses courtes.',
           category: 'preference',
           fact_type: 'fact',
           confidence: 1,
@@ -357,8 +357,8 @@ describe('buildServer handlers', () => {
           assistant_instance_id: 'i',
           user_id: null,
           org_id: null,
-          client_org_id: 'primo',
-          project_id: 'site-primo',
+          client_org_id: 'azur',
+          project_id: 'site-azur',
           topic_id: null,
           scope_id: 'scope-uuid',
           sensitivity: 'normal',
@@ -384,17 +384,17 @@ describe('buildServer handlers', () => {
     }
     const { handlers } = buildServer({ instanceId: 'i', tracker: new ActiveContextTracker(), connect: async () => gateway })
 
-    const res = await handlers.storeFact({ content: 'Néto préfère les réponses courtes.', scope: 'user' })
+    const res = await handlers.storeFact({ content: 'Rémi préfère les réponses courtes.', scope: 'user' })
     const payload = JSON.parse((res.content[0] as { type: 'text'; text: string }).text) as Record<string, unknown>
     expect(payload).toEqual({
       stored: true,
       id: 'f-42',
-      content: 'Néto préfère les réponses courtes.',
+      content: 'Rémi préfère les réponses courtes.',
       category: 'preference',
       scope: 'user',
       visibility: 'shared',
-      project_id: 'site-primo',
-      client_org_id: 'primo',
+      project_id: 'site-azur',
+      client_org_id: 'azur',
     })
     expect(payload).not.toHaveProperty('origin_machine_id')
     expect(payload).not.toHaveProperty('content_hash')
@@ -609,17 +609,17 @@ describe('buildServer handlers', () => {
     const tracker = new ActiveContextTracker()
     const { handlers } = buildServer({ instanceId: 'i', tracker, connect: async () => fakeGateway() })
 
-    const set = await handlers.setContext({ project: 'jamboard' })
+    const set = await handlers.setContext({ project: 'sketchbox' })
     const setPayload = JSON.parse((set.content[0] as { type: 'text'; text: string }).text) as {
       active_context: { project_id: string }
     }
-    expect(setPayload.active_context.project_id).toBe('jamboard')
+    expect(setPayload.active_context.project_id).toBe('sketchbox')
 
     const get = await handlers.getContext()
     const getPayload = JSON.parse((get.content[0] as { type: 'text'; text: string }).text) as {
       active_context: { project_id: string }
     }
-    expect(getPayload.active_context.project_id).toBe('jamboard')
+    expect(getPayload.active_context.project_id).toBe('sketchbox')
   })
 
   it('le serveur MCP expose bien les 14 outils', () => {
@@ -833,24 +833,32 @@ describe('instructions serveur et descriptions d’outils — QUAND lire, QUAND 
     expect(d['memoria_store_fact']).toMatch(/e\.g\. "/)
   })
 
-  it('aucun nom de propriétaire codé en dur : le produit sert d’autres utilisateurs que Néto', () => {
-    // « the owner (Néto) » dans memoria_identify_interlocutor partait chez
-    // TOUTES les installations : chaque LLM apprenait que l'owner s'appelle Néto.
-    // Puis les EXEMPLES (« commits must be authored by Nieto42 », « site-primo »,
-    // un nom de client réel) embarquaient le handle GitHub du propriétaire et
-    // ceux de ses clients dans le contexte de chaque LLM — même fuite, autre
-    // porte. On vérifie donc une liste de jetons propriétaire sur les
+  it('aucun nom de propriétaire codé en dur : le produit sert d’autres utilisateurs', () => {
+    // « the owner (<prénom>) » dans memoria_identify_interlocutor partait chez
+    // TOUTES les installations : chaque LLM apprenait le prénom du propriétaire.
+    // Puis les EXEMPLES (un auteur de commit, un nom de site, un nom de client
+    // réel) embarquaient son identifiant GitHub et ceux de ses clients dans le
+    // contexte de chaque LLM — même fuite, autre porte. On vérifie donc les
     // descriptions ET les schémas d'arguments (les `.describe()` partent aussi
-    // chez le client MCP). Les noms de clients ne sont plus énumérables ici :
-    // le dépôt étant public, ils ont été retirés du code (chore(privacy)).
-    const ownerTokens = /Néto|Neto|Nieto|primo/i
-    for (const [name, text] of Object.entries(descriptions())) {
-      expect(text, name).not.toMatch(ownerTokens)
-    }
-    for (const [name, text] of Object.entries(argDescriptions())) {
-      expect(text, name).not.toMatch(ownerTokens)
-    }
-    expect(SERVER_INSTRUCTIONS).not.toMatch(ownerTokens)
+    // chez le client MCP).
+    const texts: Array<[string, string]> = [
+      ...Object.entries(descriptions()),
+      ...Object.entries(argDescriptions()).map(([k, v]): [string, string] => [`${k} (arguments)`, v]),
+      ['SERVER_INSTRUCTIONS', SERVER_INSTRUCTIONS],
+    ]
+    // 1) Forme, toujours vérifiée : jamais « owner (Prénom) ».
+    for (const [name, text] of texts) expect(text, name).not.toMatch(/\bowner \(\p{Lu}/u)
+    // 2) Jetons interdits (prénom, nom, entreprise, identifiant du propriétaire) :
+    //    le dépôt est public, ils ne sont donc écrits NULLE PART ici (une
+    //    empreinte de mot court se retrouve en quelques secondes). Le
+    //    propriétaire les fournit sur son poste, séparés par des virgules, dans
+    //    MEMORIA_TEST_FORBIDDEN_TOKENS ; sans la variable, la liste est vide.
+    const fold = (s: string): string => s.normalize('NFD').replace(/\p{M}+/gu, '').toLowerCase()
+    const tokensIn = (list: readonly string[]) => (text: string): string[] => list.filter(t => fold(text).includes(t))
+    const forbidden = (process.env['MEMORIA_TEST_FORBIDDEN_TOKENS'] ?? '').split(',').map(t => fold(t).trim()).filter(t => t.length > 0)
+    // La garde elle-même trouve bien un jeton, accents et casse ignorés (sinon elle passerait à vide).
+    expect(tokensIn(['helene'])('Écrit par Hélène.')).toEqual(['helene'])
+    for (const [name, text] of texts) expect(tokensIn(forbidden)(text), name).toEqual([])
     expect(descriptions()['memoria_identify_interlocutor']).toMatch(/the owner/)
   })
 

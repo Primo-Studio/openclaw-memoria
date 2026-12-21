@@ -94,7 +94,7 @@ async function fakeDaemon(agents: unknown[], states: string[] = ['idle']): Promi
 const AGENTS = [
   { assistant_type: 'claude-code', instance: { id: 'inst-claude', revoked_at: null } },
   { assistant_type: 'codex', instance: { id: 'inst-codex-revoked', revoked_at: '2026-08-01T00:00:00Z' } },
-  { assistant_type: 'openclaw', instance: { id: 'inst-koda', revoked_at: null } },
+  { assistant_type: 'openclaw', instance: { id: 'inst-merlin', revoked_at: null } },
 ]
 
 describe('auto-import.sh', () => {

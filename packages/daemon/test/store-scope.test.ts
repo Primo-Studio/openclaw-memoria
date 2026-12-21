@@ -49,14 +49,14 @@ describe('POST /v1/memory/store_fact avec scope', () => {
     const revoked = await post('/v1/admin/policy', { assistant_id: assistantId, scope_id: userScope.id, can_write: false }, daemon.state.admin_token)
     expect(revoked.status).toBe(200)
 
-    const refused = await post('/v1/memory/store_fact', { content: 'Néto préfère les réponses courtes', scope: 'user' }, agentToken)
+    const refused = await post('/v1/memory/store_fact', { content: 'Rémi préfère les réponses courtes', scope: 'user' }, agentToken)
     expect(refused.status).toBe(403)
     expect(String(refused.json['error'])).toContain('can_write')
 
     const granted = await post('/v1/admin/policy', { assistant_id: assistantId, scope_id: userScope.id, can_write: true }, daemon.state.admin_token)
     expect(granted.status).toBe(200)
 
-    const ok = await post('/v1/memory/store_fact', { content: 'Néto préfère les réponses courtes', scope: 'user' }, agentToken)
+    const ok = await post('/v1/memory/store_fact', { content: 'Rémi préfère les réponses courtes', scope: 'user' }, agentToken)
     expect(ok.status).toBe(200)
     expect((ok.json['fact'] as { scope_id: string }).scope_id).toBe(userScope.id)
     // visible dans le scope partagé côté admin
@@ -65,7 +65,7 @@ describe('POST /v1/memory/store_fact avec scope', () => {
   })
 
   it('épingler / corriger un fait PARTAGÉ sans can_write → 403 net (pas un 500 avec stack)', async () => {
-    const stored = await post('/v1/memory/store_fact', { content: 'Néto travaille depuis Saint-Laurent-du-Maroni', scope: 'user' }, agentToken)
+    const stored = await post('/v1/memory/store_fact', { content: 'Rémi travaille depuis Saint-Malo', scope: 'user' }, agentToken)
     expect(stored.status).toBe(200)
     const factId = (stored.json['fact'] as { id: string }).id
     const userScope = daemon.memoria.registry.getScopeByName('user')!
@@ -74,7 +74,7 @@ describe('POST /v1/memory/store_fact avec scope', () => {
     const pin = await post('/v1/memory/pin', { fact_id: factId, pinned: true }, agentToken)
     expect(pin.status).toBe(403)
     expect(String(pin.json['error'])).toContain('écriture refusée')
-    const correct = await post('/v1/memory/correct', { fact_id: factId, content: 'Néto travaille depuis Cayenne' }, agentToken)
+    const correct = await post('/v1/memory/correct', { fact_id: factId, content: 'Rémi travaille depuis Rennes' }, agentToken)
     expect(correct.status).toBe(403)
   })
 

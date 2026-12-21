@@ -30,19 +30,19 @@ describe('POST /v1/memory/recall', () => {
     const paired = await admin.pair('codex')
     const done = await new DaemonClient(daemon.state).completePairing(paired.pairing_code)
     const agent = new DaemonClient(daemon.state, done.instance_token)
-    const stored = (await agent.storeFact({ content: 'Néto travaille chez Primo Studio à Saint-Laurent' })) as { fact: { id: string } }
+    const stored = (await agent.storeFact({ content: 'Rémi travaille chez Azur Studio à Saint-Malo' })) as { fact: { id: string } }
 
     // On met le fait en quarantaine directement en base (comme un import).
     const db = new DatabaseCtor(daemon.memoria.paths.assistantDb(paired.assistant_instance_id))
     db.prepare("UPDATE facts SET lifecycle_state = 'dormant' WHERE id = ?").run(stored.fact.id)
     db.close()
 
-    const normal = await agent.recall({ query: 'Primo Studio' })
+    const normal = await agent.recall({ query: 'Azur Studio' })
     expect(normal.items).toEqual([])
-    const sneaky = await agent.recall({ query: 'Primo Studio', include_dormant: true })
+    const sneaky = await agent.recall({ query: 'Azur Studio', include_dormant: true })
     expect(sneaky.items).toEqual([])
     // les champs légitimes passent toujours
-    const limited = await agent.recall({ query: 'Primo Studio', limit: 1, expand_graph: false })
+    const limited = await agent.recall({ query: 'Azur Studio', limit: 1, expand_graph: false })
     expect(limited.items).toEqual([])
   })
 })

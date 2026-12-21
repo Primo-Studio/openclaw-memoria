@@ -46,8 +46,8 @@ beforeEach(async () => {
   llm = new RefineLlm('Les Tarifs Du Studio')
   m = Memoria.init({ storageRoot: root, configPath: join(root, 'config.toml'), llm: { extraction: llm }, secretsVault: 'aes-vault' })
   instance = m.pairAssistant({ type: 'claude-code' }).assistant_instance_id
-  m.storeFact({ instance, content: 'Le tarif horaire du studio est de 80 euros', category: 'config' })
-  m.storeFact({ instance, content: 'Le tarif horaire des devis reste à 80 euros', category: 'config' })
+  m.storeFact({ instance, content: 'Le tarif horaire du studio est de 65 euros', category: 'config' })
+  m.storeFact({ instance, content: 'Le tarif horaire des devis reste à 65 euros', category: 'config' })
   await m.processCognition(instance)
 })
 

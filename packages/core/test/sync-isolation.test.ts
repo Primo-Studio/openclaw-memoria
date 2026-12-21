@@ -751,7 +751,7 @@ describe('clés de groupe et adresses', () => {
   it('l’invitation donne une adresse joignable depuis un autre Mac, jamais 0.0.0.0', () => {
     const ifaces = {
       lo0: [{ address: '127.0.0.1', family: 'IPv4', internal: true }],
-      utun3: [{ address: '100.101.1.2', family: 'IPv4', internal: false }],
+      utun3: [{ address: '100.64.1.2', family: 'IPv4', internal: false }],
       en0: [{ address: 'fe80::1', family: 'IPv6', internal: false }, { address: '10.20.30.40', family: 'IPv4', internal: false }],
     } as unknown as Parameters<typeof lanIPv4>[0]
     expect(lanIPv4(ifaces)).toBe('10.20.30.40')

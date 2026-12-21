@@ -147,7 +147,7 @@ describe('captureTurn — WAL d’abord', () => {
     const result = await pipeline.captureTurn({
       instance: INSTANCE,
       messages: [
-        { role: 'user', content: 'Le projet primask utilise stripe en mode live' },
+        { role: 'user', content: 'Le projet maskly utilise stripe en mode live' },
         { role: 'assistant', content: 'La signature windows reste le point manquant du produit' },
         { role: 'user', content: 'Le panneau admin sert de readiness pour le paiement' },
       ],
@@ -319,7 +319,7 @@ describe('dédup selective', () => {
   it('même tour capturé 2× → 1 seul fait', async () => {
     const llm = new FakeLlm()
     const pipeline = makePipeline(llm)
-    const messages = [{ role: 'user' as const, content: 'Néto préfère les tests déterministes pour la CI memoria' }]
+    const messages = [{ role: 'user' as const, content: 'Rémi préfère les tests déterministes pour la CI memoria' }]
 
     const first = await pipeline.captureTurn({ instance: INSTANCE, messages })
     expect(first.facts_created).toBe(1)
@@ -331,7 +331,7 @@ describe('dédup selective', () => {
   })
 
   it('normalizeFact : lowercase + ponctuation/espaces compactés', () => {
-    expect(normalizeFact('  Néto PRÉFÈRE,   le café !!  ')).toBe('néto préfère le café')
+    expect(normalizeFact('  Rémi PRÉFÈRE,   le café !!  ')).toBe('rémi préfère le café')
   })
 
   it('exact-dup détecté MÊME sur un fait dormant (bug legacy SEL-2 corrigé)', () => {
@@ -344,7 +344,7 @@ describe('dédup selective', () => {
   })
 
   it('near-dup : top-3 FTS + Jaccard > 0.85', () => {
-    const base = 'le déploiement vercel du site primo utilise la branche main avec un build vite en production'
+    const base = 'le déploiement vercel du site azur utilise la branche main avec un build vite en production'
     const fact = store.insertFact({ fact: base, scope_id: SCOPE })
 
     const near = findDuplicate(store, SCOPE, `${base} ok`)
@@ -352,7 +352,7 @@ describe('dédup selective', () => {
     expect(near?.existing.id).toBe(fact.id)
 
     // un texte réellement différent ne matche pas
-    expect(findDuplicate(store, SCOPE, 'la facturation qonto est rapprochée chaque vendredi matin')).toBeNull()
+    expect(findDuplicate(store, SCOPE, 'la facturation banqo est rapprochée chaque vendredi matin')).toBeNull()
   })
 
   it('le dedup est borné au scope : même texte dans un autre scope → pas un doublon', () => {
@@ -363,7 +363,7 @@ describe('dédup selective', () => {
 
 describe('parseFactArray — parse robuste des sorties LLM', () => {
   it('extrait le premier [...] même entouré de texte/fences', () => {
-    const raw = 'Voici les faits :\n```json\n[{"fact": "Néto utilise vitest", "category": "Config", "confidence": 1.4}]\n```'
+    const raw = 'Voici les faits :\n```json\n[{"fact": "Rémi utilise vitest", "category": "Config", "confidence": 1.4}]\n```'
     const facts = parseFactArray(raw)
     expect(facts).toHaveLength(1)
     expect(facts[0]!.category).toBe('config')

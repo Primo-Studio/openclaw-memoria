@@ -224,15 +224,15 @@ describe('RevisionEngine.propose (idempotence)', () => {
 describe('AutoSkillEngine.propose / accept (bucket D)', () => {
   /** Crée 3 faits récurrents, détecte + accepte le pattern, retourne son id. */
   function seedAcceptedPattern(): string {
-    factAt('Néto consolide en Hello-Primo avant de pousser', '2026-03-01T00:00:00.000Z', {
+    factAt('Rémi consolide en Hello-Azur avant de pousser', '2026-03-01T00:00:00.000Z', {
       scope: 's2',
       category: 'convention',
     })
-    factAt('Néto consolide toujours en Hello-Primo avant de pousser', '2026-03-02T00:00:00.000Z', {
+    factAt('Rémi consolide toujours en Hello-Azur avant de pousser', '2026-03-02T00:00:00.000Z', {
       scope: 's2',
       category: 'convention',
     })
-    factAt('Pour Néto, consolide en Hello-Primo avant de pousser les commits', '2026-03-03T00:00:00.000Z', {
+    factAt('Pour Rémi, consolide en Hello-Azur avant de pousser les commits', '2026-03-03T00:00:00.000Z', {
       scope: 's2',
       category: 'convention',
     })

@@ -2,7 +2,7 @@
  * Synchro incréments 2-5 — bout-en-bout EN MÉMOIRE (sans daemon HTTP réel).
  * Un FetchLike simule les routes /v1/sync/* du hub : pairing+HMAC, pull/push,
  * snapshot, secrets. Prouve : pairing, auth (token/HMAC/rejeu), convergence
- * des faits Koda↔Luna, et le COFFRE inter-machines (valeur descellée chez Luna).
+ * des faits Merlin↔Mira, et le COFFRE inter-machines (valeur descellée chez Mira).
  */
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -52,16 +52,16 @@ beforeEach(() => {
     llm: { extraction: null },
   })
   // le hub a un scope org partagé avec un fait + une politique d'écriture pour son agent
-  const a = hub.pairAssistant({ type: 'openclaw', display_name: 'Koda' })
+  const a = hub.pairAssistant({ type: 'openclaw', display_name: 'Merlin' })
   const own = hub.registry.ownCompany()!
   const orgScope = hub.registry.getScopeByName(`org:${own.id}`)!
   orgScopeId = orgScope.id
   hub.setScopeAccess(a.assistant_id, orgScope.id, { can_read: true, can_write: true })
-  hub.storeFact({ instance: a.assistant_instance_id, scope: orgScope.id, content: 'Déploiement bureau-primobot : git config user Hello-Primo avant commit' })
+  hub.storeFact({ instance: a.assistant_instance_id, scope: orgScope.id, content: 'Déploiement bureau-azurbot : git config user Hello-Azur avant commit' })
   // configurer le rôle hub
   ;(hub as unknown as { resolved: { config: { sync?: unknown } } }).resolved.config.sync = { role: 'hub', listen_lan: '0.0.0.0:47600', scopes: ['org'] }
   ;(spoke as unknown as { resolved: { config: { sync?: unknown } } }).resolved.config.sync = { role: 'spoke', scopes: ['org'] }
-  hubAddr = '192.168.1.20:47600'
+  hubAddr = '192.168.0.10:47600'
 })
 
 afterEach(() => {
@@ -72,16 +72,16 @@ afterEach(() => {
 
 describe('pairing + bootstrap', () => {
   it('le spoke s’appaire, descelle les clés et récupère les faits partagés du hub', async () => {
-    const inv = hub.sync.invite('Luna (iMac)')
+    const inv = hub.sync.invite('Mira (iMac)')
     expect(inv.code).toMatch(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/)
 
     const report = await spoke.sync.join({ hub: hubAddr, code: inv.code, fetchImpl: hubFetch(hub) })
     expect(report.facts).toBeGreaterThanOrEqual(1)
 
-    // le fait de Koda est arrivé dans la copie locale de Luna
+    // le fait de Merlin est arrivé dans la copie locale de Mira
     const local = spoke.sharedContentStore(orgScopeId)!
     const got = local.db.prepare("SELECT fact FROM facts WHERE scope_id = ?").all(orgScopeId) as Array<{ fact: string }>
-    expect(got.some(f => /bureau-primobot/.test(f.fact))).toBe(true)
+    expect(got.some(f => /bureau-azurbot/.test(f.fact))).toBe(true)
   })
 
   it('un code invalide est refusé', async () => {
@@ -90,7 +90,7 @@ describe('pairing + bootstrap', () => {
   })
 })
 
-describe('pull / push (convergence Koda↔Luna)', () => {
+describe('pull / push (convergence Merlin↔Mira)', () => {
   it('un nouveau fait du hub est tiré par le spoke', async () => {
     await spoke.sync.join({ hub: hubAddr, code: hub.sync.invite().code, fetchImpl: hubFetch(hub) })
     // le hub apprend un nouveau fait
@@ -107,10 +107,10 @@ describe('pull / push (convergence Koda↔Luna)', () => {
 
   it('un fait écrit côté spoke est poussé vers le hub', async () => {
     await spoke.sync.join({ hub: hubAddr, code: hub.sync.invite().code, fetchImpl: hubFetch(hub) })
-    // Luna doit pouvoir écrire dans le scope org : on lui donne une instance + policy
-    const la = spoke.pairAssistant({ type: 'openclaw', display_name: 'Luna' })
+    // Mira doit pouvoir écrire dans le scope org : on lui donne une instance + policy
+    const la = spoke.pairAssistant({ type: 'openclaw', display_name: 'Mira' })
     spoke.setScopeAccess(la.assistant_id, orgScopeId, { can_read: true, can_write: true })
-    spoke.storeFact({ instance: la.assistant_instance_id, scope: orgScopeId, content: 'Luna a généré le visuel Instagram du 14 juin' })
+    spoke.storeFact({ instance: la.assistant_instance_id, scope: orgScopeId, content: 'Mira a généré le visuel Instagram du 14 juin' })
 
     const r = await spoke.sync.push(orgScopeId, hubFetch(hub))
     expect(r.applied).toBeGreaterThanOrEqual(1)
@@ -134,15 +134,15 @@ describe('coffre inter-machines', () => {
     // le hub référence un secret + le scelle en enveloppe GVK, syncable
     hub.registry.upsertSecretRef('nas-admin-password', 'aes-vault:memoria/nas-admin-password', 'generic-token')
     const refId = (hub.registry.db.prepare('SELECT id FROM secret_refs WHERE name = ?').get('nas-admin-password') as { id: string }).id
-    hub.sync.shareSecret(refId, orgScopeId, 'S3cr3t-NAS-Koda', { syncable: true })
+    hub.sync.shareSecret(refId, orgScopeId, 'S3cr3t-NAS-Merlin', { syncable: true })
 
     // les enveloppes servies ne contiennent JAMAIS le plaintext
     const served = hub.sync.serveSecrets(orgScopeId)
-    expect(JSON.stringify(served)).not.toContain('S3cr3t-NAS-Koda')
+    expect(JSON.stringify(served)).not.toContain('S3cr3t-NAS-Merlin')
 
-    // au bootstrap, Luna déchiffre avec la GVK reçue et range la valeur dans SON coffre
+    // au bootstrap, Mira déchiffre avec la GVK reçue et range la valeur dans SON coffre
     await spoke.sync.join({ hub: hubAddr, code: hub.sync.invite().code, fetchImpl: hubFetch(hub) })
-    expect(spoke.secrets.get('nas-admin-password')).toBe('S3cr3t-NAS-Koda')
+    expect(spoke.secrets.get('nas-admin-password')).toBe('S3cr3t-NAS-Merlin')
   })
 })
 

@@ -28,8 +28,8 @@ class MeteredExtraction implements LlmProvider {
     const text = sys.includes('knowledge graph')
       ? '{"entities":[{"name":"Vercel","type":"tool"}],"relations":[]}'
       : sys.includes('topic title')
-        ? 'Déploiement Primo'
-        : JSON.stringify([{ fact: `Néto déploie le site Primo sur Vercel (appel ${this.calls})`, category: 'config', confidence: 0.9 }])
+        ? 'Déploiement Azur'
+        : JSON.stringify([{ fact: `Rémi déploie le site Azur sur Vercel (appel ${this.calls})`, category: 'config', confidence: 0.9 }])
     return Promise.resolve({ text, usage: this.usage })
   }
 }
@@ -42,7 +42,7 @@ class MuteExtraction implements LlmProvider {
     return Promise.resolve(true)
   }
   complete(): Promise<string> {
-    return Promise.resolve(JSON.stringify([{ fact: 'Néto travaille depuis Saint-Laurent-du-Maroni', category: 'context', confidence: 0.9 }]))
+    return Promise.resolve(JSON.stringify([{ fact: 'Rémi travaille depuis Saint-Malo', category: 'context', confidence: 0.9 }]))
   }
 }
 
@@ -61,7 +61,7 @@ async function captureOnce(mem: Memoria): Promise<string> {
     instance: a.assistant_instance_id,
     messages: [
       { role: 'user', content: 'On déploie le site sur quoi déjà ?' },
-      { role: 'assistant', content: 'Sur Vercel, avec le compte dédié Primo.' },
+      { role: 'assistant', content: 'Sur Vercel, avec le compte dédié Azur.' },
     ],
   })
   // La cognition post-capture (extraction graphe LLM) part en fire-and-forget :

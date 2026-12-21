@@ -95,7 +95,7 @@ describe('POST /v1/memory/store_fact — 400 explicites', () => {
     expect((await agent('/v1/memory/store_fact', { content: 'x', scope: 'inexistant' })).status).toBe(404)
   })
   it('entrée valide → 200 (le contrat nominal n’a pas bougé)', async () => {
-    const r = await agent('/v1/memory/store_fact', { content: 'Néto préfère les réponses courtes', sensitivity: 'sensitive', confidence: 0.9, tags: ['pref'] })
+    const r = await agent('/v1/memory/store_fact', { content: 'Rémi préfère les réponses courtes', sensitivity: 'sensitive', confidence: 0.9, tags: ['pref'] })
     expect(r.status).toBe(200)
   })
 })
@@ -198,7 +198,7 @@ describe('routes admin — identifiants inconnus → 404, tableaux → 400', () 
     expect((await admin('/v1/admin/policy', { assistant_id: assistantId, scope_id: userScopeId, can_read: true })).status).toBe(200)
   })
   it('person_identifier : personne inconnue → 404', async () => {
-    const r = await admin('/v1/admin/person_identifier', { person_id: 'inexistant', kind: 'phone', value: '+594694000000' })
+    const r = await admin('/v1/admin/person_identifier', { person_id: 'inexistant', kind: 'phone', value: '+33694000000' })
     expect(r.status).toBe(404)
     expect(r.error).toContain('personne')
   })

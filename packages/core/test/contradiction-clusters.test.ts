@@ -79,19 +79,19 @@ class FakeLlm implements LlmProvider {
 
 describe('contradiction — heuristiques pures', () => {
   it('hasNegation détecte « ne…plus / ne…pas / jamais / no longer »', () => {
-    expect(hasNegation('Néto ne préfère plus les commits signés')).toBe(true)
+    expect(hasNegation('Rémi ne préfère plus les commits signés')).toBe(true)
     expect(hasNegation("Je n'utilise plus Vercel")).toBe(true)
     expect(hasNegation('We no longer use port 8080')).toBe(true)
-    expect(hasNegation('Néto préfère les commits signés')).toBe(false)
+    expect(hasNegation('Rémi préfère les commits signés')).toBe(false)
   })
 
   it('hasNegation : « plus de » (= davantage), « sans » et un nombre ne sont PAS des négations', () => {
-    expect(hasNegation('Le devis GIREM fait plus de 1 900 €')).toBe(false)
-    expect(hasNegation('Néto prend son café sans sucre')).toBe(false)
-    expect(hasNegation('Le tarif est de plus de 94 €/h le week-end')).toBe(false)
+    expect(hasNegation('Le devis CIDOR fait plus de 1 500 €')).toBe(false)
+    expect(hasNegation('Rémi prend son café sans sucre')).toBe(false)
+    expect(hasNegation('Le tarif est de plus de 70 €/h le week-end')).toBe(false)
     // …mais « pas de », « il n'y a plus de » et « impossible » en restent.
     expect(hasNegation("Il n'y a plus de sucre dans la cuisine")).toBe(true)
-    expect(hasNegation('Néto ne veut pas de sucre')).toBe(true)
+    expect(hasNegation('Rémi ne veut pas de sucre')).toBe(true)
     expect(hasNegation("L'exécution en temps réel est impossible")).toBe(true)
   })
 
@@ -115,16 +115,16 @@ describe('detectContradiction (propose, ne modifie rien)', () => {
   })
 
   it('« préfère X » vs « ne préfère plus X » → contradiction (polarité opposée)', async () => {
-    fact('Néto préfère les commits signés en français')
-    const res = await detectContradiction(store, 'Néto ne préfère plus les commits signés en français', 's1')
+    fact('Rémi préfère les commits signés en français')
+    const res = await detectContradiction(store, 'Rémi ne préfère plus les commits signés en français', 's1')
     expect(res.length).toBe(1)
     expect(res[0]!.kind).toBe('negation')
     expect(res[0]!.confidence).toBeGreaterThanOrEqual(0.5)
   })
 
   it('PAS de faux positif sur 2 faits sans rapport', async () => {
-    fact('Le NAS QNAP héberge les sauvegardes vidéo de Primo')
-    const res = await detectContradiction(store, 'AutoCare cible le marché brésilien mobile', 's1')
+    fact('Le NAS QNAP héberge les sauvegardes vidéo de Azur')
+    const res = await detectContradiction(store, 'CarNote cible le marché brésilien mobile', 's1')
     expect(res).toHaveLength(0)
   })
 
@@ -135,8 +135,8 @@ describe('detectContradiction (propose, ne modifie rien)', () => {
   })
 
   it('PAS de contradiction sur « plus de X » (davantage) vs « X » : même valeur, pas de négation', async () => {
-    fact('Le tarif audiovisuel est de 94 €/h')
-    const res = await detectContradiction(store, 'Le tarif audiovisuel est de plus de 94 €/h le week-end', 's1')
+    fact('Le tarif audiovisuel est de 70 €/h')
+    const res = await detectContradiction(store, 'Le tarif audiovisuel est de plus de 70 €/h le week-end', 's1')
     expect(res).toHaveLength(0)
   })
 
@@ -174,12 +174,12 @@ describe('detectContradiction (propose, ne modifie rien)', () => {
 
   it('RÈGLE D’OR : ne SUPERSÈDE / ne modifie AUCUN fait', async () => {
     fact('Le port du serveur de staging est 8080')
-    fact('Néto préfère les commits signés en français')
+    fact('Rémi préfère les commits signés en français')
     const activeBefore = activeFactCount()
     const totalBefore = store.countFacts()
 
     await detectContradiction(store, 'Le port du serveur de staging est 9090', 's1')
-    await detectContradiction(store, 'Néto ne préfère plus les commits signés en français', 's1')
+    await detectContradiction(store, 'Rémi ne préfère plus les commits signés en français', 's1')
 
     expect(activeFactCount()).toBe(activeBefore)
     expect(supersededCount()).toBe(0)
@@ -189,11 +189,11 @@ describe('detectContradiction (propose, ne modifie rien)', () => {
   it('LLM optionnel : confirme un cas limite que l’heuristique laissait ambigu', async () => {
     // Sujet faiblement recouvrant + négation d’un seul côté → candidat « ambigu »
     // (confiance heuristique sous le minimum) que le LLM peut confirmer.
-    fact('Néto valide la migration vers le nouveau fournisseur cloud')
+    fact('Rémi valide la migration vers le nouveau fournisseur cloud')
     const llmYes = new FakeLlm(() => 'OUI')
     const res = await detectContradiction(
       store,
-      "Néto n'a pas validé la migration cloud finalement",
+      "Rémi n'a pas validé la migration cloud finalement",
       's1',
       { useLlm: true, minConfidence: 0.9 },
       llmYes,
@@ -236,10 +236,10 @@ describe('clusterMigrations (schéma)', () => {
 
 describe('clusters — heuristiques pures', () => {
   it('clusterKeywords retire les stopwords et les mots courts', () => {
-    const k = clusterKeywords('Le déploiement Vercel utilise le compte Hello-Primo')
+    const k = clusterKeywords('Le déploiement Vercel utilise le compte Hello-Azur')
     expect(k).toContain('deploiement')
     expect(k).toContain('vercel')
-    expect(k).toContain('hello-primo')
+    expect(k).toContain('hello-azur')
     expect(k).not.toContain('utilise')
   })
 
@@ -254,10 +254,10 @@ describe('clusters — heuristiques pures', () => {
 
 describe('ClusterEngine.rebuild', () => {
   it('4 faits liés (sujet commun) → 1 cluster de taille ≥ 3', () => {
-    fact('Le déploiement Vercel utilise le compte Hello-Primo pour le site')
-    fact('Le déploiement Vercel du site échoue quand le compte Hello-Primo expire')
-    fact('Sur Vercel, le compte Hello-Primo gère le déploiement du site Primo')
-    fact('Le site Primo se déploie via Vercel avec le compte Hello-Primo')
+    fact('Le déploiement Vercel utilise le compte Hello-Azur pour le site')
+    fact('Le déploiement Vercel du site échoue quand le compte Hello-Azur expire')
+    fact('Sur Vercel, le compte Hello-Azur gère le déploiement du site Azur')
+    fact('Le site Azur se déploie via Vercel avec le compte Hello-Azur')
 
     const engine = new ClusterEngine({ store })
     const res = engine.rebuild({ minSize: 3 })
@@ -272,8 +272,8 @@ describe('ClusterEngine.rebuild', () => {
 
   it('faits isolés (sans rapport) → aucun cluster', () => {
     fact('La recette du dimanche utilise du curcuma frais')
-    fact('Le serveur Directus est derrière Cloudflare en Guyane')
-    fact('JamBoard cible les musiciens semi-professionnels brésiliens')
+    fact('Le serveur Directus est derrière Cloudflare en Bretagne')
+    fact('SketchBox cible les musiciens semi-professionnels brésiliens')
 
     const engine = new ClusterEngine({ store })
     const res = engine.rebuild({ minSize: 3 })
@@ -282,9 +282,9 @@ describe('ClusterEngine.rebuild', () => {
   })
 
   it('clustersForFact remonte le cluster d’un fait membre', () => {
-    const a = fact('Le déploiement Vercel utilise le compte Hello-Primo pour le site')
-    fact('Le déploiement Vercel du site échoue quand le compte Hello-Primo expire')
-    fact('Sur Vercel le compte Hello-Primo gère le déploiement du site Primo')
+    const a = fact('Le déploiement Vercel utilise le compte Hello-Azur pour le site')
+    fact('Le déploiement Vercel du site échoue quand le compte Hello-Azur expire')
+    fact('Sur Vercel le compte Hello-Azur gère le déploiement du site Azur')
 
     const engine = new ClusterEngine({ store })
     engine.rebuild({ minSize: 3 })
@@ -294,28 +294,28 @@ describe('ClusterEngine.rebuild', () => {
   })
 
   it('s’appuie aussi sur les entités du graphe (entité-first)', async () => {
-    // L'entité partagée « Transport Riva » (extraite par la couche graph) pèse
+    // L'entité partagée « Transport Ondine » (extraite par la couche graph) pèse
     // plus que les keywords : les 3 faits se regroupent même avec un vocabulaire
     // partiellement différent — c'est le principe entité-first du cluster.
     const cognition = new CognitionEngine({ store })
     const ids = [
-      fact('Transport Riva veut des bons de livraison numériques'),
-      fact('Transport Riva gère ses bons de livraison sur chantier'),
-      fact('Transport Riva édite des bons de livraison pour Lina'),
+      fact('Transport Ondine veut des bons de livraison numériques'),
+      fact('Transport Ondine gère ses bons de livraison sur chantier'),
+      fact('Transport Ondine édite des bons de livraison pour Lina'),
     ]
     for (const id of ids) await cognition.processFact(id)
     const engine = new ClusterEngine({ store })
     const res = engine.rebuild({ minSize: 3 })
     expect(res.clusters).toBe(1)
-    // L'entité Transport Riva est bien le liant (présente dans le centroïde/keywords).
+    // L'entité Transport Ondine est bien le liant (présente dans le centroïde/keywords).
     const cl = engine.listClusters()[0]!
     expect(cl.member_fact_ids).toHaveLength(3)
   })
 
   it('RÈGLE D’OR : rebuild ne touche AUCUN fait', () => {
-    fact('Le déploiement Vercel utilise le compte Hello-Primo')
-    fact('Le déploiement Vercel échoue quand le compte Hello-Primo expire')
-    fact('Sur Vercel le compte Hello-Primo gère le déploiement')
+    fact('Le déploiement Vercel utilise le compte Hello-Azur')
+    fact('Le déploiement Vercel échoue quand le compte Hello-Azur expire')
+    fact('Sur Vercel le compte Hello-Azur gère le déploiement')
     const activeBefore = activeFactCount()
     const totalBefore = store.countFacts()
 
@@ -329,10 +329,10 @@ describe('ClusterEngine.rebuild', () => {
 
 describe('ClusterEngine.rebuild (idempotence)', () => {
   it('deux rebuilds consécutifs → même partition (mêmes membres)', () => {
-    fact('Le déploiement Vercel utilise le compte Hello-Primo pour le site')
-    fact('Le déploiement Vercel du site échoue quand le compte Hello-Primo expire')
-    fact('Sur Vercel le compte Hello-Primo gère le déploiement du site Primo')
-    fact('Le site Primo se déploie via Vercel avec le compte Hello-Primo')
+    fact('Le déploiement Vercel utilise le compte Hello-Azur pour le site')
+    fact('Le déploiement Vercel du site échoue quand le compte Hello-Azur expire')
+    fact('Sur Vercel le compte Hello-Azur gère le déploiement du site Azur')
+    fact('Le site Azur se déploie via Vercel avec le compte Hello-Azur')
 
     const engine = new ClusterEngine({ store })
     const first = engine.rebuild({ minSize: 3 })
@@ -353,10 +353,10 @@ describe('ClusterEngine.rebuild (idempotence)', () => {
 describe('ClusterEngine.onForget', () => {
   it('retire un membre et RECOMPTE quand le cluster reste au-dessus du seuil', () => {
     const ids = [
-      fact('Le déploiement Vercel utilise le compte Hello-Primo pour le site'),
-      fact('Le déploiement Vercel du site échoue quand le compte Hello-Primo expire'),
-      fact('Sur Vercel le compte Hello-Primo gère le déploiement du site Primo'),
-      fact('Le site Primo se déploie via Vercel avec le compte Hello-Primo'),
+      fact('Le déploiement Vercel utilise le compte Hello-Azur pour le site'),
+      fact('Le déploiement Vercel du site échoue quand le compte Hello-Azur expire'),
+      fact('Sur Vercel le compte Hello-Azur gère le déploiement du site Azur'),
+      fact('Le site Azur se déploie via Vercel avec le compte Hello-Azur'),
     ]
     const engine = new ClusterEngine({ store })
     engine.rebuild({ minSize: 3 })
@@ -374,9 +374,9 @@ describe('ClusterEngine.onForget', () => {
 
   it('DISSOUT le cluster quand il retombe sous le seuil', () => {
     const ids = [
-      fact('Le déploiement Vercel utilise le compte Hello-Primo pour le site'),
-      fact('Le déploiement Vercel du site échoue quand le compte Hello-Primo expire'),
-      fact('Sur Vercel le compte Hello-Primo gère le déploiement du site Primo'),
+      fact('Le déploiement Vercel utilise le compte Hello-Azur pour le site'),
+      fact('Le déploiement Vercel du site échoue quand le compte Hello-Azur expire'),
+      fact('Sur Vercel le compte Hello-Azur gère le déploiement du site Azur'),
     ]
     const engine = new ClusterEngine({ store })
     engine.rebuild({ minSize: 3 })
@@ -389,9 +389,9 @@ describe('ClusterEngine.onForget', () => {
   })
 
   it('no-op si aucun fait concerné', () => {
-    fact('Le déploiement Vercel utilise le compte Hello-Primo')
-    fact('Le déploiement Vercel échoue quand le compte Hello-Primo expire')
-    fact('Sur Vercel le compte Hello-Primo gère le déploiement')
+    fact('Le déploiement Vercel utilise le compte Hello-Azur')
+    fact('Le déploiement Vercel échoue quand le compte Hello-Azur expire')
+    fact('Sur Vercel le compte Hello-Azur gère le déploiement')
     const engine = new ClusterEngine({ store })
     engine.rebuild({ minSize: 3 })
     expect(engine.onForget(['inconnu'], { minSize: 3 })).toEqual({ updated: 0, removed: 0 })

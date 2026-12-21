@@ -26,15 +26,15 @@ afterEach(() => {
 
 describe('adoptLegacyInto', () => {
   it('importe en quarantaine puis adopte dans la mémoire privée → recallable', () => {
-    const koda = m.pairAssistant({ type: 'openclaw', display_name: 'Koda' })
+    const merlin = m.pairAssistant({ type: 'openclaw', display_name: 'Merlin' })
     const rep = importLegacyDb({ legacyPath, memoria: m })
     expect(rep.facts_imported).toBeGreaterThan(0)
 
     // en quarantaine : pas recallable
-    const before = m.recall({ instance: koda.assistant_instance_id, query: 'Directus Cloudflare Vercel' })
+    const before = m.recall({ instance: merlin.assistant_instance_id, query: 'Directus Cloudflare Vercel' })
     expect(before.items).toHaveLength(0)
 
-    const adopted = m.adoptLegacyInto(koda.assistant_instance_id)
+    const adopted = m.adoptLegacyInto(merlin.assistant_instance_id)
     expect(adopted.facts).toBe(rep.facts_imported)
 
     // quarantaine vidée
@@ -42,10 +42,10 @@ describe('adoptLegacyInto', () => {
     const legacyDb = m['openContent'](m.registry.dbForScope(legacyScope.id)!.path)
     expect(legacyDb.countFacts()).toBe(0)
 
-    // mémoire privée de Koda peuplée et recallable
-    const kodaDb = m['openContent'](m.paths.assistantDb(koda.assistant_instance_id))
+    // mémoire privée de Merlin peuplée et recallable
+    const kodaDb = m['openContent'](m.paths.assistantDb(merlin.assistant_instance_id))
     expect(kodaDb.countFacts()).toBe(adopted.facts)
-    const recall = m.recall({ instance: koda.assistant_instance_id, query: 'Directus Cloudflare deploiement', limit: 50 })
+    const recall = m.recall({ instance: merlin.assistant_instance_id, query: 'Directus Cloudflare deploiement', limit: 50 })
     expect(recall.items.length).toBeGreaterThan(0)
 
     // audit neutre tracé
@@ -53,10 +53,10 @@ describe('adoptLegacyInto', () => {
   })
 
   it('un autre agent ne voit pas la mémoire privée adoptée (isolation respectée)', () => {
-    const koda = m.pairAssistant({ type: 'openclaw' })
+    const merlin = m.pairAssistant({ type: 'openclaw' })
     const claude = m.pairAssistant({ type: 'claude-code' })
     importLegacyDb({ legacyPath, memoria: m })
-    m.adoptLegacyInto(koda.assistant_instance_id)
+    m.adoptLegacyInto(merlin.assistant_instance_id)
 
     const fromClaude = m.recall({ instance: claude.assistant_instance_id, query: 'Directus Cloudflare deploiement', limit: 50 })
     expect(fromClaude.items).toHaveLength(0)

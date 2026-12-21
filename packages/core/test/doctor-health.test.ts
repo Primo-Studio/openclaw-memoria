@@ -61,7 +61,7 @@ describe('doctor — activité', () => {
   })
 
   it('un recall alimente compteur, horodatage et latence', () => {
-    m.storeFact({ instance, content: 'Néto travaille depuis un Mac Studio', category: 'general' })
+    m.storeFact({ instance, content: 'Rémi travaille depuis un Mac Studio', category: 'general' })
     m.recall({ instance, query: 'Mac Studio' })
 
     const r = m.doctor()
@@ -117,7 +117,7 @@ describe('doctor — état de la mémoire', () => {
   })
 
   it('révisions en attente comptées et signalées en avertissement', () => {
-    const ancien = m.storeFact({ instance, content: 'Le déploiement passe par Hello-Primo', category: 'process' })
+    const ancien = m.storeFact({ instance, content: 'Le déploiement passe par Hello-Azur', category: 'process' })
     const nouveau = m.storeFact({ instance, content: 'Le déploiement passe par Vercel', category: 'process' })
 
     const db = (m as unknown as { registry: { dbForInstance(i: string): { path: string } } }).registry.dbForInstance(instance)!

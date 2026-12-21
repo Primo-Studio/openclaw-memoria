@@ -166,16 +166,16 @@ describe('formatRecall', () => {
 
   it('groupe par type en sections explicites', () => {
     const block = formatRecall([
-      item({ kind: 'fact', content: 'Néto préfère le local-first', category: 'preference' }),
-      item({ kind: 'procedure', content: 'Déployer via Hello-Primo', category: 'howto', score: 0.8 }),
+      item({ kind: 'fact', content: 'Rémi préfère le local-first', category: 'preference' }),
+      item({ kind: 'procedure', content: 'Déployer via Hello-Azur', category: 'howto', score: 0.8 }),
       item({ kind: 'observation', content: 'Le daemon a redémarré hier', category: 'event', score: 0.7 }),
     ])
     expect(block).toContain('🧠 Relevant memory (Memoria)')
     expect(block).toContain('### Active facts')
     expect(block).toContain('### Applicable procedures')
     expect(block).toContain('### To verify')
-    expect(block).toContain('Néto préfère le local-first')
-    expect(block).toContain('Déployer via Hello-Primo')
+    expect(block).toContain('Rémi préfère le local-first')
+    expect(block).toContain('Déployer via Hello-Azur')
     // Un épisode ponctuel ne doit pas se lire comme une règle permanente.
     expect(block.indexOf('### To verify')).toBeGreaterThan(block.indexOf('### Active facts'))
   })
@@ -205,9 +205,9 @@ describe('formatRecall', () => {
 
 describe('buildActiveContext', () => {
   it('reprend projet/client de la config sans inventer de repo_path', () => {
-    expect(buildActiveContext({ projectId: 'primo', clientOrgId: 'soc', orgId: 'org-1' }, undefined)).toEqual({
-      project_id: 'primo',
-      client_org_id: 'soc',
+    expect(buildActiveContext({ projectId: 'azur', clientOrgId: 'omicron', orgId: 'org-1' }, undefined)).toEqual({
+      project_id: 'azur',
+      client_org_id: 'omicron',
       org_id: 'org-1',
     })
   })
@@ -223,12 +223,12 @@ describe('buildActiveContext', () => {
   })
 
   it('normalise projectId/clientOrgId/orgId comme le serveur MCP (même slug des deux côtés)', () => {
-    // Koda (config « Velmar ») et Claude (set_context « velmar ») doivent
+    // Merlin (config « Brivane ») et Claude (set_context « brivane ») doivent
     // graver le MÊME client_org_id, sinon l'isolation client les sépare.
-    expect(buildActiveContext({ projectId: 'Site Primo', clientOrgId: 'Velmar', orgId: 'Primo Studio ' }, undefined)).toEqual({
-      project_id: 'site-primo',
-      client_org_id: 'velmar',
-      org_id: 'primo-studio',
+    expect(buildActiveContext({ projectId: 'Site Azur', clientOrgId: 'Brivane', orgId: 'Azur Studio ' }, undefined)).toEqual({
+      project_id: 'site-azur',
+      client_org_id: 'brivane',
+      org_id: 'azur-studio',
     })
   })
 })
@@ -248,10 +248,10 @@ describe('lruSet', () => {
 })
 
 describe('register → hooks → daemon', () => {
-  const baseConfig = { daemonUrl: 'http://127.0.0.1:9999', token: 'tok-instance', instance: 'koda' }
+  const baseConfig = { daemonUrl: 'http://127.0.0.1:9999', token: 'tok-instance', instance: 'merlin' }
 
   it('refuse de s’enregistrer sans token (mémoire désactivée, pas de hooks)', () => {
-    const { api, handlers, warnings } = fakeApi({ daemonUrl: 'http://x', instance: 'koda' })
+    const { api, handlers, warnings } = fakeApi({ daemonUrl: 'http://x', instance: 'merlin' })
     register(api)
     expect(handlers.size).toBe(0)
     expect(warnings.join(' ')).toMatch(/token/i)
@@ -260,17 +260,17 @@ describe('register → hooks → daemon', () => {
   it('before_prompt_build appelle /recall avec active_context et renvoie prependContext', async () => {
     const fetchMock = vi.fn(
       async () =>
-        new Response(JSON.stringify({ items: [item({ content: 'Koda bosse pour Néto', category: 'identity' })] }), {
+        new Response(JSON.stringify({ items: [item({ content: 'Merlin bosse pour Rémi', category: 'identity' })] }), {
           status: 200,
           headers: { 'content-type': 'application/json' },
         }),
     )
     vi.stubGlobal('fetch', fetchMock)
-    const { api, handlers } = fakeApi({ ...baseConfig, projectId: 'primo' })
+    const { api, handlers } = fakeApi({ ...baseConfig, projectId: 'azur' })
     register(api)
 
     const recall = handlers.get('before_prompt_build')!
-    const result = (await recall({ prompt: 'qui est Néto ?' }, { sessionId: 's1' })) as { prependContext?: string } | undefined
+    const result = (await recall({ prompt: 'qui est Rémi ?' }, { sessionId: 's1' })) as { prependContext?: string } | undefined
 
     expect(fetchMock).toHaveBeenCalledTimes(1)
     const [url, init] = fetchMock.mock.calls[0]!
@@ -278,10 +278,10 @@ describe('register → hooks → daemon', () => {
     expect((init as RequestInit).method).toBe('POST')
     expect((init as RequestInit).headers).toMatchObject({ authorization: 'Bearer tok-instance' })
     const body = JSON.parse((init as RequestInit).body as string)
-    expect(body).toMatchObject({ query: 'qui est Néto ?', limit: 12, token_budget: 600 })
+    expect(body).toMatchObject({ query: 'qui est Rémi ?', limit: 12, token_budget: 600 })
     // Sans active_context, le scoring contextuel du core reste inerte (boost ×1).
-    expect(body.active_context).toMatchObject({ project_id: 'primo' })
-    expect(result?.prependContext).toContain('Koda bosse pour Néto')
+    expect(body.active_context).toMatchObject({ project_id: 'azur' })
+    expect(result?.prependContext).toContain('Merlin bosse pour Rémi')
     expect(getStats().recallOk).toBe(1)
   })
 
@@ -320,7 +320,7 @@ describe('register → hooks → daemon', () => {
   })
 
   it('recall : daemon injoignable → pas de throw, pas d’injection, compté comme échec', async () => {
-    const { api, handlers } = fakeApi({ token: 'tok', instance: 'koda', storageRoot: '/tmp/inexistant-memoria-xyz' })
+    const { api, handlers } = fakeApi({ token: 'tok', instance: 'merlin', storageRoot: '/tmp/inexistant-memoria-xyz' })
     register(api)
     const result = await handlers.get('before_prompt_build')!({ prompt: 'x' })
     expect(result).toBeUndefined()
@@ -341,7 +341,7 @@ describe('register → hooks → daemon', () => {
           { role: 'user', content: 'tour précédent' },
           { role: 'assistant', content: 'déjà capturé' },
           { role: 'user', content: 'salut' },
-          { role: 'assistant', content: 'bonjour Néto' },
+          { role: 'assistant', content: 'bonjour Rémi' },
         ],
       },
       { sessionId: 's1' },
@@ -351,7 +351,7 @@ describe('register → hooks → daemon', () => {
     expect(url).toBe('http://127.0.0.1:9999/v1/memory/capture_turn')
     expect(JSON.parse((init as RequestInit).body as string).messages).toEqual([
       { role: 'user', content: 'salut' },
-      { role: 'assistant', content: 'bonjour Néto' },
+      { role: 'assistant', content: 'bonjour Rémi' },
     ])
   })
 
@@ -428,7 +428,7 @@ describe('register → hooks → daemon', () => {
 })
 
 describe('mode corpus — résolution de la cohabitation avec memory-core', () => {
-  const baseConfig = { daemonUrl: 'http://127.0.0.1:9999', token: 'tok-instance', instance: 'koda' }
+  const baseConfig = { daemonUrl: 'http://127.0.0.1:9999', token: 'tok-instance', instance: 'merlin' }
 
   it('injectionMode:"corpus" seul → pas d’injection automatique', () => {
     const { api, handlers } = fakeApi({ ...baseConfig, injectionMode: 'corpus' })
@@ -478,12 +478,12 @@ describe('supplément de corpus', () => {
 
   it('traduit un souvenir en résultat de corpus avec provenance', () => {
     const r = toCorpusResult(
-      item({ kind: 'procedure', content: 'Déployer via Hello-Primo', id: 'f-1', created_at: '2026-07-01T10:00:00Z', category: 'howto' }),
+      item({ kind: 'procedure', content: 'Déployer via Hello-Azur', id: 'f-1', created_at: '2026-07-01T10:00:00Z', category: 'howto' }),
     )
     expect(r.corpus).toBe('memoria')
     expect(r.path).toBe('memoria://procedure/f-1')
     expect(r.kind).toBe('procedure')
-    expect(r.snippet).toBe('Déployer via Hello-Primo')
+    expect(r.snippet).toBe('Déployer via Hello-Azur')
     // Traçabilité réclamée par les deux retours bêta.
     expect(r.provenanceLabel).toBe('Memoria · procedure · 2026-07-01 · howto')
     expect(r.citation).toBe('memoria://procedure/f-1')
@@ -531,7 +531,7 @@ describe('boucle de feedback — signal automatique', () => {
   it('un `get` (lecture complète) émet un signal d’usage, pas un `search`', async () => {
     const used: string[] = []
     const corpus = createMemoriaCorpus({
-      recall: async () => [item({ id: 'f-1', content: 'Néto préfère le local-first' })],
+      recall: async () => [item({ id: 'f-1', content: 'Rémi préfère le local-first' })],
       onUsed: id => used.push(id),
     })
 
@@ -568,16 +568,16 @@ describe('souvenirs contestés — supersession visible', () => {
 
   it('un fait contredit est signalé, pas masqué', () => {
     const block = formatRecall([
-      it2({ content: 'Le déploiement passe par Hello-Primo', revision: { kind: 'contradicted', replacement_fact_id: 'f-2' } }),
-      it2({ content: 'Néto préfère le local-first' }),
+      it2({ content: 'Le déploiement passe par Hello-Azur', revision: { kind: 'contradicted', replacement_fact_id: 'f-2' } }),
+      it2({ content: 'Rémi préfère le local-first' }),
     ])
     // Signalé…
-    expect(block).toContain('⚠ [contested by a more recent memory] Le déploiement passe par Hello-Primo')
+    expect(block).toContain('⚠ [contested by a more recent memory] Le déploiement passe par Hello-Azur')
     // …mais TOUJOURS présent : masquer sur un faux positif enterrerait un
     // souvenir valide en silence.
-    expect(block).toContain('Le déploiement passe par Hello-Primo')
+    expect(block).toContain('Le déploiement passe par Hello-Azur')
     // Un fait non contesté reste intact.
-    expect(block).toContain('- Néto préfère le local-first')
+    expect(block).toContain('- Rémi préfère le local-first')
   })
 
   it('chaque type de révision a son libellé', () => {
@@ -609,9 +609,9 @@ describe('niveaux de vérité — le déduit est signalé', () => {
 
   it('le bloc injecté cumule contestation et origine', () => {
     const block = formatRecall([
-      it3({ content: 'Néto préfère pnpm', origin: 'inferred', revision: { kind: 'contradicted' } }),
+      it3({ content: 'Rémi préfère pnpm', origin: 'inferred', revision: { kind: 'contradicted' } }),
     ])
-    expect(block).toContain('⚠ [contested by a more recent memory] ~ [inferred, never stated] Néto préfère pnpm')
+    expect(block).toContain('⚠ [contested by a more recent memory] ~ [inferred, never stated] Rémi préfère pnpm')
   })
 
   it('la provenance corpus porte l’origine, sauf pour l’ordinaire', () => {

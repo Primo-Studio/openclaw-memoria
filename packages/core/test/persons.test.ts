@@ -34,23 +34,23 @@ describe('personnes & identifiants', () => {
 
   it('normalise les identifiants (téléphone, telegram, email)', () => {
     const p = m.createPerson({ display_name: 'Claire' })
-    m.addPersonIdentifier(p.id, 'phone', '+594 6 94 12 34 56')
+    m.addPersonIdentifier(p.id, 'phone', '+33 6 94 12 34 56')
     m.addPersonIdentifier(p.id, 'telegram', '@Claire_Studio')
     m.addPersonIdentifier(p.id, 'email', 'Claire@Example.COM')
 
     // matching insensible à la mise en forme (même numéro, ponctuation différente)
-    expect(m.identifyInterlocutor({ phone: '+594-6-94.12.34.56' })?.person.display_name).toBe('Claire')
+    expect(m.identifyInterlocutor({ phone: '+33-6-94.12.34.56' })?.person.display_name).toBe('Claire')
     expect(m.identifyInterlocutor({ telegram: 'claire_studio' })?.person.display_name).toBe('Claire')
     expect(m.identifyInterlocutor({ email: 'claire@example.com' })?.person.display_name).toBe('Claire')
   })
 
   it('identifyInterlocutor : telegram > nom en repli ; inconnu = null', () => {
-    const p = m.createPerson({ display_name: 'Néto Pompeu', relation: 'owner' })
+    const p = m.createPerson({ display_name: 'Rémi Exemple', relation: 'owner' })
     m.addPersonIdentifier(p.id, 'telegram', '123456789')
 
-    expect(m.identifyInterlocutor({ telegram: '123456789' })?.person.display_name).toBe('Néto Pompeu')
+    expect(m.identifyInterlocutor({ telegram: '123456789' })?.person.display_name).toBe('Rémi Exemple')
     // repli par nom exact
-    expect(m.identifyInterlocutor({ name: 'néto pompeu' })?.person.id).toBe(p.id)
+    expect(m.identifyInterlocutor({ name: 'rémi exemple' })?.person.id).toBe(p.id)
     // inconnu → null (l'agent supposera l'owner)
     expect(m.identifyInterlocutor({ telegram: '000', name: 'Inconnu' })).toBeNull()
   })
@@ -95,14 +95,14 @@ describe('personnes & identifiants', () => {
 
   it('identifyOrCreateInterlocutor crée la personne au 1er contact puis la retrouve', () => {
     // 1er contact d'un numéro WhatsApp inconnu → création automatique
-    const first = m.identifyOrCreateInterlocutor({ whatsapp: '+594694000000', name: 'Patron Verso' })
+    const first = m.identifyOrCreateInterlocutor({ whatsapp: '+33694000000', name: 'Patron Verso' })
     expect(first).not.toBeNull()
     expect(first!.created).toBe(true)
     expect(first!.person.display_name).toBe('Patron Verso')
     expect(first!.person.identifiers.some(i => i.kind === 'whatsapp')).toBe(true)
 
     // 2e contact du même numéro → retrouvée, PAS recréée
-    const second = m.identifyOrCreateInterlocutor({ whatsapp: '+594694000000' })
+    const second = m.identifyOrCreateInterlocutor({ whatsapp: '+33694000000' })
     expect(second!.created).toBe(false)
     expect(second!.person.id).toBe(first!.person.id)
     expect(m.listPersons()).toHaveLength(1)
@@ -126,7 +126,7 @@ describe('identifyInterlocutor — isolation des faits connus', () => {
     const b = m.pairAssistant({ type: 'openclaw' })
     const p = m.createPerson({ display_name: 'Claire', relation: 'collaboratrice' })
     m.addPersonIdentifier(p.id, 'telegram', 'claire_studio')
-    m.storeFact({ instance: a.assistant_instance_id, content: 'Claire a un problème de santé confidentiel suivi à Cayenne', sensitivity: 'critical' })
+    m.storeFact({ instance: a.assistant_instance_id, content: 'Claire a un problème de santé confidentiel suivi à Rennes', sensitivity: 'critical' })
     m.storeFact({ instance: a.assistant_instance_id, content: 'Claire préfère être contactée le matin' })
 
     // B (bot WhatsApp) : rien de la mémoire privée de A
@@ -142,11 +142,11 @@ describe('identifyInterlocutor — isolation des faits connus', () => {
     const b = m.pairAssistant({ type: 'openclaw' })
     const p = m.createPerson({ display_name: 'Claire' })
     m.addPersonIdentifier(p.id, 'telegram', 'claire_studio')
-    const f = m.storeFact({ instance: a.assistant_instance_id, content: 'Claire gère les builds iOS de Primo' })
+    const f = m.storeFact({ instance: a.assistant_instance_id, content: 'Claire gère les builds iOS de Azur' })
     m.shareFacts([f.id], 'user')
-    expect(m.identifyInterlocutor({ telegram: 'claire_studio' }, b.assistant_instance_id)?.known).toEqual(['Claire gère les builds iOS de Primo'])
-    expect(m.identifyInterlocutor({ telegram: 'claire_studio' }, a.assistant_instance_id)?.known).toEqual(['Claire gère les builds iOS de Primo'])
+    expect(m.identifyInterlocutor({ telegram: 'claire_studio' }, b.assistant_instance_id)?.known).toEqual(['Claire gère les builds iOS de Azur'])
+    expect(m.identifyInterlocutor({ telegram: 'claire_studio' }, a.assistant_instance_id)?.known).toEqual(['Claire gère les builds iOS de Azur'])
     // sans instance (UI locale, route admin) : vue globale conservée
-    expect(m.identifyInterlocutor({ telegram: 'claire_studio' })?.known).toEqual(['Claire gère les builds iOS de Primo'])
+    expect(m.identifyInterlocutor({ telegram: 'claire_studio' })?.known).toEqual(['Claire gère les builds iOS de Azur'])
   })
 })

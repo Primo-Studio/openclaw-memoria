@@ -28,7 +28,7 @@ beforeEach(() => {
     if (!ollamaUp) throw new TypeError('fetch failed')
     if (u.includes('/api/tags')) return jsonResponse({ models: [{ name: 'qwen2.5:3b' }] })
     if (u.includes('/api/chat')) {
-      return jsonResponse({ message: { content: JSON.stringify({ facts: [{ fact: 'Néto utilise Resolve pour le montage vidéo', category: 'preference', confidence: 0.9 }] }) } })
+      return jsonResponse({ message: { content: JSON.stringify({ facts: [{ fact: 'Rémi utilise Resolve pour le montage vidéo', category: 'preference', confidence: 0.9 }] }) } })
     }
     throw new Error(`URL inattendue dans le test : ${u}`)
   })

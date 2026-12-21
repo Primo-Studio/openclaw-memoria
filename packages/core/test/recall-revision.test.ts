@@ -54,7 +54,7 @@ function proposeContradiction(factId: string, replacementId: string): void {
 
 describe('recall — souvenirs contestés', () => {
   it('marque le fait contesté SANS le retirer du recall', () => {
-    const ancien = m.storeFact({ instance, content: 'Le déploiement du studio passe par Hello-Primo', category: 'process' })
+    const ancien = m.storeFact({ instance, content: 'Le déploiement du studio passe par Hello-Azur', category: 'process' })
     const nouveau = m.storeFact({ instance, content: 'Le déploiement du studio passe désormais par Vercel', category: 'process' })
     proposeContradiction(ancien.id, nouveau.id)
 

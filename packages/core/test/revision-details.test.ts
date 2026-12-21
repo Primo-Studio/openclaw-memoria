@@ -40,7 +40,7 @@ function factAt(
     fact: text,
     scope_id: opts.scope ?? 's1',
     category: opts.category ?? 'savoir',
-    assistant_instance_id: opts.instance ?? 'claude-code@macbook-primo',
+    assistant_instance_id: opts.instance ?? 'claude-code@macbook-azur',
   })
   store.db.prepare('UPDATE facts SET created_at = ? WHERE id = ?').run(createdAt, f.id)
   return f.id
@@ -50,7 +50,7 @@ describe('RevisionEngine.listProposalsDetailed', () => {
   it('une contradiction transporte le TEXTE des deux souvenirs, pas seulement leurs ids', async () => {
     const oldId = factAt('Le port du serveur de production est 8080', '2026-01-01T00:00:00.000Z', {
       category: 'technique',
-      instance: 'codex@macbook-primo',
+      instance: 'codex@macbook-azur',
     })
     const newId = factAt('Le port du serveur de production est 9090', '2026-02-01T00:00:00.000Z', {
       category: 'technique',
@@ -68,7 +68,7 @@ describe('RevisionEngine.listProposalsDetailed', () => {
     expect(p.fact?.fact).toBe('Le port du serveur de production est 8080')
     expect(p.fact?.category).toBe('technique')
     expect(p.fact?.created_at).toBe('2026-01-01T00:00:00.000Z')
-    expect(p.fact?.assistant_instance_id).toBe('codex@macbook-primo')
+    expect(p.fact?.assistant_instance_id).toBe('codex@macbook-azur')
     expect(p.fact?.lifecycle_state).toBe('active')
     expect(p.fact?.superseded).toBe(0)
     // Le REMPLAÇANT (le plus récent) : idem, c'est lui qu'on garde.

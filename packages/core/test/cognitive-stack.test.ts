@@ -26,9 +26,9 @@ afterEach(() => {
 
 describe('pile cognitive intégrée', () => {
   it('capture → thèmes → procédures → expertise → aperçu', async () => {
-    // faits liés par DEUX entités communes (Vercel + Hello-Primo) → même thème
-    m.storeFact({ instance, content: 'Le déploiement Vercel utilise le compte Hello-Primo' })
-    m.storeFact({ instance, content: 'Vercel échoue quand le cache Hello-Primo est corrompu' })
+    // faits liés par DEUX entités communes (Vercel + Hello-Azur) → même thème
+    m.storeFact({ instance, content: 'Le déploiement Vercel utilise le compte Hello-Azur' })
+    m.storeFact({ instance, content: 'Vercel échoue quand le cache Hello-Azur est corrompu' })
     m.storeFact({ instance, content: 'Le projet Memoria a un daemon local unique en TypeScript' })
     m.storeFact({ instance, content: 'La recette de cuisine du dimanche prend du curcuma' })
 
