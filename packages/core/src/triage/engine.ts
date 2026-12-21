@@ -54,7 +54,7 @@ import {
 } from './dedup.js'
 import { renderTriageBatch, parseTriageBatch, type ParsedTriageItem } from './prompt.js'
 import { directProvenance, resolveSourceProvenance, type Provenance, type SourceRecord } from './provenance.js'
-import { isSensitive } from './sensitive.js'
+import { isSensitive, type SensitiveCategory } from './sensitive.js'
 import { emptyRow, readTriageRows, upsertTriageRows } from './store.js'
 import {
   CROSS_SOURCE_GENRES,
@@ -115,6 +115,12 @@ export const MAX_OUTPUT_TOKENS_PER_FACT = 120
 export interface EngineDb {
   path: string
   store: ContentStore
+  /**
+   * Catégories du filtre sensible autorisées dans CETTE base (base privée d'un
+   * agent, espace `user`) ; absent ou vide : règle stricte. Jamais posé sur
+   * l'espace d'équipe. Voir `[triage] sensitive_allow`.
+   */
+  sensitiveAllow?: readonly SensitiveCategory[]
 }
 
 export interface EngineContext {
@@ -327,6 +333,7 @@ class DbPass {
   }
 
   async run(): Promise<void> {
+    if (this.target.sensitiveAllow?.length) await releaseAllowedSensitive(this.db, this.target.sensitiveAllow)
     for (const phase of ['active', 'dormant'] as const) {
       const pending = await this.scan(phase)
       for (const unit of units(pending)) {
@@ -436,7 +443,7 @@ class DbPass {
     for (const f of facts) {
       await slice()
       const prov = await this.provenance(f)
-      const sensible = isSensitive(f.text)
+      const sensible = isSensitive(f.text, this.target.sensitiveAllow)
       let safeText = f.text
       let secret = false
       if (!sensible) {
@@ -1093,7 +1100,13 @@ export async function countPending(
   opts: { reclassify: boolean; embeddingsModel: string | null },
 ): Promise<EstimateCounts> {
   const out: EstimateCounts = { facts_pending: 0, facts_active: 0, facts_sensible: 0, facts_to_embed: 0, chars: 0 }
-  for (const { store } of dbs) {
+  for (const { store, sensitiveAllow } of dbs) {
+    // Souvenirs bloqués qu'une catégorie autorisée libérera au début du passage.
+    if (sensitiveAllow?.length) {
+      const freed = await releaseAllowedSensitive(store.db, sensitiveAllow, { dryRun: true })
+      out.facts_pending += freed.released
+      out.chars += freed.chars
+    }
     const stmt = store.db.prepare(
       `SELECT f.rowid AS rid, f.fact, f.lifecycle_state,
               ${opts.embeddingsModel ? `(EXISTS (SELECT 1 FROM embeddings e WHERE e.owner_type = 'fact' AND e.owner_id = f.id AND e.model = @model)
@@ -1119,7 +1132,7 @@ export async function countPending(
         await slice()
         out.facts_pending++
         if (r.lifecycle_state === 'active') out.facts_active++
-        if (isSensitive(r.fact)) {
+        if (isSensitive(r.fact, sensitiveAllow)) {
           out.facts_sensible++
           continue
         }
@@ -1136,6 +1149,48 @@ export async function countPending(
 /** Plus grand rowid de `facts` (0 si vide) : fin du repérage par fenêtres, relue à chaque fenêtre. */
 function maxFactRowid(db: Database): number {
   return (db.prepare('SELECT MAX(rowid) AS m FROM facts').get() as { m: number | null }).m ?? 0
+}
+
+/**
+ * Libère les souvenirs que le filtre sensible avait bloqués et qu'une
+ * catégorie désormais autorisée ne bloque plus (21/12/2026 : l'administratif du
+ * propriétaire, gardé « sensible » depuis novembre, n'était plus jamais rappelé).
+ *
+ * Seules les marques POSÉES PAR LE FILTRE se lèvent : genre NULL, ni verdict,
+ * ni correction à la main. Leur ligne de tri est supprimée : le souvenir
+ * redevient « jamais trié » et repasse par tout le tri (genre, redites,
+ * validation), comme un nouveau. Le texte est relu avec la règle du moment :
+ * un souvenir qui touche encore une catégorie non autorisée ne bouge pas.
+ * Par fenêtres de rowid, en rendant la main entre deux (même mesure que le
+ * repérage). `dryRun` : compte seulement (estimation).
+ */
+export async function releaseAllowedSensitive(
+  db: Database,
+  allow: readonly SensitiveCategory[],
+  opts: { dryRun?: boolean; window?: number } = {},
+): Promise<{ checked: number; released: number; chars: number }> {
+  const out = { checked: 0, released: 0, chars: 0 }
+  if (!allow.length) return out
+  const size = Math.max(1, Math.floor(opts.window ?? SCAN_WINDOW))
+  const select = db.prepare(
+    `SELECT f.id AS id, f.fact AS fact FROM facts f JOIN fact_triage t ON t.fact_id = f.id
+     WHERE f.rowid > ? AND f.rowid <= ? AND t.sensible = 1 AND t.genre IS NULL AND t.verdict IS NULL
+       AND t.corrected_at IS NULL AND f.deleted_at IS NULL AND f.superseded = 0
+       AND f.lifecycle_state IN ('active','dormant')`,
+  )
+  const drop = db.prepare('DELETE FROM fact_triage WHERE fact_id = ? AND sensible = 1 AND genre IS NULL AND corrected_at IS NULL')
+  for (let last = 0, top = maxFactRowid(db); last < top; top = maxFactRowid(db)) {
+    const hi = Math.min(last + size, top)
+    const rows = select.all(last, hi) as Array<{ id: string; fact: string }>
+    const freed = rows.filter(r => !isSensitive(r.fact, allow))
+    out.checked += rows.length
+    out.released += freed.length
+    for (const r of freed) out.chars += r.fact.length
+    if (!opts.dryRun && freed.length) db.transaction(() => { for (const r of freed) drop.run(r.id) })()
+    last = hi
+    await yieldToEventLoop()
+  }
+  return out
 }
 
 /** Genre des membres et redites : réexporté pour les tests. */

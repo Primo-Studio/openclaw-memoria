@@ -134,7 +134,7 @@ import { freshGroupKeys } from '../secrets/index.js'
 import { TriageService, type TriageServiceHost } from '../triage/service.js'
 import { copyTriageRows, emptyRow, readTriageRows, rowFromDb as rowFromTriageDb, upsertTriageRows } from '../triage/store.js'
 import { dot, float32FromBlob, normalizeVector, numberSignature, quantizeInt8, REDITE_THRESHOLD } from '../triage/dedup.js'
-import { isSensitive as isTriageSensitive } from '../triage/sensitive.js'
+import { isSensitive as isTriageSensitive, parseSensitiveAllow, type SensitiveCategory } from '../triage/sensitive.js'
 import { knn, listVecTables, vecTableName } from '../vector/vec-table.js'
 import {
   TEAM_REFUSED_RUBRIQUES,
@@ -5888,16 +5888,34 @@ export class Memoria {
   /** Avertissement « cache tronqué » déjà donné pour ce processus. */
   private triageVecWarned = false
 
+  /**
+   * Catégories du filtre sensible autorisées dans une base (`[triage]
+   * sensitive_allow`, 21/12/2026) : seulement la base PRIVÉE d'un agent du
+   * propriétaire, jamais un agent OpenClaw (joignable par des tiers), jamais un
+   * espace partagé (`user`, entreprise, équipe). Ailleurs : règle stricte.
+   */
+  private sensitiveAllowFor(path: string): SensitiveCategory[] {
+    const allow = parseSensitiveAllow(this.resolved.config.triage?.sensitive_allow)
+    if (!allow.length) return []
+    const entry = this.registry.listDbs().find(e => e.path === path)
+    if (entry?.kind !== 'assistant' || !entry.assistant_instance_id) return []
+    const instance = this.registry.getInstance(entry.assistant_instance_id)
+    if (!instance || instance.revoked_at) return []
+    if (this.registry.getAssistant(instance.assistant_id)?.type === 'openclaw') return []
+    return allow
+  }
+
   /** Accès internes prêtés au service de tri (jamais exposés tels quels). */
   private triageHost(): TriageServiceHost {
     return {
-      dbs: instanceId => this.contentDbPathsFor(instanceId).map(path => ({ path, store: this.openContent(path) })),
+      dbs: instanceId =>
+        this.contentDbPathsFor(instanceId).map(path => ({ path, store: this.openContent(path), sensitiveAllow: this.sensitiveAllowFor(path) })),
       readTargets: instanceId => {
         const instance = this.registry.getInstance(instanceId)
         if (!instance || instance.revoked_at) return []
         return this.resolveReadTargets(instance)
           .filter(t => existsSync(t.dbPath))
-          .map(t => ({ path: t.dbPath, store: this.openContent(t.dbPath), scopeIds: t.scopeIds }))
+          .map(t => ({ path: t.dbPath, store: this.openContent(t.dbPath), scopeIds: t.scopeIds, sensitiveAllow: this.sensitiveAllowFor(t.dbPath) }))
       },
       relativeDb: path => relative(this.paths.root, path),
       profile: async () => {
@@ -6033,6 +6051,7 @@ export class Memoria {
     for (const path of this.contentDbPathsFor(wanted ? undefined : opts.filter?.instance)) {
       if (left <= 0) break
       const store = this.openContent(path)
+      const allow = this.sensitiveAllowFor(path)
       const db = store.db
       let rows: Array<Record<string, unknown>>
       if (wanted) {
@@ -6113,7 +6132,10 @@ export class Memoria {
             }
             const text = String(r.f_fact)
             const ownerLifted = triage !== null && !triage.sensible && triage.corrected_fields.includes('sensible')
-            const sensible = triage?.sensible === true || (!ownerLifted && isTriageSensitive(text))
+            const sensible = triage?.sensible === true || (!ownerLifted && isTriageSensitive(text, allow))
+            // Libéré par une catégorie autorisée dans cette base (l'administratif du
+            // propriétaire) : validé ici, mais jamais partagé vers un autre espace.
+            const keepHere = allow.length > 0 && !ownerLifted && isTriageSensitive(text)
             if (sensible && !opts.allow_sensitive) {
               out.counts.skipped_sensitive++
               continue
@@ -6138,7 +6160,7 @@ export class Memoria {
             sql.closeItems.run('accepted', now, id)
             resetBackfillMarkers(store, [id])
             out.activated.push(id)
-            out.share.push(id)
+            if (!keepHere) out.share.push(id)
             out.counts.promoted++
             // Membres de l'amas encore en attente : supersédés vers le représentant validé.
             for (const m of sql.members.all(id, id) as Array<{ id: string }>) {
@@ -6146,7 +6168,7 @@ export class Memoria {
               sql.closeItems.run('duplicate', now, m.id)
               sliceSeen.add(m.id)
               out.seen.push(m.id)
-              out.share.push(m.id)
+              if (!keepHere) out.share.push(m.id)
               out.counts.merged_members++
             }
           }

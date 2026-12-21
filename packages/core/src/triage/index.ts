@@ -3,7 +3,7 @@
  */
 export * from './types.js'
 export { triageMigrations } from './schema.js'
-export { isSensitive, sensitiveMatch, SENSITIVE_PATTERNS } from './sensitive.js'
+export { isSensitive, sensitiveMatch, sensitiveCategories, parseSensitiveAllow, SENSITIVE_PATTERNS, SENSITIVE_CATEGORIES, type SensitiveCategory } from './sensitive.js'
 export { buildTriageSystem, renderTriageBatch, parseTriageBatch, normalizeGenre, TRIAGE_SYSTEM_V3 } from './prompt.js'
 export type { ParsedTriageItem, ParsedTriageBatch, TriagePromptItem } from './prompt.js'
 export { TriageBudget, assertPriced, estimateTokensFromChars, DEFAULT_TRIAGE_BUDGET_USD } from './budget.js'

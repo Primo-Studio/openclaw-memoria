@@ -3,7 +3,9 @@
  * impôts, de la santé, des accès… ne part vers une IA). Données fictives.
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import { isSensitive, sensitiveMatch } from '../src/index.js'
+import { isSensitive, parseSensitiveAllow, sensitiveCategories, sensitiveMatch } from '../src/index.js'
+import { releaseAllowedSensitive } from '../src/triage/engine.js'
+import { teamTextRefusal } from '../src/sync/team-text.js'
 import { seedPending, setupTriage, triageRow, type TriageEnv } from './triage-fixtures.js'
 
 describe('motifs', () => {
@@ -105,5 +107,82 @@ describe('un fait de paie n’est jamais envoyé', () => {
     expect(triageRow(env.db(), id)).toMatchObject({ sensible: 1, genre: null, raison: 'filtre sensible local' })
     expect(env.db().prepare('SELECT COUNT(*) AS n FROM fact_triage_vectors WHERE fact_id = ?').get(id)).toEqual({ n: 0 })
     void twin
+  })
+})
+
+describe('catégories du filtre et administratif autorisé (21/12/2026)', () => {
+  let env: TriageEnv
+  afterEach(() => env?.close())
+
+  const admin = 'La réponse des impôts annule les amendes de juillet et août'
+  const mixed = 'Les impôts ont augmenté et le salaire de Zorba aussi'
+
+  it('range chaque motif dans sa catégorie ; le métier de la paie va avec l’administratif', () => {
+    expect(sensitiveCategories(admin)).toEqual(['admin'])
+    expect(sensitiveCategories('La gestionnaire de paie a déposé la DSN de septembre')).toEqual(['admin'])
+    expect(sensitiveCategories('Le cabinet de paie et la DSN : même prestataire')).toEqual(['admin'])
+    expect(sensitiveCategories('Le bulletin de paie de novembre est prêt')).toEqual(['pay'])
+    expect(sensitiveCategories(mixed)).toEqual(['pay', 'admin'])
+    expect(sensitiveCategories('Le portail Lumen est hébergé chez Brumehost')).toEqual([])
+  })
+
+  it('règle stricte par défaut ; une catégorie autorisée ne libère que ce qui ne touche qu’elle', () => {
+    expect(isSensitive(admin)).toBe(true)
+    expect(isSensitive(admin, ['admin'])).toBe(false)
+    expect(isSensitive(mixed, ['admin'])).toBe(true)
+    expect(sensitiveMatch(mixed, ['admin'])).toBe('salaire')
+    // L'espace d'équipe reste strict, quel que soit le réglage.
+    expect(teamTextRefusal(admin)).toBe('sensitive')
+  })
+
+  it('lit la liste de config.toml sans confiance', () => {
+    expect(parseSensitiveAllow(['admin', 'inconnu', 3, 'admin'])).toEqual(['admin'])
+    expect(parseSensitiveAllow('admin')).toEqual([])
+    expect(parseSensitiveAllow(undefined)).toEqual([])
+  })
+
+  it('avec `sensitive_allow = ["admin"]`, la base privée trie l’administratif ; le mélange reste bloqué', async () => {
+    env = setupTriage({ config: 'sensitive_allow = ["admin"]' })
+    const freed = seedPending(env, admin, { path: '/fictif/session-impots.jsonl' })
+    const kept = seedPending(env, mixed, { path: '/fictif/session-impots.jsonl' })
+
+    const s = await env.m.triage.run()
+
+    expect(s.state).toBe('done')
+    const sent = [...env.llm.prompts, ...env.embedder.texts].join('\n')
+    expect(sent).toContain('amendes de juillet')
+    expect(sent).not.toContain('Zorba')
+    expect(triageRow(env.db(), freed)).toMatchObject({ sensible: 0 })
+    expect(triageRow(env.db(), freed)?.genre).not.toBeNull()
+    expect(triageRow(env.db(), kept)).toMatchObject({ sensible: 1, genre: null })
+  })
+
+  it('sans réglage, rien ne change : l’administratif reste bloqué', async () => {
+    env = setupTriage()
+    const id = seedPending(env, admin, { path: '/fictif/session-impots.jsonl' })
+    await env.m.triage.run()
+    expect(triageRow(env.db(), id)).toMatchObject({ sensible: 1, genre: null })
+    expect([...env.llm.prompts, ...env.embedder.texts].join('\n')).not.toContain('amendes')
+  })
+
+  it('libère les anciennes marques du filtre que la règle autorise, et seulement elles', async () => {
+    env = setupTriage()
+    const freed = seedPending(env, admin, { path: '/fictif/session-impots.jsonl' })
+    const kept = seedPending(env, mixed, { path: '/fictif/session-impots.jsonl' })
+    const corrected = seedPending(env, 'Le taux de l’impôt sur les sociétés baisse', { path: '/fictif/session-impots.jsonl' })
+    await env.m.triage.run()
+    // Une marque posée À LA MAIN ne se lève jamais seule.
+    env.db().prepare("UPDATE fact_triage SET corrected_at = '2026-12-21T10:00:00.000Z' WHERE fact_id = ?").run(corrected)
+
+    const dry = await releaseAllowedSensitive(env.db(), ['admin'], { dryRun: true })
+    expect(dry).toMatchObject({ checked: 2, released: 1 }) // la marque corrigée à la main n'est même pas relue
+    expect(triageRow(env.db(), freed)).toBeDefined()
+
+    const done = await releaseAllowedSensitive(env.db(), ['admin'])
+    expect(done).toMatchObject({ released: 1 })
+    expect(triageRow(env.db(), freed)).toBeUndefined()
+    expect(triageRow(env.db(), kept)).toMatchObject({ sensible: 1 })
+    expect(triageRow(env.db(), corrected)).toMatchObject({ sensible: 1 })
+    expect(await releaseAllowedSensitive(env.db(), [])).toMatchObject({ checked: 0, released: 0 })
   })
 })

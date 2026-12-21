@@ -117,6 +117,17 @@ export interface MemoriaConfig {
    */
   triage?: {
     budget_usd?: number
+    /**
+     * Catégories du filtre sensible AUTORISÉES pour les agents du propriétaire
+     * (défaut : aucune, règle stricte). Exemple : `["admin"]` (impôts, URSSAF,
+     * DSN, cotisations). Un souvenir libéré est trié et validé comme les autres
+     * dans les bases privées des agents et dans l'espace `user` ; il n'entre
+     * jamais dans l'espace d'équipe (la synchro reste stricte). Un souvenir qui
+     * touche aussi une catégorie non autorisée (le salaire d'une personne) reste
+     * bloqué. Noms : pay, admin, benefits, bank, identity, health, access
+     * (triage/sensitive.ts).
+     */
+    sensitive_allow?: string[]
     claude_projects_dir?: string
     codex_sessions_dir?: string
     codex_history_file?: string
