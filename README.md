@@ -28,7 +28,7 @@ On Linux the same script works, but there is no automatic start yet: run `memori
 The web interface opens on a short setup:
 
 1. **Pick the engine that turns conversations into memories.**
-   - **ChatGPT subscription** (recommended if you have ChatGPT Plus or Pro): Memoria uses OpenAI's [Codex CLI](https://github.com/openai/codex) signed in to your ChatGPT account. No API key, no credits to buy. Memoria stops on its own at half of your 5-hour allowance and at 70% of your weekly one, so the rest stays yours.
+   - **ChatGPT subscription** (recommended if you have ChatGPT Plus or Pro): Memoria uses OpenAI's [Codex CLI](https://github.com/openai/codex) signed in to your ChatGPT account. No API key, no credits to buy. By default, Memoria stops on its own at half of your 5-hour allowance and at 70% of your weekly one, so the rest stays yours (adjustable in `config.toml`).
    - **An API key**: OpenAI, Anthropic or OpenRouter (pay per use, the cost is shown in Settings).
    - **100% local**: Ollama or LM Studio (free, needs a powerful machine; the setup checks yours and can install the model in one click).
 2. **Pick the engine for search by meaning**: Ollama (free, local) or an OpenAI key. A ChatGPT subscription does not cover this part.
