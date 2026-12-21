@@ -1,5 +1,5 @@
 /**
- * Schéma du TRI (migrations 80 et 81 des bases de contenu). Le créneau 80-89
+ * Schéma du TRI (migrations 80 à 83 des bases de contenu). Le créneau 80-89
  * est réservé à cette couche (contenu 1-9, cognition 10-11, topics 20-24,
  * patterns 30, procedural 40, feedback 50, clusters 60, self-observation 70,
  * révision 90).
@@ -18,6 +18,12 @@
  *    propriétaire, ou une personne). Petite table neuve, sa seule clé
  *    primaire : aucun index sur une grosse table (un index de la file de
  *    revue figeait le premier démarrage 220 à 430 ms et a été retiré).
+ *  - 83 suivi des dossiers : cinq colonnes NULLABLES (ou à défaut constant)
+ *    sur `fact_triage` (`suivi`, `dossier`, `echeance`, `suivi_version`,
+ *    `suivi_tentatives`). Un ALTER de ce genre ne touche que le schéma, pas
+ *    les lignes : instantané même sur une grosse base. Aucun index (même
+ *    raison que la 82) ; l'ancien code les ignore, d'où un retour arrière sans
+ *    migration inverse.
  */
 import type { Migration } from '../storage/migrations.js'
 
@@ -117,6 +123,23 @@ export const triageMigrations: Migration[] = [
           updated_at TEXT NOT NULL
         );
       `)
+    },
+  },
+  {
+    version: 83,
+    name: 'fact-triage-suivi',
+    up(db) {
+      // Colonne par colonne, après lecture du schéma : une base où une
+      // colonne existe déjà (essai interrompu, copie) ne fait pas échouer le démarrage.
+      const cols = new Set((db.pragma('table_info(fact_triage)') as Array<{ name: string }>).map(c => c.name))
+      const add: Array<[string, string]> = [
+        ['suivi', 'TEXT'],
+        ['dossier', 'TEXT'],
+        ['echeance', 'TEXT'],
+        ['suivi_version', 'TEXT'],
+        ['suivi_tentatives', 'INTEGER NOT NULL DEFAULT 0'],
+      ]
+      for (const [name, type] of add) if (!cols.has(name)) db.exec(`ALTER TABLE fact_triage ADD COLUMN ${name} ${type}`)
     },
   },
 ]

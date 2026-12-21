@@ -185,6 +185,8 @@ export function gateExtraction(provider: LlmProvider): LlmProvider {
     isAvailable: () => provider.isAvailable(),
     completeDetailed: run,
     complete: async opts => (await run(opts)).text,
+    // Le principal seul d'une liste de secours reste gardé : un texte sensible n'y passe pas plus.
+    ...(provider.primaryOnly ? { primaryOnly: () => gateExtraction(provider.primaryOnly!()) } : {}),
   })
 }
 

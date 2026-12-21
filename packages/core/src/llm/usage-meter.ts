@@ -87,6 +87,8 @@ export function meterExtraction(provider: LlmProvider, sink: UsageSink): LlmProv
     isAvailable: () => provider.isAvailable(),
     completeDetailed: run,
     complete: async opts => (await run(opts)).text,
+    // Le principal seul d'une liste de secours garde le compteur.
+    ...(provider.primaryOnly ? { primaryOnly: () => meterExtraction(provider.primaryOnly!(), sink) } : {}),
   }
 }
 

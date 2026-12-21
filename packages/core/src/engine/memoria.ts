@@ -161,6 +161,16 @@ import {
   type UserMessagesPassFn,
 } from '../triage/types.js'
 import { filterConditions } from '../triage/store.js'
+import {
+  hasSuiviPrefix,
+  NOT_SUIVI_FACT,
+  replacedExpiry,
+  suiviBaseExpiry,
+  suiviDays,
+  suiviKey,
+  suiviPrefix,
+  usableEcheance,
+} from '../triage/suivi.js'
 import type {
   AssistantInstance,
   AssistantType,
@@ -361,6 +371,39 @@ const PROMOTE_SLICE = 50
  */
 export const PROMOTE_MEMBERS_SQL = `SELECT t.fact_id AS id FROM fact_triage t INDEXED BY idx_fact_triage_amas JOIN facts f ON f.id = t.fact_id
   WHERE t.amas_id = ? AND t.fact_id != ? AND f.lifecycle_state = 'dormant' AND f.superseded = 0 AND f.deleted_at IS NULL`
+/**
+ * Candidats de la promotion du suivi des dossiers (alias t = fact_triage,
+ * f = facts ; paramètre : borne basse ISO de la date de conversation) :
+ * éphémères en attente marqués `dossier` ou `clos`, représentants d'amas, ni
+ * redite d'un actif, ni faux, ni marqués sensibles. Pas de porte `autonome` :
+ * le préfixe daté qui nomme le dossier rend l'état compréhensible seul
+ * (mesuré : la porte perdait 5 états sur 12). Aucun index dédié (règle n°27) :
+ * une lecture par base et par appel, bornée par la fenêtre de dates.
+ */
+const SUIVI_PROMOTE_WHERE = `f.lifecycle_state = 'dormant' AND f.superseded = 0 AND f.deleted_at IS NULL
+  AND t.genre = 'ephemere' AND t.suivi IN ('dossier','clos') AND t.verdict IS NULL AND t.sensible = 0
+  AND (t.amas_id IS NULL OR t.amas_id = t.fact_id) AND t.same_as_active IS NULL
+  AND COALESCE(t.conversation_at, f.created_at) > ?`
+/** États de suivi ACTIFS d'une base (remplacement d'un état par un plus récent du même dossier). */
+const SUIVI_ACTIVE_SQL = `SELECT f.id AS id, f.expires_at AS expires_at, COALESCE(t.conversation_at, f.created_at) AS at, t.suivi AS suivi, t.dossier AS dossier
+  FROM fact_triage t JOIN facts f ON f.id = t.fact_id
+  WHERE t.suivi IN ('dossier','clos') AND t.dossier IS NOT NULL
+    AND f.lifecycle_state = 'active' AND f.superseded = 0 AND f.deleted_at IS NULL`
+/** Candidat de la promotion du suivi : date de conversation, genre de suivi, clé du dossier, expiration de base (ms). */
+interface SuiviPlan {
+  at: string
+  atMs: number
+  kind: 'dossier' | 'clos'
+  key: string | null
+  base: number
+}
+/** État de suivi actif d'une base ; `exp` null : sans expiration. */
+interface SuiviActive {
+  id: string
+  atMs: number
+  kind: 'dossier' | 'clos'
+  exp: number | null
+}
 /** Genres dont les redites sont cherchées parmi les faits en attente (passe sur les messages). */
 const TRIAGE_VEC_GENRES = "('idee','decision','preference','style','process','lecon')"
 /**
@@ -2393,11 +2436,15 @@ export class Memoria {
         // attente de validation) n'est pas rangé : le thème qu'il créerait
         // porterait son nom jusque dans le rappel des autres faits. Il sera
         // rangé au passage qui suit sa validation. Un fait critical non plus.
+        // Un souvenir de SUIVI de dossier (expiration datée) non plus : un
+        // thème perd son nom dès qu'un de ses faits expire (règle du rappel),
+        // un état de dossier arrivé à échéance l'aurait retiré à tout le sujet.
         const pending = store.db
           .prepare(
             `SELECT f.id FROM facts f
              WHERE f.superseded = 0 AND f.lifecycle_state = 'active' AND f.sensitivity IN ('normal','sensitive')
                AND NOT EXISTS (SELECT 1 FROM fact_topics ft WHERE ft.fact_id = f.id)
+               AND ${NOT_SUIVI_FACT}
              ORDER BY f.created_at DESC LIMIT ?`,
           )
           // LIMIT -1 = sans limite (rattrapage).
@@ -5897,19 +5944,33 @@ export class Memoria {
   private sensitiveAllowFor(path: string): SensitiveCategory[] {
     const allow = parseSensitiveAllow(this.resolved.config.triage?.sensitive_allow)
     if (!allow.length) return []
+    return this.isPrivateAgentDb(path) ? allow : []
+  }
+
+  /**
+   * Base PRIVÉE d'un agent du propriétaire : base d'une instance d'assistant,
+   * non révoquée, qui n'est pas un agent OpenClaw (joignable par des tiers).
+   * Jamais un espace partagé (`user`, entreprise, équipe). Seules bases où le
+   * filtre sensible peut s'assouplir et où le suivi des dossiers lit et valide.
+   */
+  private isPrivateAgentDb(path: string): boolean {
     const entry = this.registry.listDbs().find(e => e.path === path)
-    if (entry?.kind !== 'assistant' || !entry.assistant_instance_id) return []
+    if (entry?.kind !== 'assistant' || !entry.assistant_instance_id) return false
     const instance = this.registry.getInstance(entry.assistant_instance_id)
-    if (!instance || instance.revoked_at) return []
-    if (this.registry.getAssistant(instance.assistant_id)?.type === 'openclaw') return []
-    return allow
+    if (!instance || instance.revoked_at) return false
+    return this.registry.getAssistant(instance.assistant_id)?.type !== 'openclaw'
   }
 
   /** Accès internes prêtés au service de tri (jamais exposés tels quels). */
   private triageHost(): TriageServiceHost {
     return {
       dbs: instanceId =>
-        this.contentDbPathsFor(instanceId).map(path => ({ path, store: this.openContent(path), sensitiveAllow: this.sensitiveAllowFor(path) })),
+        this.contentDbPathsFor(instanceId).map(path => ({
+          path,
+          store: this.openContent(path),
+          sensitiveAllow: this.sensitiveAllowFor(path),
+          privateAgent: this.isPrivateAgentDb(path),
+        })),
       readTargets: instanceId => {
         const instance = this.registry.getInstance(instanceId)
         if (!instance || instance.revoked_at) return []
@@ -6021,6 +6082,18 @@ export class Memoria {
    *  - marqués faux : sautés ;
    *  - au plus 500 par appel (chaque fait validé peut coûter un appel LLM au
    *    passage ordinaire de cognition) ; par filtre, éphémères et sensibles exclus.
+   *
+   * `suivi` (seul : ni ids, ni filtre, ni partage) valide le SUIVI DES
+   * DOSSIERS, dans les bases privées d'un agent seulement (voir `suivi.ts`) :
+   *  - éphémères en attente marqués `dossier` ou `clos`, dont la conversation
+   *    date de moins de `[triage] suivi_jours`, du plus ancien au plus récent ;
+   *  - expiration = date de conversation + suivi_jours (ou échéance + 14 j si
+   *    elle tombe avant ; `clos` : + 7 j), ramenée par un état plus récent du
+   *    même dossier (+ 14 j, `clos` + 3 j), dans les deux sens ; rien n'est
+   *    supersédé ; une expiration déjà passée laisse le souvenir en attente ;
+   *  - préfixe daté posé sur le texte (après le masquage des secrets) ;
+   *  - aucun appel de graphe (marqueur de cognition `backfill`), aucun thème ;
+   *  - jamais partagé. Réglage éteint : rien n'est validé (`suivi_disabled`).
    */
   private promoteTriaged(opts: TriagePromoteOptions): TriagePromoteResult {
     this.assertOpen()
@@ -6036,7 +6109,20 @@ export class Memoria {
       secrets_masked: 0,
       cognition_calls_estimate: 0,
     }
-    if (!opts.fact_ids && !opts.filter) throw new TriageRefusedError('bad-request', 'promotion : des ids ou un filtre sont requis')
+    const suivi = opts.suivi === true
+    if (suivi) {
+      // La promotion du suivi choisit seule ses souvenirs : un id ou un filtre
+      // contournerait la fenêtre de dates, les bases privées et l'expiration.
+      if (opts.fact_ids || opts.filter) throw new TriageRefusedError('bad-request', 'promotion du suivi : ni ids ni filtre')
+      if (opts.share) throw new TriageRefusedError('bad-request', 'un souvenir de suivi n’est jamais partagé')
+      if (opts.allow_sensitive) throw new TriageRefusedError('bad-request', 'promotion du suivi : jamais les sensibles')
+    } else if (!opts.fact_ids && !opts.filter) throw new TriageRefusedError('bad-request', 'promotion : des ids ou un filtre sont requis')
+    const suiviJours = suivi ? suiviDays(this.resolved.config.triage?.suivi_jours) : 0
+    if (suivi && suiviJours === 0) return { ...result, suivi_disabled: true }
+    if (suivi) {
+      result.suivi_expired = 0
+      result.suivi_replaced = 0
+    }
     // Les faits en attente changent : les vecteurs gardés pour les redites ne sont plus sûrs.
     this.dropTriageVecCache()
     let left = Math.max(1, Math.min(500, Math.floor(opts.max ?? 500)))
@@ -6048,13 +6134,52 @@ export class Memoria {
     const shareTo = opts.share === 'org' ? TEAM_SCOPE_ALIAS : opts.share === true || opts.share === 'user' ? 'user' : null
     // Filtre « candidats équipe » : ni ce qui est déjà dans l'espace d'équipe, ni l'espace `user`.
     const listQuery = opts.filter?.team ? { excludeScopeIds: this.teamExcludedScopeIds() } : {}
+    const nowMs = Date.parse(now)
     for (const path of this.contentDbPathsFor(wanted ? undefined : opts.filter?.instance)) {
       if (left <= 0) break
+      // Suivi : base privée d'un agent seulement (jamais un espace partagé ni OpenClaw).
+      if (suivi && !this.isPrivateAgentDb(path)) continue
       const store = this.openContent(path)
       const allow = this.sensitiveAllowFor(path)
       const db = store.db
       let rows: Array<Record<string, unknown>>
-      if (wanted) {
+      /** Suivi : date, clé de dossier et expiration de base de chaque candidat. */
+      const plans = new Map<string, SuiviPlan>()
+      /** Suivi : états ACTIFS de la base, par clé de dossier (remplacement). */
+      const activeByKey = new Map<string, SuiviActive[]>()
+      if (suivi) {
+        rows = store.db
+          .prepare(
+            `SELECT f.id AS f_id, f.fact AS f_fact, f.lifecycle_state AS f_state, f.superseded AS f_superseded,
+                    COALESCE(t.conversation_at, f.created_at) AS s_at, t.*
+             FROM fact_triage t JOIN facts f ON f.id = t.fact_id
+             WHERE ${SUIVI_PROMOTE_WHERE}
+             ORDER BY COALESCE(t.conversation_at, f.created_at) ASC, f.id ASC`,
+          )
+          .all(new Date(nowMs - suiviJours * 86_400_000).toISOString()) as Array<Record<string, unknown>>
+        // Expiration de base calculée AVANT les tranches : une expiration déjà
+        // passée laisse le souvenir en attente et ne consomme pas le plafond
+        // (sinon ces souvenirs rempliraient chaque appel et bloqueraient les suivants).
+        rows = rows.filter(r => {
+          const at = String(r.s_at)
+          const kind = r.suivi === 'clos' ? 'clos' : 'dossier'
+          const base = suiviBaseExpiry({ at, suivi: kind, echeance: (r.echeance as string | null) ?? null }, suiviJours)
+          if (base === null || base <= nowMs) {
+            result.suivi_expired!++
+            return false
+          }
+          plans.set(String(r.f_id), { at, atMs: Date.parse(at), kind, key: suiviKey((r.dossier as string | null) ?? null), base })
+          return true
+        })
+        for (const a of store.db.prepare(SUIVI_ACTIVE_SQL).all() as Array<{ id: string; expires_at: string | null; at: string; suivi: string; dossier: string }>) {
+          const key = suiviKey(a.dossier)
+          if (!key) continue
+          const exp = a.expires_at ? Date.parse(a.expires_at) : NaN
+          const list = activeByKey.get(key) ?? []
+          list.push({ id: a.id, atMs: Date.parse(a.at), kind: a.suivi === 'clos' ? 'clos' : 'dossier', exp: Number.isFinite(exp) ? exp : null })
+          activeByKey.set(key, list)
+        }
+      } else if (wanted) {
         rows = store.db
           .prepare(
             `SELECT f.id AS f_id, f.fact AS f_fact, f.lifecycle_state AS f_state, f.superseded AS f_superseded, t.*
@@ -6089,6 +6214,14 @@ export class Memoria {
         critical: db.prepare("UPDATE facts SET sensitivity = 'critical' WHERE id = ?"),
         activate: db.prepare("UPDATE facts SET lifecycle_state = 'active', updated_at = ? WHERE id = ?"),
         members: db.prepare(PROMOTE_MEMBERS_SQL),
+        expires: db.prepare('UPDATE facts SET expires_at = ?, updated_at = ? WHERE id = ?'),
+        // Marqueur `backfill` posé après la migration : ni le passage ordinaire
+        // ni le rattrapage du graphe ne le reprennent (aucun appel d'extraction
+        // pour un état de dossier qui expire en quelques semaines).
+        cognitionDone: db.prepare("INSERT OR REPLACE INTO fact_cognition (fact_id, processed_at, via, entities) VALUES (?, ?, 'backfill', 0)"),
+        topicsOf: db.prepare('SELECT topic_id FROM fact_topics WHERE fact_id = ?'),
+        dropTopics: db.prepare('DELETE FROM fact_topics WHERE fact_id = ?'),
+        recountTopic: db.prepare('UPDATE topics SET fact_count = (SELECT COUNT(*) FROM fact_topics WHERE topic_id = ?), updated_at = ? WHERE id = ?'),
       }
       const activated: string[] = []
       // Une transaction par tranche ; compteurs et listes de la tranche fusionnés
@@ -6102,6 +6235,11 @@ export class Memoria {
             activated: [] as string[],
             share: [] as string[],
             used: 0,
+            suivi: { expired: 0, replaced: 0 },
+            /** États actifs ajoutés par cette tranche (rendus au tableau de la base après le commit). */
+            added: [] as Array<{ key: string; item: SuiviActive }>,
+            /** Expirations avancées par cette tranche (rendues après le commit). */
+            capped: [] as Array<{ item: SuiviActive; exp: number }>,
           }
           const sliceSeen = new Set<string>()
           for (const r of slice) {
@@ -6140,6 +6278,20 @@ export class Memoria {
               out.counts.skipped_sensitive++
               continue
             }
+            // Suivi : expiration finale, ramenée par un état PLUS RÉCENT du même
+            // dossier déjà actif (remplacement symétrique). Déjà passée : laissé en attente.
+            const plan = suivi ? plans.get(id) : undefined
+            let suiviExp: number | null = null
+            if (plan) {
+              suiviExp = plan.base
+              for (const other of plan.key ? (activeByKey.get(plan.key) ?? []) : []) {
+                if (other.id !== id && other.atMs > plan.atMs) suiviExp = Math.min(suiviExp, replacedExpiry({ at: other.atMs, suivi: other.kind }))
+              }
+              if (suiviExp <= nowMs) {
+                out.suivi.expired++
+                continue
+              }
+            }
             out.used++
             const twin = triage?.same_as_active ? (sql.twin.get(triage.same_as_active) as { id: string } | undefined) : undefined
             if (twin) {
@@ -6148,19 +6300,50 @@ export class Memoria {
               out.counts.merged_into_active++
               continue
             }
+            let finalText = text
             if (triage?.secret_found) {
               const masked = this.redactBeforeStore(text)
               if (masked !== text) {
-                sql.mask.run(masked, factNormHash(masked), now, id)
+                finalText = masked
                 out.counts.secrets_masked++
               }
             }
+            // Préfixe daté APRÈS le masquage : un seul UPDATE, texte et hash ensemble
+            // (sinon le déclencheur facts_norm_hash_reset remet le hash à NULL).
+            if (plan && !hasSuiviPrefix(finalText)) {
+              finalText = suiviPrefix(plan.at, triage?.dossier ?? null, usableEcheance(plan.at, triage?.echeance)) + finalText
+            }
+            if (finalText !== text) sql.mask.run(finalText, factNormHash(finalText), now, id)
             if (sensible) sql.critical.run(id)
             sql.activate.run(now, id)
             sql.closeItems.run('accepted', now, id)
-            resetBackfillMarkers(store, [id])
+            if (plan && suiviExp !== null) {
+              sql.expires.run(new Date(suiviExp).toISOString(), now, id)
+              sql.cognitionDone.run(id, now)
+              // Un thème posé avant (fait rangé à la main, ancienne règle) est retiré : il perdrait son nom à l'expiration.
+              const topicIds = (sql.topicsOf.all(id) as Array<{ topic_id: string }>).map(t => t.topic_id)
+              if (topicIds.length > 0) {
+                sql.dropTopics.run(id)
+                for (const topicId of topicIds) sql.recountTopic.run(topicId, now, topicId)
+              }
+              // États PLUS ANCIENS du même dossier : leur expiration est avancée (jamais reculée).
+              const mine: SuiviActive = { id, atMs: plan.atMs, kind: plan.kind, exp: suiviExp }
+              if (plan.key) {
+                const until = replacedExpiry({ at: plan.atMs, suivi: plan.kind })
+                for (const other of [...(activeByKey.get(plan.key) ?? []), ...out.added.filter(a => a.key === plan.key).map(a => a.item)]) {
+                  if (other.id === id || other.atMs >= plan.atMs) continue
+                  const current = out.capped.find(c => c.item === other)?.exp ?? other.exp
+                  if (current !== null && current <= until) continue
+                  sql.expires.run(new Date(until).toISOString(), now, other.id)
+                  out.capped.push({ item: other, exp: until })
+                  out.suivi.replaced++
+                }
+                out.added.push({ key: plan.key, item: mine })
+              }
+            } else resetBackfillMarkers(store, [id])
             out.activated.push(id)
-            if (!keepHere) out.share.push(id)
+            // Un souvenir de suivi n'est jamais partagé (validé dans la base privée seulement).
+            if (!keepHere && !suivi) out.share.push(id)
             out.counts.promoted++
             // Membres de l'amas encore en attente : supersédés vers le représentant validé.
             for (const m of sql.members.all(id, id) as Array<{ id: string }>) {
@@ -6168,13 +6351,24 @@ export class Memoria {
               sql.closeItems.run('duplicate', now, m.id)
               sliceSeen.add(m.id)
               out.seen.push(m.id)
-              if (!keepHere) out.share.push(m.id)
+              if (!keepHere && !suivi) out.share.push(m.id)
               out.counts.merged_members++
             }
           }
           return out
         })()
         for (const [k, n] of Object.entries(outcome.counts)) result[k as keyof typeof outcome.counts] += n
+        if (suivi) {
+          result.suivi_expired! += outcome.suivi.expired
+          result.suivi_replaced! += outcome.suivi.replaced
+          // Après le commit seulement : une tranche annulée ne laisse rien dans le tableau des états actifs.
+          for (const c of outcome.capped) c.item.exp = c.exp
+          for (const a of outcome.added) {
+            const list = activeByKey.get(a.key) ?? []
+            list.push(a.item)
+            activeByKey.set(a.key, list)
+          }
+        }
         for (const id of outcome.seen) seen.add(id)
         activated.push(...outcome.activated)
         if (opts.return_ids) (result.promoted_ids ??= []).push(...outcome.activated)
@@ -6188,12 +6382,13 @@ export class Memoria {
           action: 'triage_promote',
           target_id_hash: sha256Hex([...activated].sort().join(',')),
           scope_id: null,
-          reason: `facts=${activated.length}`,
+          reason: `facts=${activated.length}${suivi ? ' suivi=1' : ''}`,
         })
       }
     }
     if (wanted) result.not_found += wanted.filter(id => !seen.has(id)).length
-    result.cognition_calls_estimate = result.promoted
+    // Suivi : marqueur de cognition posé, aucun appel d'extraction ne suit.
+    result.cognition_calls_estimate = suivi ? 0 : result.promoted
     if (result.promoted > 0) {
       // Les faits validés rejoignent le graphe et l'index (activateFact ne le faisait pas pour les vecteurs).
       this.scheduleCognition()

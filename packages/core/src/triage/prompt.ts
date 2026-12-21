@@ -1,5 +1,12 @@
 /**
- * Prompt de classement du tri (version `tri-v3`) et validation de sa sortie.
+ * Prompt de classement du tri (version `tri-v4`) et validation de sa sortie.
+ *
+ * `tri-v4` : chaque souvenir porte la date de sa conversation, et un éphémère
+ * qui dit où en est un dossier du propriétaire reçoit `suivi`, `dossier` et
+ * `echeance` dans le MÊME appel (aucun appel de plus : environ 250 jetons
+ * d'entrée en plus par lot). La règle de l'éphémère n'a pas bougé : un état de
+ * dossier reste éphémère, c'est la promotion du suivi qui le rend visible pour
+ * un temps borné (`suivi.ts`).
  *
  * Neutre : « le propriétaire » (la personne dont c'est la mémoire) et
  * « l'assistant ». Aucun nom, aucune activité, aucune région dans le dépôt :
@@ -11,6 +18,7 @@
  * repart une fois au LLM), le reste est borné ou ramené à null.
  */
 import { normalizeText } from '../storage/content.js'
+import { cleanDossier, validDay } from './suivi.js'
 import {
   GENRES,
   PORTEES,
@@ -23,12 +31,13 @@ import {
   type SousType,
 } from './types.js'
 
-export const TRIAGE_SYSTEM_V3 = `Tu tries des souvenirs extraits automatiquement de conversations de travail entre le propriétaire de cette mémoire et ses assistants IA (un assistant principal et des sous-agents). Chaque souvenir est une phrase. LA MAJORITÉ EST DU BRUIT DE CHANTIER (environ la moitié ou plus). Ton tri sert à mettre ce bruit de côté, à garder ce qui sera utile dans plusieurs mois, et surtout à ne perdre AUCUNE idée.
+export const TRIAGE_SYSTEM_V4 = `Tu tries des souvenirs extraits automatiquement de conversations de travail entre le propriétaire de cette mémoire et ses assistants IA (un assistant principal et des sous-agents). Chaque souvenir est une phrase. LA MAJORITÉ EST DU BRUIT DE CHANTIER (environ la moitié ou plus). Ton tri sert à mettre ce bruit de côté, à garder ce qui sera utile dans plusieurs mois, et surtout à ne perdre AUCUNE idée.
 
 Chaque entrée porte :
 - n : numéro dans le lot ;
 - origine : "session" (conversation directe avec le propriétaire) ou "sous-agent" (transcription d'un agent lancé par un autre agent ; là, « l'utilisateur » est l'agent chef, PAS le propriétaire, et la plupart des phrases sont des consignes ou des constats techniques passagers) ;
 - cat : catégorie donnée à l'extraction (indicative, souvent fausse : ne t'y fie pas) ;
+- date : jour de la conversation (« 2026-11-14 sam. »), quand il est connu ;
 - texte.
 
 MÉTHODE, pour chaque souvenir, dans cet ordre :
@@ -67,6 +76,9 @@ AUTRES ATTRIBUTS :
 - projet : le projet, client ou sujet en 1 à 4 mots si on peut le deviner.
 - titre : pour idee et decision, un titre court (8 mots au plus) qui nomme la chose (« Abonnement de graines pour les jardineries »).
 - entites : 0 à 3 noms propres cités (projet, client, produit, outil, personne).
+- suivi : SEULEMENT pour un ephemere qui dit où en est un dossier du propriétaire (tâche à faire, échéance, réponse attendue, emplacement d'un document, décision en attente) : "dossier" ; si la phrase dit ce dossier fini, payé, envoyé, abandonné ou classé : "clos". Jamais pour l'avancement technique (tests, build, commit, code, chemin de travail, consigne à un agent). Le genre reste "ephemere".
+- dossier : avec suivi, le dossier en 2 à 6 mots précis (« DSN de la société X », pas « administratif »).
+- echeance : avec suivi, date limite AAAA-MM-JJ calculée depuis la date de l'entrée (« jeudi », « demain ») ; sinon omise.
 
 Exemples (inventés) :
 - « Les 42 tests passent et le commit abc123 est poussé. » → ephemere.
@@ -82,9 +94,11 @@ Exemples (inventés) :
 - « Le 12 mars, la version 1.0 de l'app a été publiée sur l'App Store. » → chronologie.
 - « Avant chaque envoi à l'App Store, vérifier que l'adresse de contact est relevée. » → process.
 - « Avoir annoncé une fonction absente sur la fiche de l'app a valu un refus. » → lecon, rubriques ["erreurs"].
+- « Le cabinet X doit déposer les DSN avant jeudi. » (date 2026-03-09 lun.) → ephemere, suivi "dossier", dossier "DSN du cabinet X", echeance "2026-03-12".
+- « Le devis signé du client Y est rangé dans Documents/Clients/Y. » → ephemere, suivi "dossier", dossier "devis du client Y".
 
 Réponds UNIQUEMENT avec un objet JSON de la forme :
-{"items":[{"n":1,"utile_3_mois":true,"genre":"fait","rubriques":["clients"],"portee":"entite","durabilite":2,"importance":1,"autonome":true,"projet":"...","entites":["..."]},{"n":2,"utile_3_mois":true,"genre":"idee","sous_type":"app","rubriques":["app"],"portee":"user","auteur":"assistant","durabilite":2,"importance":2,"autonome":true,"projet":"...","titre":"..."},{"n":3,"utile_3_mois":false,"genre":"ephemere","durabilite":0,"importance":0}]}
+{"items":[{"n":1,"utile_3_mois":true,"genre":"fait","rubriques":["clients"],"portee":"entite","durabilite":2,"importance":1,"autonome":true,"projet":"...","entites":["..."]},{"n":2,"utile_3_mois":true,"genre":"idee","sous_type":"app","rubriques":["app"],"portee":"user","auteur":"assistant","durabilite":2,"importance":2,"autonome":true,"projet":"...","titre":"..."},{"n":3,"utile_3_mois":false,"genre":"ephemere","durabilite":0,"importance":0},{"n":4,"utile_3_mois":false,"genre":"ephemere","durabilite":1,"importance":1,"suivi":"dossier","dossier":"...","echeance":"2026-03-12"}]}
 Une entrée par souvenir reçu, dans l'ordre, sans en oublier aucune : un ephemere a AUSSI son entrée (comme n=3). Omets seulement les champs vides ou sans objet.`
 
 /** Prompt système complet : la grille neutre + le contexte local du propriétaire, s'il est réglé. */
@@ -94,21 +108,28 @@ export function buildTriageSystem(owner: { display_name: string | null; context:
   const context = owner.context?.trim()
   if (name) bits.push(`Le propriétaire s'appelle ${name.slice(0, 80)}.`)
   if (context) bits.push(context.slice(0, 600))
-  return bits.length > 0 ? `${TRIAGE_SYSTEM_V3}\n\nContexte du propriétaire : ${bits.join(' ')}` : TRIAGE_SYSTEM_V3
+  return bits.length > 0 ? `${TRIAGE_SYSTEM_V4}\n\nContexte du propriétaire : ${bits.join(' ')}` : TRIAGE_SYSTEM_V4
 }
 
 export interface TriagePromptItem {
   origine: Origine | null
   cat: string
+  /** Jour de la conversation (« 2026-11-14 sam. », voir `dayLabel`) ; absent si inconnu. */
+  date?: string | null
   texte: string
 }
 
-/** Message utilisateur d'un lot : une ligne JSON par souvenir, numérotées à partir de 1. */
+/**
+ * Message utilisateur d'un lot : une ligne JSON par souvenir, numérotées à
+ * partir de 1. La date sert au modèle à calculer une échéance (« jeudi »).
+ */
 export function renderTriageBatch(items: readonly TriagePromptItem[]): string {
   return (
     'Souvenirs à trier :\n' +
     items
-      .map((it, i) => JSON.stringify({ n: i + 1, origine: it.origine ?? 'session', cat: it.cat, texte: it.texte }))
+      .map((it, i) =>
+        JSON.stringify({ n: i + 1, origine: it.origine ?? 'session', cat: it.cat, ...(it.date ? { date: it.date } : {}), texte: it.texte }),
+      )
       .join('\n')
   )
 }
@@ -127,6 +148,10 @@ export interface ParsedTriageItem {
   projet: string | null
   titre: string | null
   entites: string[]
+  /** Suivi d'un dossier : seulement pour un éphémère (null sinon). */
+  suivi: 'dossier' | 'clos' | null
+  dossier: string | null
+  echeance: string | null
 }
 
 export interface ParsedTriageBatch {
@@ -245,6 +270,10 @@ function parseItem(record: Record<string, unknown>): ParsedTriageItem | null {
     if (t && t.length >= 2 && !entites.includes(t) && entites.length < 5) entites.push(t)
   }
   const personne = genre === 'preference' || genre === 'style' ? text(record.personne, 60) : null
+  // Suivi : gardé pour un éphémère seulement (un genre durable n'expire pas),
+  // liste fermée ; le dossier et l'échéance n'ont de sens qu'avec lui.
+  const sKey = key(record.suivi)
+  const suivi = genre === 'ephemere' && (sKey === 'dossier' || sKey === 'clos') ? sKey : null
   return {
     genre,
     sous_type,
@@ -258,6 +287,9 @@ function parseItem(record: Record<string, unknown>): ParsedTriageItem | null {
     projet: text(record.projet, 60),
     titre: text(record.titre, 120),
     entites: genre === 'ephemere' ? [] : entites,
+    suivi,
+    dossier: suivi ? cleanDossier(record.dossier) : null,
+    echeance: suivi ? validDay(record.echeance) : null,
   }
 }
 

@@ -118,6 +118,8 @@ export function auditExtraction(provider: LlmProvider, sink: CloudAuditSink): Ll
     isAvailable: () => provider.isAvailable(),
     completeDetailed: run,
     complete: async opts => (await run(opts)).text,
+    // Le principal seul d'une liste de secours reste journalisé.
+    ...(provider.primaryOnly ? { primaryOnly: () => auditExtraction(provider.primaryOnly!(), sink) } : {}),
   }
 }
 

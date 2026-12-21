@@ -49,6 +49,11 @@ const WRITE_COLUMNS = [
   'prompt_version',
   'triaged_at',
   'llm_failures',
+  'suivi',
+  'dossier',
+  'echeance',
+  'suivi_version',
+  'suivi_tentatives',
 ] as const
 
 function parseJsonArray(value: unknown): string[] {
@@ -106,6 +111,12 @@ export function rowFromDb(r: Record<string, unknown>): TriageRow {
     corrected_at: (r.corrected_at as string | null) ?? null,
     corrected_fields: parseJsonArray(r.corrected_fields),
     llm_failures: (r.llm_failures as number | null) ?? 0,
+    // Colonnes de la migration 83 : absentes d'une ligne lue avant elle (copie, ancien export).
+    suivi: (r.suivi as TriageRow['suivi'] | undefined) ?? null,
+    dossier: (r.dossier as string | null | undefined) ?? null,
+    echeance: (r.echeance as string | null | undefined) ?? null,
+    suivi_version: (r.suivi_version as string | null | undefined) ?? null,
+    suivi_tentatives: (r.suivi_tentatives as number | null | undefined) ?? 0,
   }
 }
 
@@ -144,6 +155,11 @@ function toDbParams(row: TriageRow): Record<string, unknown> {
     corrected_at: row.corrected_at,
     corrected_fields: JSON.stringify(row.corrected_fields),
     llm_failures: row.llm_failures,
+    suivi: row.suivi,
+    dossier: row.dossier,
+    echeance: row.echeance,
+    suivi_version: row.suivi_version,
+    suivi_tentatives: row.suivi_tentatives,
   }
 }
 
@@ -183,6 +199,11 @@ export function emptyRow(factId: string, triagedAt: string): TriageRow {
     corrected_at: null,
     corrected_fields: [],
     llm_failures: 0,
+    suivi: null,
+    dossier: null,
+    echeance: null,
+    suivi_version: null,
+    suivi_tentatives: 0,
   }
 }
 

@@ -128,6 +128,15 @@ export interface MemoriaConfig {
      * (triage/sensitive.ts).
      */
     sensitive_allow?: string[]
+    /**
+     * Suivi des dossiers (défaut : éteint). Nombre de jours pendant lesquels un
+     * souvenir passager qui dit où en est un dossier du propriétaire (tâche,
+     * échéance, réponse attendue, document rangé) reste visible une fois
+     * validé, à compter de la date de sa conversation (raccourci par une
+     * échéance proche ou un état plus récent du même dossier). Absent ou 0 :
+     * ni passe de rattrapage, ni validation du suivi. Exemple : `60`.
+     */
+    suivi_jours?: number
     claude_projects_dir?: string
     codex_sessions_dir?: string
     codex_history_file?: string

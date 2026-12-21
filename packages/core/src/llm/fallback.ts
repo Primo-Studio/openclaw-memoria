@@ -83,6 +83,11 @@ export class FallbackLlmProvider implements LlmProvider {
     return false
   }
 
+  /** Le moteur principal seul : aucun appel ne bascule chez le secours (voir LlmProvider.primaryOnly). */
+  primaryOnly(): LlmProvider {
+    return this.members[0]!
+  }
+
   async complete(opts: CompleteOptions): Promise<string> {
     return (await this.completeDetailed(opts)).text
   }

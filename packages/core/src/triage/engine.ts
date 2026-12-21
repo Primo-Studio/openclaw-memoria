@@ -56,6 +56,7 @@ import { renderTriageBatch, parseTriageBatch, type ParsedTriageItem } from './pr
 import { directProvenance, resolveSourceProvenance, type Provenance, type SourceRecord } from './provenance.js'
 import { isSensitive, type SensitiveCategory } from './sensitive.js'
 import { emptyRow, readTriageRows, upsertTriageRows } from './store.js'
+import { dayLabel } from './suivi.js'
 import {
   CROSS_SOURCE_GENRES,
   TRIAGE_PROMPT_VERSION,
@@ -121,6 +122,12 @@ export interface EngineDb {
    * l'espace d'équipe. Voir `[triage] sensitive_allow`.
    */
   sensitiveAllow?: readonly SensitiveCategory[]
+  /**
+   * Base PRIVÉE d'un agent du propriétaire (ni espace partagé, ni agent
+   * OpenClaw joignable par des tiers, ni instance révoquée) : seule base lue
+   * par le suivi des dossiers. Absent : non.
+   */
+  privateAgent?: boolean
 }
 
 export interface EngineContext {
@@ -685,6 +692,12 @@ class DbPass {
       titre: from.titre,
       entites: from.entites,
       modele: from.modele,
+      // Le suivi suit le genre : sans lui, un membre d'amas ou une redite perdait
+      // la marque sans rien signaler, et la passe de rattrapage le renverrait au modèle.
+      suivi: from.suivi,
+      dossier: from.dossier,
+      echeance: from.echeance,
+      suivi_version: from.suivi_version,
     }
   }
 
@@ -727,7 +740,9 @@ class DbPass {
   private async classify(chunk: WorkFact[], attempt: number, retried = false, outage = 0): Promise<Map<string, ParsedTriageItem>> {
     const llm = this.ctx.llm
     if (!llm) throw new StopSignal('circuit')
-    const prompt = renderTriageBatch(chunk.map(w => ({ origine: w.prov.origine, cat: w.category, texte: w.safeText })))
+    const prompt = renderTriageBatch(
+      chunk.map(w => ({ origine: w.prov.origine, cat: w.category, date: dayLabel(w.prov.conversation_at), texte: w.safeText })),
+    )
     const maxTokens = Math.min(4096, 200 + MAX_OUTPUT_TOKENS_PER_FACT * chunk.length)
     let reservation
     try {
@@ -874,6 +889,14 @@ class DbPass {
     row.titre = item.titre
     row.entites = item.entites
     row.modele = model
+    if (item.genre === 'ephemere') {
+      // Le suivi est lu ICI pour chaque éphémère (dossier, clos, ou rien) :
+      // la passe de rattrapage ne reprend que les lignes sans `suivi_version`.
+      row.suivi = item.suivi
+      row.dossier = item.dossier
+      row.echeance = item.echeance
+      row.suivi_version = TRIAGE_PROMPT_VERSION
+    }
     if (item.personne && !/^(owner|proprietaire|le proprietaire)$/i.test(item.personne)) {
       row.person_id = this.ctx.personId(item.personne)
       if (!row.person_id) row.raison = `personne non reliée à une fiche : ${item.personne}`

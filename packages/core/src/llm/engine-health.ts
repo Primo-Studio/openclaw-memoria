@@ -323,6 +323,8 @@ export function trackExtraction(provider: LlmProvider, health: EngineHealth): Ll
     isAvailable: () => provider.isAvailable(),
     completeDetailed: run,
     complete: async opts => (await run(opts)).text,
+    // Le principal seul d'une liste de secours reste suivi par la santé.
+    ...(provider.primaryOnly ? { primaryOnly: () => trackExtraction(provider.primaryOnly!(), health) } : {}),
   }
 }
 
