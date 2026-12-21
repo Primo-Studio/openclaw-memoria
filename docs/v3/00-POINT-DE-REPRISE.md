@@ -64,6 +64,17 @@ Objectif : que d'autres personnes puissent installer et utiliser Memoria.
 - **Passe designer-interface** complète à 0 rouge sur Accueil, Tableau de bord, Carte et Réglages ; texte
   à 200 % sans débordement (bandeau du haut qui passe à la ligne) ; variante « Augmenter le contraste ».
 
+### Soir du 21 décembre : changer le dossier des données, version 5.0.0
+
+- **`memoria move`** va jusqu'au bout : fichier launchd réécrit et rechargé, agents déjà connectés menés au
+  nouveau dossier (`previous_storage_paths` dans config.toml, suivi par `resolveStorageRoot`), plugin
+  OpenClaw, import automatique et surveillance compris. Avant, seul config.toml changeait.
+- Deux verrous se relaient (ancien dossier, puis nouveau) : jamais deux daemons sur les mêmes bases. Essayé
+  avec trois agents actifs pendant un déplacement réel vers une image disque exFAT.
+- **Pas vérifié** : la relance par le vrai launchd (simulée dans les tests) et un disque externe à
+  l'ouverture de session.
+- La version 5.0.0 suit le canal `stable` : à chaque version, tag ET avance de la branche `stable`.
+
 ## 0. Le 7 décembre 2026 : extraction par l'abonnement, liste de secours, relance d'Ollama
 
 Détail complet : [`MOTEUR-CODEX-ET-SECOURS.md`](MOTEUR-CODEX-ET-SECOURS.md).

@@ -6,7 +6,7 @@ anglais. Les versions 3.x de l'ancien plugin OpenClaw sont dans [`legacy/CHANGEL
 Memoria releases, newest first. Each entry is in French, then in English. The 3.x releases of the
 former OpenClaw plugin are in [`legacy/CHANGELOG.md`](legacy/CHANGELOG.md).
 
-## 5.0.0 (AAAA-MM-JJ)
+## 5.0.0 (2026-12-21)
 
 ### Français
 
