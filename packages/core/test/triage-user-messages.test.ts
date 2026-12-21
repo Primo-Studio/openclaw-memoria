@@ -24,14 +24,6 @@ import {
 } from '../src/triage/user-messages.js'
 import { networkDownError, RecordingLlm, setupTriage, socketClosedError, type TriageEnv } from './triage-fixtures.js'
 
-/**
- * Seuil du plus long blocage : la règle n°27 (200 ms) sur une machine libre,
- * sinon un cinquième de la durée du passage. Sur une CI partagée tout
- * ralentit d'autant, le découpage non ; un passage d'un seul bloc a un
- * blocage égal à sa durée et échoue toujours.
- */
-const blockLimit = (total: number, floor = 200): number => Math.max(floor, total / 5)
-
 
 let env: TriageEnv
 afterEach(() => env?.close())
