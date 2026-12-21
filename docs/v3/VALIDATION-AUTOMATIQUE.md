@@ -84,8 +84,9 @@ propre plafond (`--max-suivi`, 200 par défaut) et sa trace (`--suivi-ids-log`).
 - expiration = date de la conversation + `suivi_jours`, ramenée à l'échéance + 14 jours si elle tombe
   avant (une échéance antérieure à la conversation est ignorée) ; un `clos` vit 7 jours ;
 - une expiration déjà passée laisse le souvenir en attente (compté, il ne bloque pas les suivants) ;
-- un état plus récent du même dossier ramène l'ancien à sa date + 14 jours (+ 3 jours si le récent dit
-  le dossier clos), dans les deux sens ; rien n'est supersédé ;
+- entre états validés par le suivi, un état plus récent du même dossier ramène l'ancien à sa date
+  + 14 jours (+ 3 jours si le récent dit le dossier clos), dans les deux sens ; rien n'est supersédé,
+  et un souvenir validé autrement (déclaré par un agent, validé à la main) n'est jamais raccourci ;
 - le texte reçoit un préfixe daté : `[suivi AAAA-MM-JJ · <dossier> · échéance AAAA-MM-JJ] ` ;
 - aucun appel de graphe (marqueur de cognition `backfill`), aucun thème : un thème perd son nom dès
   qu'un de ses souvenirs expire ;

@@ -266,7 +266,7 @@ export const TRIAGE_LLM_TIMEOUT_MS = 90_000
 const SLICE_MS = 10
 
 /** Rend la main si la tranche de calcul en cours dépasse SLICE_MS (une unité peut compter 2 000 faits). */
-function slicer(): () => Promise<void> {
+export function slicer(): () => Promise<void> {
   let start = Date.now()
   return async () => {
     if (Date.now() - start < SLICE_MS) return

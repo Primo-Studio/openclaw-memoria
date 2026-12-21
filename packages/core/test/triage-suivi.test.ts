@@ -414,6 +414,20 @@ describe('promotion du suivi', () => {
     for (const id of [oldest, newer, other, closed]) expect(factRow(env.db(), id)).toMatchObject({ lifecycle_state: 'active', superseded: 0 })
   })
 
+  it('un fait actif déclaré par un agent, marqué `suivi` par le tri, n’est jamais raccourci par le remplacement', () => {
+    env = suiviEnv()
+    const declared = env.m.storeFact({ instance: env.instance, content: 'Le bail du local Orme est chez le notaire' })
+    env.db()
+      .prepare(
+        `INSERT INTO fact_triage (fact_id, genre, rubriques, triaged_at, conversation_at, suivi, dossier, suivi_version)
+         VALUES (?, 'ephemere', '[]', ?, ?, 'dossier', 'Bail du local Orme', 'tri-v4')`,
+      )
+      .run(declared.id, ago(0), ago(20))
+    seedEphemere(env, 'Le bail du local Orme est signé et classé', { days: 1, suivi: 'clos', dossier: 'Bail du local Orme' })
+    expect(promote()).toMatchObject({ promoted: 1, suivi_replaced: 0 })
+    expect(factRow(env.db(), declared.id)).toMatchObject({ lifecycle_state: 'active', expires_at: null })
+  })
+
   it('bases privées seulement, sensibles sautés, thème retiré et compté de nouveau', () => {
     env = suiviEnv()
     const claw = env.m.pairAssistant({ type: 'openclaw' }).assistant_instance_id
@@ -456,7 +470,15 @@ describe('rappel : un suivi expiré ne retire pas le nom du thème', () => {
       const db = (m as unknown as { openContent(p: string): { db: Database } }).openContent(m.registry.dbForInstance(instance)!.path).db
       const shown = m.storeFact({ instance, content: 'Le déploiement Brumehost utilise le compte Solstice' })
       m.storeFact({ instance, content: 'Brumehost échoue quand le cache Solstice est corrompu' })
+      // Témoin : un fait ACTIF déclaré par un agent, marqué `suivi` par le tri
+      // mais jamais validé par le suivi (ni préfixe, ni expiration), garde son thème.
+      const declared = m.storeFact({ instance, content: 'Le compte Solstice du déploiement Brumehost est relancé chaque lundi' })
+      db.prepare(
+        `INSERT INTO fact_triage (fact_id, genre, rubriques, triaged_at, conversation_at, suivi, dossier, suivi_version)
+         VALUES (?, 'ephemere', '[]', ?, ?, 'dossier', 'Déploiement Brumehost', 'tri-v4')`,
+      ).run(declared.id, ago(0), ago(1))
       await m.processCognition(instance)
+      expect((db.prepare('SELECT COUNT(*) AS n FROM fact_topics WHERE fact_id = ?').get(declared.id) as { n: number }).n).toBeGreaterThan(0)
       const q = { instance, query: 'déploiement compte', expand_graph: false, preview: true }
       expect(m.recall(q).items.find(i => i.id === shown.id)?.topic?.name).toBeTruthy()
 

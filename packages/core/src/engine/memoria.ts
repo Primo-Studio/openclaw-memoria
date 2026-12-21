@@ -384,11 +384,18 @@ const SUIVI_PROMOTE_WHERE = `f.lifecycle_state = 'dormant' AND f.superseded = 0 
   AND t.genre = 'ephemere' AND t.suivi IN ('dossier','clos') AND t.verdict IS NULL AND t.sensible = 0
   AND (t.amas_id IS NULL OR t.amas_id = t.fact_id) AND t.same_as_active IS NULL
   AND COALESCE(t.conversation_at, f.created_at) > ?`
-/** États de suivi ACTIFS d'une base (remplacement d'un état par un plus récent du même dossier). */
+/**
+ * États de suivi ACTIFS d'une base (remplacement d'un état par un plus récent
+ * du même dossier) : seulement ceux que la promotion du suivi a validés (texte
+ * préfixé). Un fait actif déclaré par un agent, que le tri a aussi marqué
+ * `suivi`, n'a ni expiration ni préfixe : le remplacement ne lui en pose
+ * jamais une (il peut être rangé dans un thème, qui perdrait son nom).
+ */
 const SUIVI_ACTIVE_SQL = `SELECT f.id AS id, f.expires_at AS expires_at, COALESCE(t.conversation_at, f.created_at) AS at, t.suivi AS suivi, t.dossier AS dossier
   FROM fact_triage t JOIN facts f ON f.id = t.fact_id
   WHERE t.suivi IN ('dossier','clos') AND t.dossier IS NOT NULL
-    AND f.lifecycle_state = 'active' AND f.superseded = 0 AND f.deleted_at IS NULL`
+    AND f.lifecycle_state = 'active' AND f.superseded = 0 AND f.deleted_at IS NULL
+    AND substr(f.fact, 1, 7) = '[suivi '`
 /** Candidat de la promotion du suivi : date de conversation, genre de suivi, clé du dossier, expiration de base (ms). */
 interface SuiviPlan {
   at: string

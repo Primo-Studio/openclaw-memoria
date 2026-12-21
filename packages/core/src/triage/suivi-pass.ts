@@ -36,7 +36,7 @@ import {
   type LlmProvider,
 } from '../llm/provider.js'
 import type { TriageBudget } from './budget.js'
-import { CIRCUIT_BREAKER_FAILURES, describeError, isNetworkDown, isTransient, SCAN_WINDOW, TRIAGE_LLM_TIMEOUT_MS, type EngineDb } from './engine.js'
+import { CIRCUIT_BREAKER_FAILURES, describeError, isNetworkDown, isTransient, SCAN_WINDOW, slicer, TRIAGE_LLM_TIMEOUT_MS, type EngineDb } from './engine.js'
 import { isSensitive } from './sensitive.js'
 import { cleanDossier, dayLabel, validDay } from './suivi.js'
 import { SUIVI_PROMPT_VERSION, TriageBudgetError, type SuiviRunReport, type TriageRunStatus, type TriageStopReason } from './types.js'
@@ -209,6 +209,8 @@ interface Candidate {
   id: string
   text: string
   at: string
+  /** `at` lu une fois (tri du plus récent au plus ancien) ; 0 si illisible. */
+  atMs: number
   tries: number
 }
 
@@ -273,9 +275,13 @@ class SuiviDbPass {
     report.candidates += candidates.length
     // Filtre sensible de CETTE base (catégories autorisées comprises) : relu sur
     // le texte, comme le tri. Jamais envoyé ; marqué lu (aucun nouvel essai).
+    // Des milliers de textes au premier passage : la main est rendue toutes les
+    // ~10 ms (règle n°27), le filtre n'est pas gratuit.
     const sendable: Candidate[] = []
     const sensitive: string[] = []
+    const slice = slicer()
     for (const c of candidates) {
+      await slice()
       if (isSensitive(c.text, this.target.sensitiveAllow)) sensitive.push(c.id)
       else sendable.push(c)
     }
@@ -292,7 +298,7 @@ class SuiviDbPass {
       await yieldToEventLoop()
     }
     // Du plus récent au plus ancien : avec un plafond d'appels, les états les plus utiles d'abord.
-    sendable.sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0) || b.id.localeCompare(a.id))
+    sendable.sort((a, b) => b.atMs - a.atMs || b.id.localeCompare(a.id))
     this.labels = this.knownLabels()
     for (let i = 0; i < sendable.length; i += size) {
       this.checkStop()
@@ -315,7 +321,7 @@ class SuiviDbPass {
       const params: unknown[] = [last, hi, this.ctx.since]
       if (idsJson) params.push(idsJson)
       for (const r of stmt.all(...params) as Array<{ id: string; fact: string; at: string; tries: number | null }>) {
-        out.push({ id: r.id, text: r.fact, at: r.at, tries: r.tries ?? 0 })
+        out.push({ id: r.id, text: r.fact, at: r.at, atMs: Date.parse(r.at) || 0, tries: r.tries ?? 0 })
       }
       last = hi
       await pause()

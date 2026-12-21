@@ -27,12 +27,17 @@ export const SUIVI_REPLACE_DAYS = 14
 export const SUIVI_REPLACE_CLOS_DAYS = 3
 
 /**
- * Condition SQL (alias `f` = facts) : le fait n'est pas un souvenir de suivi
- * validé. Un tel souvenir n'entre dans aucun thème : un thème perd son nom dès
- * qu'un de ses faits expire (règle du rappel), un état de dossier arrivé à
- * échéance l'aurait retiré à tout le sujet, décisions durables comprises.
+ * Condition SQL (alias `f` = facts) : le fait n'est pas un souvenir validé
+ * par la promotion du suivi (texte préfixé ET ligne de tri `dossier` ou
+ * `clos`). Un tel souvenir n'entre dans aucun thème : un thème perd son nom
+ * dès qu'un de ses faits expire (règle du rappel), un état de dossier arrivé
+ * à échéance l'aurait retiré à tout le sujet, décisions durables comprises.
+ * Un fait actif marqué `suivi` par le tri mais validé autrement (déclaré par
+ * un agent, validé à la main) n'expire pas : il garde son thème. Le test du
+ * préfixe passe en premier et évite la sous-requête pour presque tous les faits.
  */
-export const NOT_SUIVI_FACT = "NOT EXISTS (SELECT 1 FROM fact_triage st WHERE st.fact_id = f.id AND st.suivi IN ('dossier','clos'))"
+export const NOT_SUIVI_FACT =
+  "NOT (substr(f.fact, 1, 7) = '[suivi ' AND EXISTS (SELECT 1 FROM fact_triage st WHERE st.fact_id = f.id AND st.suivi IN ('dossier','clos')))"
 
 const JOURS = ['dim.', 'lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.']
 
