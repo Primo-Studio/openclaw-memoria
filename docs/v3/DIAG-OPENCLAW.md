@@ -5,7 +5,7 @@
 > **Date** : 2026-06-10 · **Auteur** : Claude (Fable 5)
 >
 > Chaque affirmation est sourcée : soit un chemin de fichier local (avec ligne quand utile),
-> soit une URL. `$OC` = `/Users/primostudio/.nvm/versions/node/v22.22.2/lib/node_modules/openclaw`.
+> soit une URL. `$OC` = `~/.nvm/versions/node/v22.22.2/lib/node_modules/openclaw`.
 
 ---
 
@@ -46,7 +46,7 @@
 | État local | `~/.openclaw` **n'existe pas** sur ce Mac ; aucun process gateway (`ps aux`) | vérifié 2026-06-10 |
 
 **Conséquence importante** : le gateway qui a cassé Memoria tourne **ailleurs** (Mac Studio — cf.
-`docs/v3/DECISIONS-LOG.md`, décision 2 du kickoff : la `memoria.db` de Koda y vit). La version
+`docs/v3/DECISIONS-LOG.md`, décision 2 du kickoff : la `memoria.db` de Merlin y vit). La version
 d'OpenClaw qui a réellement cassé le plugin est donc **inconnue depuis cette machine** —
 vraisemblablement une 2026.5.x/2026.6.x (la casse a été constatée le 2026-06-10). Ce diagnostic
 s'appuie sur la 2026.4.15 locale + le changelog/docs publics jusqu'à 2026.6.5.
@@ -436,7 +436,7 @@ secours quand une release OpenClaw casse l'étage hooks — exactement le scéna
 
 | Élément | Chemin |
 |---|---|
-| Package npm OpenClaw 2026.4.15 | `/Users/primostudio/.nvm/versions/node/v22.22.2/lib/node_modules/openclaw/` |
+| Package npm OpenClaw 2026.4.15 | `~/.nvm/versions/node/v22.22.2/lib/node_modules/openclaw/` |
 | Types plugin API (1658 l.) | `$OC/dist/plugin-sdk/src/plugins/types.d.ts` |
 | Types hooks (415 l.) | `$OC/dist/plugin-sdk/src/plugins/hook-types.d.ts` |
 | Types prompt-injection | `$OC/dist/plugin-sdk/src/plugins/hook-before-agent-start.types.d.ts` |

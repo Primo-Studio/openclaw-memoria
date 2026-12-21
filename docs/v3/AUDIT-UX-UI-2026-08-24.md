@@ -171,8 +171,8 @@ Deux chemins coexistent, et le débutant subit le pire en premier.
 - **Vocabulaire** : « faits » (Partage) vs « souvenirs » (Agents/Onboarding) = le même objet.
   **Choisir un seul mot** (« souvenirs »).
 - **Noms/numéros personnels du dev dans les textes livrés (P1, gênant en prod)** : « l'utilisateur
-  (Néto) » (`fr.ts:720`), « ex. un collègue », « Ajoute-toi, tes collègues, tes stagiaires », numéros
-  `+594 6xx` (Guyane) en placeholders. → exemples neutres (Alice, +33…).
+  (Rémi) » (`fr.ts:720`), « ex. un collègue », « Ajoute-toi, tes collègues, tes stagiaires », numéros
+  réalistes en placeholders. → exemples neutres (Alice, +33…).
 - **Libellés codés en français en dur** malgré le sélecteur de langue : Wizard (« Retour / Passer /
   Terminer »), `ui.tsx` (« Réessayer », « Copié ! », « Chargement… », messages `humanError`,
   `AGENT_TYPE_LABELS`). En changeant de langue, erreurs et pied d'onboarding restent en français.
@@ -203,7 +203,7 @@ Deux chemins coexistent, et le débutant subit le pire en premier.
 > confirmations sécurité (Revue/Partage/Personnes) · exemples perso neutralisés + « Faits »→« Souvenirs »
 > + libellés en dur traduits (Wizard/ui.tsx) · **thème clair + bascule** + focus clavier + skip-link +
 > reduced-motion. `humanError` traduit le 25/08 (`translate('error.*')`). L'exemple perso restant
-> (« le Mac Studio de Koda » dans `settings.sync.makeHubDesc`, 5 langues) a été neutralisé le 27/08.
+> (« le Mac Studio de Merlin » dans `settings.sync.makeHubDesc`, 5 langues) a été neutralisé le 27/08.
 
 7. **Regrouper la nav** (Essentiel / Avancé, 5 familles) + **badge « en attente » sur Revue**.
 8. **Routeur / URL par écran** (bouton Précédent, rafraîchissement stable, liens).
