@@ -2,7 +2,7 @@
  * Couche TOPICS (thèmes, couche 14, bucket B async) — ENTITÉ-first.
  *
  * Produit : chaque fait est rangé dans un ou plusieurs SUJETS lisibles
- * (« Déploiement Vercel », « Client Transports Riva ») → l'utilisateur voit OÙ
+ * (« Déploiement Vercel », « Client Transports Ondine ») → l'utilisateur voit OÙ
  * un souvenir va, et filtre par thème. 0 LLM par défaut : le label dérive des
  * ENTITÉS déjà extraites par la couche graph (`fact_entities`/`entities`) et,
  * à défaut, des mots-clés saillants du fait.
@@ -43,7 +43,7 @@ export interface TopicRelation {
   weight: number
   shared_facts: number
   shared_entities: number
-  /** Quelques entités communes lisibles (« liés par : Néto, AutoCare »). */
+  /** Quelques entités communes lisibles (« liés par : Rémi, CarNote »). */
   via: string[]
 }
 
@@ -122,7 +122,7 @@ export const topicMigrations: Migration[] = [
     up(db) {
       // L'entité « ancre » = celle qui NOMME le thème. Un fait qui la porte
       // rejoint le thème même s'il ne partage rien d'autre — sans ça, chaque
-      // fait « devis GIREM » créait son propre thème « GIREM » (89 % de thèmes
+      // fait « devis CIDOR » créait son propre thème « CIDOR » (89 % de thèmes
       // à 1 fait sur la mémoire réelle). Rétro-remplissage des thèmes existants :
       // le libellé heuristique commence toujours par le nom de l'entité dominante.
       const cols = (db.pragma('table_info(topics)') as Array<{ name: string }>).map(c => c.name)
@@ -240,7 +240,7 @@ export function topicKeywords(text: string): string[] {
  *
  * POURQUOI : `topicKeywords` passe par `normalizeText`, qui met en minuscules
  * ET retire les accents — c'est ce qu'il faut pour comparer deux faits, jamais
- * pour NOMMER un thème. C'est de là que venaient « Prefere », « Neto » et
+ * pour NOMMER un thème. C'est de là que venaient « Prefere », « Remi » et
  * « Boitier » : le libellé était fabriqué avec des mots déjà mutilés, et aucun
  * rafistolage de casse ne pouvait rendre l'accent perdu.
  *
@@ -263,8 +263,8 @@ export function topicKeywordSurfaces(text: string): string[] {
 
 /**
  * Mots de tête retirés d'un libellé de thème, dans les 5 langues de l'interface :
- * articles, puis prépositions courantes. « Le Memoria CLI » et « Sur Hello-Primo
- * Vercel » sont des débuts de phrase ; « Memoria CLI » et « Hello-Primo Vercel »
+ * articles, puis prépositions courantes. « Le Memoria CLI » et « Sur Hello-Azur
+ * Vercel » sont des débuts de phrase ; « Memoria CLI » et « Hello-Azur Vercel »
  * sont des noms de sujet. Comparaison sans accent ni casse.
  */
 const LEADING_FILLERS = new Set([
@@ -323,17 +323,17 @@ function fold(word: string): string {
   return normalizeText(word)
 }
 
-/** Un sigle garde sa casse : CLI, API, MCP, CIRAM, GIREM. */
+/** Un sigle garde sa casse : CLI, API, MCP, FENOR, CIDOR. */
 function isAcronym(word: string): boolean {
   return word.length >= 2 && word === word.toUpperCase() && /\p{Lu}/u.test(word)
 }
 
-/** Casse interne (JamBoard, PixConsent, macOS) : jamais retouchée. */
+/** Casse interne (SketchBox, PhotoPact, macOS) : jamais retouchée. */
 function hasInnerCase(word: string): boolean {
   return /\p{Ll}\p{Lu}/u.test(word) || /^\p{Ll}+\p{Lu}/u.test(word)
 }
 
-/** Majuscule initiale, frontière Unicode (« neto » → « Néto », pas « NÉTo »). */
+/** Majuscule initiale, frontière Unicode (« remi » → « Rémi », pas « RÉMi »). */
 function upperFirst(word: string): string {
   return word.replace(/^\p{L}/u, c => c.toUpperCase())
 }
@@ -344,7 +344,7 @@ function upperFirst(word: string): string {
  *
  * POURQUOI cette fonction existe (et est exportée) : sur la mémoire réelle les
  * thèmes s'appelaient « Le Memoria CLI », « Part Tarif Horaire »,
- * « Prefere Appelle Neto » — article de tête gardé, chaque mot re-capitalisé
+ * « Prefere Appelle Remi » — article de tête gardé, chaque mot re-capitalisé
  * (un prénom devient indistinct d'un mot commun), et le Title Case n'existe pas
  * en français. Elle est le SEUL endroit qui décide de la forme d'un libellé :
  * heuristique et LLM y passent tous les deux, et un futur
@@ -352,7 +352,7 @@ function upperFirst(word: string): string {
  *
  * `source` = le texte du fait d'origine, quand on l'a. Il sert d'arbitre pour
  * la casse : un mot n'est démajusculé QUE s'il apparaît aussi en minuscules
- * dans le fait. « Hélène Rey » (jamais écrit en minuscules) reste intact,
+ * dans le fait. « Hélène Vidal » (jamais écrit en minuscules) reste intact,
  * « Tarif Horaire » (écrit « tarif horaire » dans le fait) redevient minuscule.
  */
 export function cleanTopicLabel(raw: string, opts: { source?: string; maxWords?: number } = {}): string {
@@ -455,12 +455,12 @@ function topicWriteCounter(db: Database): { written: number } {
  * capitalisé par la ponctuation (« Environ 12 GB… », « Token expiré… ») que
  * l'heuristique d'entités prend pour un nom propre. On ne le retire pas — on le
  * DÉCLASSE : il ne nomme le thème que faute de mieux, ou s'il est déjà connu
- * ailleurs (mention_count ≥ 2 → c'est un vrai nom, « Néto prend son café… »).
+ * ailleurs (mention_count ≥ 2 → c'est un vrai nom, « Rémi prend son café… »).
  */
 function isSentenceInitialOnly(name: string, text: string): boolean {
   if (name.includes(' ')) return false
   if (name === name.toUpperCase()) return false // sigle
-  if (/\p{Ll}\p{Lu}/u.test(name)) return false // CamelCase (JamBoard)
+  if (/\p{Ll}\p{Lu}/u.test(name)) return false // CamelCase (SketchBox)
   let idx = text.indexOf(name)
   if (idx === -1) return false
   while (idx !== -1) {
@@ -816,8 +816,8 @@ export class TopicEngine {
    *  1. l'entité dominante (déjà triée par labelCandidates) + un qualificatif ;
    *  2. faute d'entité extraite, les NOMS PROPRES et sigles du fait — c'est le
    *     rattrapage de ce que la couche graph n'a pas vu, et ça donne un vrai
-   *     nom de sujet (« Néto ») au lieu d'un bout de phrase
-   *     (« Prefere Appelle Neto ») ;
+   *     nom de sujet (« Rémi ») au lieu d'un bout de phrase
+   *     (« Prefere Appelle Remi ») ;
    *  3. à défaut, deux mots-clés saillants (« Tarif horaire »). DEUX et pas
    *     trois : au-delà, le libellé redevient un extrait de phrase.
    *
@@ -828,15 +828,15 @@ export class TopicEngine {
   private heuristicLabel(candidates: EntityInfo[], source: string): string {
     // Une entité qui n'apparaît qu'EN TÊTE DE PHRASE est le plus souvent un mot
     // commun capitalisé par la ponctuation, que l'extracteur a pris pour une
-    // entité (« Préfère qu'on l'appelle Néto » donnait « Néto Préfère »). Elle
+    // entité (« Préfère qu'on l'appelle Rémi » donnait « Rémi Préfère »). Elle
     // ne sert donc de libellé QUE si rien de mieux n'existe — sinon un fait qui
-    // commence par un vrai nom (« Néto prend son café… ») perdrait son sujet.
+    // commence par un vrai nom (« Rémi prend son café… ») perdrait son sujet.
     const strong = candidates.filter(e => !(e.mention_count < 2 && isSentenceInitialOnly(e.name, source)))
     const usable = strong.length > 0 ? strong : candidates
     const dominant = usable[0]
     if (dominant) {
       const second = usable[1]
-      // « Pour Lokla » (entité qui avale le mot-outil de tête) → « Lokla ».
+      // « Pour Venelle » (entité qui avale le mot-outil de tête) → « Venelle ».
       return stripLeadingFunctionWords(second ? `${dominant.name} ${second.name}` : dominant.name)
     }
     const surfaces = topicKeywordSurfaces(source)
@@ -917,7 +917,7 @@ export class TopicEngine {
 
   /**
    * Graphe des thèmes : deux thèmes sont LIÉS s'ils partagent des faits (signal
-   * fort : un même souvenir range dans deux thèmes) ou des entités (Néto, un
+   * fort : un même souvenir range dans deux thèmes) ou des entités (une personne, un
    * client, un projet apparaissent dans les deux). C'est le « où voir les
    * relations entre thèmes » du panneau Réglages/Thèmes — purement lecture, 0 LLM.
    */
@@ -943,7 +943,7 @@ export class TopicEngine {
       .all() as Array<{ a: string; b: string; n: number }>
 
     // 2) entités partagées (+ noms lisibles, fortes comptées double, fortes d'abord
-    //    pour que « via » montre Néto/un client/un projet avant les entités faibles)
+    //    pour que « via » montre une personne/un client/un projet avant les entités faibles)
     const sharedEnt = this.db
       .prepare(
         `SELECT te1.topic_id AS a, te2.topic_id AS b, e.name AS name,
@@ -1052,7 +1052,7 @@ export class TopicEngine {
    */
   /**
    * FUSIONNE les « collisions » de `relabelTopics` : un thème au nom faible
-   * (« CTG Livr », « Primo Studio Clean Primo ») dont le bon nom (« CTG »)
+   * (« HJK Livr », « Azur Studio Clean Azur ») dont le bon nom (« HJK »)
    * est déjà porté par un autre thème. Seulement si ce nom est un vrai nom
    * propre (entité personne, entreprise, projet, outil ou lieu) et qu'un seul
    * thème le porte : « Propose ajouter » → « Ajouter » serait aussi creux. Le
@@ -1075,7 +1075,7 @@ export class TopicEngine {
         | undefined
       // Vrai nom propre : entité d'un type fort, OU nom en majuscule initiale dont le
       // premier mot n'est ni un mot-outil ni un mot courant de la base. L'extraction
-      // range souvent « CTG » ou « Primo Studio » en simple concept.
+      // range souvent « HJK » ou « Azur Studio » en simple concept.
       const head = c.wanted.split(/\s+/)[0] ?? ''
       const properName = /^\p{Lu}/u.test(c.wanted) && !isFunctionWord(head) && !this.isCommonWord(head)
       if (!(entity && STRONG.has(entity.type)) && !properName) continue
@@ -1883,7 +1883,7 @@ function isUsableLlmLabel(s: string): boolean {
  *
  * Une majuscule ne suffit pas : le premier mot d'une phrase en porte une
  * (« Nouveau boîtier… »). On exige donc une occurrence AILLEURS qu'en tête de
- * phrase — sauf casse interne (JamBoard) ou sigle (CLI, CIRAM), qui parlent
+ * phrase — sauf casse interne (SketchBox) ou sigle (CLI, FENOR), qui parlent
  * d'eux-mêmes.
  */
 function looksLikeName(word: string, source: string): boolean {

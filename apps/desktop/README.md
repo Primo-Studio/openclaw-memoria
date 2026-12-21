@@ -37,7 +37,7 @@ Ordre de recherche du `bin.js` (voir `daemon_bin_candidates` dans lib.rs) :
 - **Node embarqué** : binaire SEA (single executable) du daemon en sidecar Tauri — attention,
   `better-sqlite3` est un module natif : embarquer le `.node` à côté et le charger par chemin
   relatif. Tant que ce n'est pas fait, la machine doit avoir Node ≥ 20.
-- **Signature + notarisation macOS** : réutiliser le process Primo (cf. Igara — certificat
+- **Signature + notarisation macOS** : réutiliser le process de signature de l'éditeur (certificat
   Developer ID + `notarytool`).
 - Icône définitive (l'icône actuelle est générée par `scripts/gen-icon.py`).
 - Auto-démarrage du daemon au login (launchd) plutôt qu'au premier lancement de l'app.

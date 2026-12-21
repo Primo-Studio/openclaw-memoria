@@ -18,11 +18,11 @@
  * Tout échec (daemon arrêté, timeout, Memoria en pause) est AVALÉ proprement :
  * un agent ne doit jamais casser parce que sa mémoire est indisponible.
  *
- * ── Retour terrain (bêta, agent « Luna ») et ce que ce fichier corrige ────────
+ * ── Retour terrain (bêta, un agent OpenClaw) et ce que ce fichier corrige ─────
  * Le core sait déjà scorer (pertinence × récence × usage × lifecycle × contexte)
  * et isoler les clients (`passesClientIsolation`), mais TOUT cela est piloté par
  * `active_context` — que ce plugin n'envoyait jamais. Les boosts projet/client
- * valaient donc ×1 en permanence et rien ne distinguait Primo de SOC ou Indy.
+ * valaient donc ×1 en permanence et rien ne distinguait un projet d'un autre.
  * De même, `agent_end` renvoie l'historique COMPLET : reposter tout à chaque tour
  * faisait ré-extraire les mêmes énoncés en boucle → les « doublons à variantes »
  * observés. Corrigé ici par capture du SEUL tour courant.
@@ -120,7 +120,9 @@ function readConfig(raw: Record<string, unknown> | undefined): AdapterConfig {
   return {
     daemonUrl: str(c['daemonUrl']),
     token: str(c['token']),
-    instance: str(c['instance']) ?? 'koda',
+    // Étiquette d'affichage seulement (journal « connecté (instance …) ») : la vraie
+    // instance vient du token. Défaut neutre, le nom d'un agent n'a rien à faire ici.
+    instance: str(c['instance']) ?? 'openclaw',
     storageRoot: str(c['storageRoot']),
     injectionMode: c['injectionMode'] === 'corpus' || c['injectionMode'] === 'both' ? c['injectionMode'] : 'hooks',
     autoRecall: c['autoRecall'] !== false,
@@ -204,8 +206,8 @@ export interface ActiveContextPayload {
 
 /**
  * Slug d'identifiant projet/client/org : minuscules, sans accents, « - » entre
- * les mots. Le core compare ces identifiants par égalité stricte : « Velmar »
- * ici et « velmar » déclaré par un autre agent via memoria_set_context
+ * les mots. Le core compare ces identifiants par égalité stricte : « Brivane »
+ * ici et « brivane » déclaré par un autre agent via memoria_set_context
  * donnaient deux clients différents, chacun aveugle aux souvenirs de l'autre.
  *
  * ⚠ Copie volontaire de normalizeContextId (packages/mcp/src/context.ts) : ce

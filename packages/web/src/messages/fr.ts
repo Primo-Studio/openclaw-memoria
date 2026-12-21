@@ -1011,7 +1011,7 @@ export const fr: Messages = {
   'settings.sync.desc.after': ' de chaque agent ne se partage jamais.',
   'settings.sync.desc.before': 'Partage la mémoire d\'équipe (infos sur toi, l\'entreprise, les projets) et le coffre entre tes Mac du réseau. La mémoire ',
   'settings.sync.desc.private': 'privée',
-  'settings.sync.hubAddressPlaceholder': 'adresse du hub (ex. 192.168.1.20:47600)',
+  'settings.sync.hubAddressPlaceholder': 'adresse du hub (ex. 192.168.0.10:47600)',
   'settings.sync.hubConfigured': 'Hub configuré (machine {machine}). Redémarre Memoria (memoria stop && start) pour activer l\'écoute réseau, puis invite tes autres machines.',
   'settings.sync.hubOf': 'hub {addr}',
   'settings.sync.idLabel': 'id',

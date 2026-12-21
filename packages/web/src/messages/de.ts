@@ -1009,7 +1009,7 @@ export const de: Messages = {
   'settings.sync.desc.after': ' jedes Agenten wird nie geteilt.',
   'settings.sync.desc.before': 'Teile das Team-Gedächtnis (Infos über dich, das Unternehmen, die Projekte) und den Tresor zwischen deinen Macs im Netzwerk. Das ',
   'settings.sync.desc.private': 'private',
-  'settings.sync.hubAddressPlaceholder': 'Adresse des Hubs (z. B. 192.168.1.20:47600)',
+  'settings.sync.hubAddressPlaceholder': 'Adresse des Hubs (z. B. 192.168.0.10:47600)',
   'settings.sync.hubConfigured': 'Hub konfiguriert (Rechner {machine}). Starte Memoria neu (memoria stop && start), um das Netzwerk-Lauschen zu aktivieren, und lade dann deine anderen Rechner ein.',
   'settings.sync.hubOf': 'Hub {addr}',
   'settings.sync.idLabel': 'ID',

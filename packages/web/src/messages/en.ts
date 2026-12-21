@@ -1009,7 +1009,7 @@ export const en: Messages = {
   'settings.sync.desc.after': ' memory of each agent is never shared.',
   'settings.sync.desc.before': 'Shares the team memory (info about you, the company, the projects) and the vault between your Macs on the network. The ',
   'settings.sync.desc.private': 'private',
-  'settings.sync.hubAddressPlaceholder': 'hub address (e.g. 192.168.1.20:47600)',
+  'settings.sync.hubAddressPlaceholder': 'hub address (e.g. 192.168.0.10:47600)',
   'settings.sync.hubConfigured': 'Hub configured (machine {machine}). Restart Memoria (memoria stop && start) to enable network listening, then invite your other machines.',
   'settings.sync.hubOf': 'hub {addr}',
   'settings.sync.idLabel': 'id',

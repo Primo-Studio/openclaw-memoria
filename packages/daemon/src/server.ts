@@ -1445,7 +1445,7 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<RunningDaem
         const hub = String(body['hub'] ?? '').trim()
         const code = String(body['code'] ?? '').trim()
         if (!hub || !code) throw new HttpError(400, 'hub et code requis')
-        if (!isHostPort(hub)) throw new HttpError(400, `hub invalide : « ${hub} » (hôte:port attendu, ex. 192.168.1.20:47600)`)
+        if (!isHostPort(hub)) throw new HttpError(400, `hub invalide : « ${hub} » (hôte:port attendu, ex. 192.168.0.10:47600)`)
         // Le cas le plus courant (mauvaise IP/port, hub pas démarré, pare-feu)
         // remontait « fetch failed » en 500 avec une stack : ici 502 avec
         // l'adresse essayée et la piste ; code refusé → 400 (pas une panne).

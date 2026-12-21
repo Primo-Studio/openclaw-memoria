@@ -2,9 +2,9 @@
  * Nom d'agent affiché — UNE seule chaîne d'identité pour toute l'application.
  *
  * POURQUOI : le même agent portait deux noms. Partage affichait le nom
- * d'instance choisi à la connexion (« Koda ») avec le type en tout petit
+ * d'instance choisi à la connexion (« Merlin ») avec le type en tout petit
  * dessous, pendant que le Tableau de bord, Agents, le Journal et tous les
- * sélecteurs affichaient le type (« OpenClaw »). « Koda » n'apparaissant nulle
+ * sélecteurs affichaient le type (« OpenClaw »). « Merlin » n'apparaissant nulle
  * part ailleurs, rien ne disait à l'utilisateur que ce n'était pas un
  * quatrième agent.
  *

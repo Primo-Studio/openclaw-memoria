@@ -417,7 +417,7 @@ function ThemeDetail({
 /**
  * Carte des relations entre thèmes : graphe circulaire SANS dépendance (SVG pur).
  * Deux thèmes reliés par une arête s'ils partagent des souvenirs ou des entités
- * (Néto, un client, un projet…). Épaisseur de l'arête = force du lien. Survol
+ * (une personne, un client, un projet…). Épaisseur de l'arête = force du lien. Survol
  * ou focus d'un thème → ses liens ressortent ; clic / Entrée → ouvre ses
  * souvenirs (vue Liste). Couleurs = jetons (fill-primary, fill-foreground…)
  * pour rester lisible dans les deux thèmes.

@@ -143,7 +143,7 @@ export function Sharing() {
       id: `assistant:${a.id}`,
       align: 'center',
       // UNE seule chaîne d'identité, la même que partout ailleurs dans l'app :
-      // « Koda (OpenClaw) ». Sur deux lignes, « Koda » se lisait comme un
+      // « Merlin (OpenClaw) ». Sur deux lignes, « Merlin » se lisait comme un
       // quatrième agent que l'utilisateur ne retrouvait sur aucun autre écran.
       header: <span className="leading-tight">{agentFullName(a.display_name, a.type)}</span>,
       cell: scope => (

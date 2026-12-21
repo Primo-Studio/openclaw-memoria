@@ -192,7 +192,7 @@ function DashboardBody({
 }) {
   const { t } = useT()
   // Même nom d'agent que les sélecteurs, Agents, Partage et le Journal
-  // (« Koda (OpenClaw) ») : le tableau de bord ne doit pas inventer un
+  // (« Merlin (OpenClaw) ») : le tableau de bord ne doit pas inventer un
   // quatrième agent en n'affichant que le type.
   const directory = useDirectory(t)
   const walPending = doctor.databases.reduce((sum, db) => sum + (db.wal_pending ?? 0), 0)

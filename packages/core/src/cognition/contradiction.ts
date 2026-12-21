@@ -70,7 +70,7 @@ const STOPWORDS = new Set([
  * Marqueurs de négation FR/EN : leur présence inverse la polarité d'une assertion.
  *
  * ⚠ « plus de » seul n'y figure PAS : hors « ne … plus de », il veut dire
- * DAVANTAGE (« plus de 1 900 € », « plus de 94 €/h le week-end »), et « sans »
+ * DAVANTAGE (« plus de 1 500 € », « plus de 70 €/h le week-end »), et « sans »
  * (« café sans sucre ») n'inverse pas non plus une assertion. Les compter comme
  * négations faisait proposer en contradiction des faits qui s'accordent — 3 des
  * 5 propositions live étaient de ce type. À l'inverse, « impossible » et

@@ -1009,7 +1009,7 @@ export const pt: Messages = {
   'settings.sync.desc.after': ' de cada agente nunca é partilhada.',
   'settings.sync.desc.before': 'Partilha a memória de equipa (informações sobre ti, a empresa, os projetos) e o cofre entre os teus Macs da rede. A memória ',
   'settings.sync.desc.private': 'privada',
-  'settings.sync.hubAddressPlaceholder': 'endereço do hub (ex. 192.168.1.20:47600)',
+  'settings.sync.hubAddressPlaceholder': 'endereço do hub (ex. 192.168.0.10:47600)',
   'settings.sync.hubConfigured': 'Hub configurado (máquina {machine}). Reinicia o Memoria (memoria stop && start) para ativar a escuta de rede, e depois convida as tuas outras máquinas.',
   'settings.sync.hubOf': 'hub {addr}',
   'settings.sync.idLabel': 'id',
