@@ -59,6 +59,12 @@ function recallCount(id: string): number {
   return (privateDb().prepare('SELECT recall_count AS c FROM facts WHERE id = ?').get(id) as { c: number }).c
 }
 
+/** Dernier accès, relu comme recallCount après l'écriture différée des compteurs. */
+function lastAccess(id: string): string | null {
+  m.flushRecallTouches()
+  return (privateDb().prepare('SELECT last_accessed_at AS t FROM facts WHERE id = ?').get(id) as { t: string | null }).t
+}
+
 function recallAudits(): number {
   return m.registry.auditTail(1000).filter(a => a.action === 'recall').length
 }
@@ -359,6 +365,16 @@ describe('ce qui a été écarté (dropped)', () => {
     expect(res.dropped).toEqual([{ reason: 'cutoff', count: 1 }])
     expect(recallCount(weak)).toBe(0)
     expect(recallCount(strong[0]!)).toBe(1)
+    // Pourquoi la coupe passe avant les compteurs : ils n'entrent plus dans le
+    // score (21/12/2026) mais ils sont lus ailleurs. Le dernier accès sert de
+    // « dernière activité » à decayUnused : il reste vide pour le coupé.
+    expect(lastAccess(weak)).toBeNull()
+    expect(lastAccess(strong[0]!)).not.toBeNull()
+    // Et le chiffre affiché n'est pas gonflé : rendu ensuite sans seuil, le
+    // souvenir coupé annonce 0 rappel dans sa confiance.
+    const after = m.recall({ instance, query: 'portail Lumen tarifs' })
+    const shown = after.items.find(i => i.id === weak)
+    expect(shown?.trust?.recall_count).toBe(0)
   })
 })
 
