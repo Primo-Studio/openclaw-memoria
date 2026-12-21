@@ -12,11 +12,13 @@ import {
   forgetFacts,
   getAgents,
   getLlmHealth,
+  getOwnerProfile,
   getOllamaPullStatus,
   getReviewCount,
   getStats,
   pairAgent,
   searchFacts,
+  setOwnerProfile,
   startOllamaPull,
 } from '../src/api'
 
@@ -164,6 +166,23 @@ describe('requêtes authentifiées', () => {
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
     expect(url).toBe('/v1/admin/forget')
     expect(JSON.parse(init.body as string)).toEqual({ ids: ['f1', 'f2'] })
+  })
+
+  it('profil du propriétaire : lu en GET, déclaré en POST avec les seuls champs donnés', async () => {
+    stubBrowser({ token: 'tok-admin' })
+    const profil = { display_name: 'Hélène Exemple', context: null, declared: true }
+    const fetchMock = vi.fn(async () => jsonResponse(profil))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(getOwnerProfile()).resolves.toEqual(profil)
+    await expect(setOwnerProfile({ display_name: 'Hélène Exemple' })).resolves.toEqual(profil)
+    const [getUrl, getInit] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(getUrl).toBe('/v1/admin/owner')
+    expect(getInit.method).toBe('GET')
+    const [postUrl, postInit] = fetchMock.mock.calls[1] as unknown as [string, RequestInit]
+    expect(postUrl).toBe('/v1/admin/owner')
+    expect(postInit.method).toBe('POST')
+    expect(JSON.parse(postInit.body as string)).toEqual({ display_name: 'Hélène Exemple' })
   })
 
   it('forgetFacts sans ids ne fait AUCUN appel (garde anti-suppression massive)', async () => {

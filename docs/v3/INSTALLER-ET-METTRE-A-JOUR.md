@@ -397,6 +397,7 @@ memoria move --to /chemin/du/nouveau/dossier
 | `memoria pair claude-code` | Génère un code pour connecter un agent (valable 10 min) |
 | `memoria agents` | Liste les agents connectés |
 | `memoria stats` | Chiffres de la mémoire |
+| `memoria owner set --name "…" --context "…"` | Dit à Memoria qui vous êtes (aussi dans Partage) : sans nom déclaré, l'écran Partage ne repère que les mots génériques |
 | `memoria stop` / `memoria start` | Arrête / relance le service |
 | `memoria autostart on` | (Re)met en place le démarrage au login |
 | `memoria export` | Exporte les souvenirs en fichiers Markdown |

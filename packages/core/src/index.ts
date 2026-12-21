@@ -13,6 +13,8 @@ export type {
   PairAssistantInput,
   PairAssistantResult,
 } from './engine/memoria.js'
+export { OWNER_CONTEXT_MAX, OWNER_NAME_MAX } from './engine/identity-cues.js'
+export type { OwnerProfile } from './engine/identity-cues.js'
 export { scoreFact, passesClientIsolation } from './engine/scoring.js'
 export {
   applyRecallCutoff,

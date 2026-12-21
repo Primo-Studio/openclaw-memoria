@@ -95,6 +95,51 @@ describe('suggestIdentityFacts', () => {
   })
 })
 
+describe('profil du propriétaire (ownerProfile / setOwnerProfile)', () => {
+  it('rien de déclaré par défaut : le nom « Utilisateur » et « Mon organisation » ne comptent pas', () => {
+    expect(m.ownerProfile()).toEqual({ display_name: null, context: null, declared: false })
+  })
+
+  it('déclarer son nom fait remonter les faits qui le citent ; l’effacer les retire', () => {
+    // Aucun mot générique ni catégorie identitaire : seul le nom déclaré peut faire monter ce fait.
+    const f = m.storeFact({ instance: claude.assistant_instance_id, content: 'Hélène Exemple relit les devis le lundi', category: 'process' })
+    const ids = () => m.suggestIdentityFacts(claude.assistant_instance_id).map(c => c.id)
+    expect(ids()).not.toContain(f.id)
+
+    const p = m.setOwnerProfile({ display_name: '  Hélène Exemple  ', context: 'Je dirige l’Atelier Brume.' })
+    expect(p).toEqual({ display_name: 'Hélène Exemple', context: 'Je dirige l’Atelier Brume.', declared: true })
+    expect(m.registry.getSetting('owner.display_name')).toBe('Hélène Exemple') // lu aussi par les passes de tri
+    expect(ids()).toContain(f.id)
+
+    // Champ absent : inchangé ; chaîne vide : effacé.
+    expect(m.setOwnerProfile({ display_name: '' })).toEqual({ display_name: null, context: 'Je dirige l’Atelier Brume.', declared: true })
+    expect(m.setOwnerProfile({ context: '' })).toEqual({ display_name: null, context: null, declared: false })
+    expect(ids()).not.toContain(f.id)
+  })
+
+  it('un nom ou un contexte trop long est refusé, rien n’est écrit', () => {
+    expect(() => m.setOwnerProfile({ display_name: 'x'.repeat(201) })).toThrow(/200 caractères/)
+    expect(() => m.setOwnerProfile({ context: 'x'.repeat(2001) })).toThrow(/2000 caractères/)
+    expect(m.ownerProfile().display_name).toBeNull()
+  })
+
+  it('le journal d’audit garde les champs changés, jamais leur valeur', () => {
+    m.setOwnerProfile({ display_name: 'Hélène Exemple' })
+    const rows = m.registry.db.prepare("SELECT reason FROM audit_log WHERE action = 'set_owner_profile'").all() as Array<{ reason: string }>
+    expect(rows).toHaveLength(1)
+    expect(rows[0]!.reason).toBe(JSON.stringify({ fields: ['display_name'] }))
+    expect(rows[0]!.reason).not.toContain('Hélène')
+  })
+
+  it('le nom par défaut « Utilisateur » ne double plus le poids du mot générique', () => {
+    // Ancien calcul : « utilisateur » comptait deux fois (nom par défaut + mot
+    // générique), soit +4. Le nom par défaut n'est pas une déclaration : +2.
+    const f = m.storeFact({ instance: claude.assistant_instance_id, content: "L'utilisateur range ses notes par projet", category: 'process' })
+    const c = m.suggestIdentityFacts(claude.assistant_instance_id).find(x => x.id === f.id)
+    expect(c?.score).toBe(2)
+  })
+})
+
 describe('listScopesWithAccess', () => {
   it('liste les scopes avec leurs lecteurs et le nb de faits', () => {
     const f = m.storeFact({ instance: merlin.assistant_instance_id, content: 'fait à partager vers user' })

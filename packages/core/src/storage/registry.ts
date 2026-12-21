@@ -52,6 +52,9 @@ const PAIRING_TTL_MS = 10 * 60 * 1000 // 10 minutes
 /** Marque d'un changement d'identifiant d'espace en cours (contenu déplacé, registre pas encore). */
 export const SCOPE_MOVE_KEY = 'sync.scope_move'
 
+/** Nom donné à l'utilisateur tant qu'il ne l'a pas changé (ce n'est pas un nom déclaré). */
+export const DEFAULT_USER_DISPLAY_NAME = 'Utilisateur'
+
 /** Nom donné à l'organisation du propriétaire tant qu'il ne l'a pas renommée (ce n'est pas un nom déclaré). */
 export const DEFAULT_OWN_COMPANY_NAME = 'Mon organisation'
 
@@ -92,7 +95,7 @@ export class RegistryStore {
    * Garantit l'état P1 : 1 human_user actif + 1 organisation own_company +
    * les scopes de base (`user`, `legacy_to_review`). Idempotent.
    */
-  bootstrap(displayName = 'Utilisateur'): { user: HumanUser; ownCompany: Organization } {
+  bootstrap(displayName = DEFAULT_USER_DISPLAY_NAME): { user: HumanUser; ownCompany: Organization } {
     const tx = this.db.transaction(() => {
       let user = this.db.prepare('SELECT * FROM human_users LIMIT 1').get() as HumanUser | undefined
       if (!user) {

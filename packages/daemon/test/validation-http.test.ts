@@ -216,3 +216,36 @@ describe('routes admin — identifiants inconnus → 404, tableaux → 400', () 
     expect(r.error).toContain('OpenClaw')
   })
 })
+
+describe('profil du propriétaire (/v1/admin/owner)', () => {
+  it('lit, déclare et efface ; identity_candidates dit si un nom est déclaré', async () => {
+    const client = new DaemonClient(daemon.state, daemon.state.admin_token)
+    expect(await client.ownerProfile()).toEqual({ display_name: null, context: null, declared: false })
+    const avant = await fetch(`http://127.0.0.1:${daemon.state.port}/v1/admin/identity_candidates?instance=${instanceId}`, {
+      headers: { authorization: `Bearer ${daemon.state.admin_token}` },
+    })
+    expect(((await avant.json()) as { owner_declared: boolean }).owner_declared).toBe(false)
+
+    expect(await client.setOwnerProfile({ display_name: 'Hélène Exemple' })).toEqual({ display_name: 'Hélène Exemple', context: null, declared: true })
+    const après = await fetch(`http://127.0.0.1:${daemon.state.port}/v1/admin/identity_candidates?instance=${instanceId}`, {
+      headers: { authorization: `Bearer ${daemon.state.admin_token}` },
+    })
+    expect(((await après.json()) as { owner_declared: boolean }).owner_declared).toBe(true)
+
+    expect(await client.setOwnerProfile({ display_name: '' })).toEqual({ display_name: null, context: null, declared: false })
+  })
+  it('corps vide, mauvais type ou texte trop long → 400 qui nomme le champ', async () => {
+    const vide = await admin('/v1/admin/owner', {})
+    expect(vide.status).toBe(400)
+    expect(vide.error).toContain('display_name')
+    const type = await admin('/v1/admin/owner', { context: 42 })
+    expect(type.status).toBe(400)
+    expect(type.error).toContain('context')
+    const long = await admin('/v1/admin/owner', { display_name: 'x'.repeat(201) })
+    expect(long.status).toBe(400)
+    expect(long.error).toContain('200')
+  })
+  it('réservé à l’admin : un token d’agent est refusé', async () => {
+    expect((await agent('/v1/admin/owner', { display_name: 'Intrus' })).status).toBe(401)
+  })
+})

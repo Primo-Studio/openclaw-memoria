@@ -15,6 +15,7 @@ import { monitorEventLoopDelay } from 'node:perf_hooks'
 import { completeDetailed, embedDetailed, LlmTimeoutError, primaryEngine, type EmbeddingProvider, type LlmProvider } from '../llm/provider.js'
 import { priceFor } from '../llm/pricing.js'
 import { newId, nowISO } from '../util.js'
+import { OWNER_CONTEXT_SETTING, OWNER_NAME_SETTING } from '../engine/identity-cues.js'
 import type { ActiveContext } from '../types.js'
 import { assertPriced, DEFAULT_TRIAGE_BUDGET_USD, estimateTokensFromChars, TriageBudget } from './budget.js'
 import { countPending, CROSS_SOURCE_MAX_COMPARISONS, isNetworkDown, MAX_OUTPUT_TOKENS_PER_FACT, runTriagePass, TRIAGE_LLM_TIMEOUT_MS, type EngineDb } from './engine.js'
@@ -249,7 +250,7 @@ export class TriageService implements TriageApi {
   }
 
   owner(): { display_name: string | null; context: string | null } {
-    return { display_name: this.host.getSetting('owner.display_name'), context: this.host.getSetting('owner.context') }
+    return { display_name: this.host.getSetting(OWNER_NAME_SETTING), context: this.host.getSetting(OWNER_CONTEXT_SETTING) }
   }
 
   private persisted(): TriageRunStatus | null {

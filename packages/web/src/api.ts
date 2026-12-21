@@ -653,6 +653,22 @@ export async function getIdentityCandidates(instance: string): Promise<IdentityC
   return res.candidates
 }
 
+/** Ce que l'utilisateur a déclaré sur lui-même ; `declared` : au moins un nom à chercher. */
+export interface OwnerProfile {
+  display_name: string | null
+  context: string | null
+  declared: boolean
+}
+
+export async function getOwnerProfile(): Promise<OwnerProfile> {
+  return request<OwnerProfile>('GET', '/v1/admin/owner')
+}
+
+/** Champ absent : inchangé ; chaîne vide : effacé. */
+export async function setOwnerProfile(patch: { display_name?: string; context?: string }): Promise<OwnerProfile> {
+  return request<OwnerProfile>('POST', '/v1/admin/owner', patch)
+}
+
 // ------------------------------------------------------------ thèmes (topics)
 
 export interface Topic {

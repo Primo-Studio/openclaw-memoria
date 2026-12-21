@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, openSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { resolve } from 'node:path'
-import { DEFAULT_CONFIG_PATH, autostartStorageRoot, kickstartService, resolveStorageRoot, type RecallResult } from '@memoria/core'
+import { DEFAULT_CONFIG_PATH, autostartStorageRoot, kickstartService, resolveStorageRoot, type OwnerProfile, type RecallResult } from '@memoria/core'
 import type { ImportJobStatus } from './import-job.js'
 import { stripLaunchdEnv } from './spawn-env.js'
 import { daemonLooksAlive, readDaemonState, type DaemonState } from './state.js'
@@ -94,6 +94,15 @@ export class DaemonClient {
   }
   async audit(): Promise<unknown> {
     return this.get('/v1/admin/audit')
+  }
+
+  // --- qui est le propriétaire (nom, contexte : indices de l'écran Partage et du tri) ---
+  async ownerProfile(): Promise<OwnerProfile> {
+    return this.get('/v1/admin/owner')
+  }
+  /** Champ absent : inchangé ; chaîne vide : effacé. */
+  async setOwnerProfile(patch: { display_name?: string; context?: string }): Promise<OwnerProfile> {
+    return this.post('/v1/admin/owner', patch)
   }
 
   // --- contrôle (kill-switch, lancement auto, suppression d'agent) ---

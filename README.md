@@ -42,6 +42,7 @@ Without an engine, Memoria records conversations but extracts **no memories**: t
 - `memoria ui` (or just `memoria`): open the interface.
 - `memoria doctor`: health report (storage, engines, extraction queue, 24 h activity, data sent to the cloud, cost).
 - `memoria update`: update and restart.
+- `memoria owner set --name "…" --context "…"`: tell Memoria who you are (also in Sharing), so it can spot the memories about you. Nothing is hard-coded: without it, only generic words count.
 
 All the data lives in `~/.memoria/data`, and `memoria export` writes your memories to Markdown files. A one-click backup and restore, and a notice when a new version is out, are not there yet ([`docs/v3/TODO.md`](docs/v3/TODO.md)).
 
