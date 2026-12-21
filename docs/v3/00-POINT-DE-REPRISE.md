@@ -25,11 +25,14 @@ Objectif : que d'autres personnes puissent installer et utiliser Memoria.
   - Import : **5 fenêtres voisines par appel** (`windows_per_call`, défaut 5 pour codex, grok et
     antigravity, 1 sinon). Les fenêtres gardent leur hash et leur état ; un lot en échec est rejoué
     fenêtre par fenêtre. Essai réel sur 27 fenêtres : 9 appels au lieu de 27, 64 000 jetons au lieu de
-    160 000, et 52 faits au lieu de 37, de même nature (consigne « lis tout l'extrait » ajoutée aux lots ;
-    sans elle, 25 seulement).
+    160 000. Faits : au moins autant de faits durables qu'un par un, avec un peu plus de détails
+    passagers (52 contre 37 ; sans la consigne « lis tout l'extrait », 25 seulement). Un seul essai
+    par variante.
   - Graphe : **10 souvenirs par appel** (`facts_per_call`, même règle). Essai réel sur 20 souvenirs :
-    2 appels au lieu de 20, 9 fois moins de jetons ; les noms propres restent, les concepts génériques
-    baissent. Un souvenir absent de la réponse est refait seul.
+    2 appels au lieu de 20, 9 fois moins de jetons, autant d'entités. Le premier essai mettait souvent
+    un article devant les concepts (« l'application ») : consigne « sans article, forme de base » dans
+    les deux prompts, et article de tête retiré des concepts (jamais des noms propres). Un souvenir
+    absent de la réponse est refait seul.
   - Chaque appel note maintenant **qui l'a fait** (`llm_usage.task` : import, capture, graphe, thèmes,
     tri…), migration 6 du registre.
 - **Accueil** : l'abonnement ChatGPT (CLI Codex) est proposé en premier, détecté (installée, connectée),

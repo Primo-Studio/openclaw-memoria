@@ -129,3 +129,22 @@ describe('graphe : plusieurs souvenirs par appel', () => {
     expect(one.single).toBe(12)
   })
 })
+
+describe('graphe : article de tête des concepts', () => {
+  it('« l’application » et « application » sont la même entité ; un nom propre garde son article', async () => {
+    const { parseExtraction } = await import('../src/cognition/entities.js')
+    const out = parseExtraction(
+      JSON.stringify({
+        entities: [
+          { name: 'l’application', type: 'concept' },
+          { name: "l'IA", type: 'concept' },
+          { name: 'la planification sportive', type: 'concept' },
+          { name: 'the app', type: 'concept' },
+          { name: 'La Poste', type: 'company' },
+        ],
+        relations: [],
+      }),
+    )
+    expect(out.entities.map(e => e.name)).toEqual(['application', 'IA', 'planification sportive', 'app', 'La Poste'])
+  })
+})

@@ -389,6 +389,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
             onFinish={onDone}
             nextLabel={step === steps.length - 1 ? t('onboarding.wizard.finish') : t('onboarding.wizard.continue')}
             nextDisabled={(step === 2 && !engineGateOpen) || (step === 3 && !agentConnected)}
+            nextHint={step === 2 ? t('onboarding.engine.nextHint') : step === 3 ? t('onboarding.agent.nextHint') : undefined}
           />
         </CardContent>
       </Card>

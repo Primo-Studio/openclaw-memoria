@@ -173,6 +173,7 @@ Reply in JSON ONLY, no surrounding text:
 {"entities":[{"name":"ExactName","type":"person|project|tool|concept|place|company"}],
  "relations":[{"from":"ExactName1","to":"ExactName2","type":"uses|part_of|works_on|manages|created_by|depends_on|deployed_on|related_to"}]}
 Rules: copy proper names EXACTLY as written in the fact, in their original language;
+common nouns and concepts in their base form, WITHOUT a leading article ("application", not "l'application" or "the app");
 strict types; only the most important relations (max 3);
 nothing of interest -> {"entities":[],"relations":[]}.`
 
@@ -203,6 +204,7 @@ Reply in JSON ONLY, no surrounding text, one item per fact, same numbers:
 {"items":[{"n":1,"entities":[{"name":"ExactName","type":"person|project|tool|concept|place|company"}],
  "relations":[{"from":"ExactName1","to":"ExactName2","type":"uses|part_of|works_on|manages|created_by|depends_on|deployed_on|related_to"}]}]}
 Rules: copy proper names EXACTLY as written in the fact, in their original language;
+common nouns and concepts in their base form, WITHOUT a leading article ("application", not "l'application" or "the app");
 strict types; only the most important relations (max 3 per fact);
 nothing of interest in a fact -> {"n":<its number>,"entities":[],"relations":[]}.`
 
@@ -254,6 +256,13 @@ export async function llmExtractBatch(llm: LlmProvider, facts: Array<{ id: strin
   return out
 }
 
+/**
+ * Article en tête d'un concept rendu par le LLM (mesuré le 21/12/2026 : 11
+ * entités sur 51 en appel groupé, 5 sur 74 en appel seul), qui dédoublait
+ * l'entité dans le graphe.
+ */
+const LEADING_ARTICLE = /^(?:l['’]\s*|(?:la|le|les|un|une|des|du|de la|the|a|an)\s+)/iu
+
 /** Parse robuste de la sortie LLM (objet ou bloc JSON noyé dans du texte). */
 export function parseExtraction(raw: string): Extraction {
   let parsed: unknown
@@ -279,8 +288,12 @@ export function parseExtraction(raw: string): Extraction {
   for (const e of Array.isArray(record.entities) ? record.entities : []) {
     if (typeof e !== 'object' || e === null) continue
     const name = typeof (e as Record<string, unknown>).name === 'string' ? ((e as Record<string, unknown>).name as string).trim() : ''
-    if (name.length < 2) continue
-    entities.push({ name, type: normalizeEntityType(String((e as Record<string, unknown>).type ?? '')) })
+    const type = normalizeEntityType(String((e as Record<string, unknown>).type ?? ''))
+    // Concept : article de tête retiré (« l’application » et « application » sont
+    // la même entité). Jamais pour un nom propre (« La Poste », « Le Monde »).
+    const clean = type === 'concept' ? name.replace(LEADING_ARTICLE, '').trim() : name
+    if (clean.length < 2) continue
+    entities.push({ name: clean, type })
   }
   const relations: ExtractedRelation[] = []
   for (const r of Array.isArray(record.relations) ? record.relations : []) {

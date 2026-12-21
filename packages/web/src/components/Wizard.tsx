@@ -38,9 +38,11 @@ interface WizardProps {
   nextLabel?: string
   /** Désactive le bouton suivant/terminer (étape incomplète, chargement…). */
   nextDisabled?: boolean
+  /** Bouton grisé : une ligne dit ce qui manque, à côté de lui (veille des captures, 16/12/2026). */
+  nextHint?: string
 }
 
-export function Wizard({ steps, current, onBack, onNext, onFinish, onSkip, nextLabel, nextDisabled }: WizardProps) {
+export function Wizard({ steps, current, onBack, onNext, onFinish, onSkip, nextLabel, nextDisabled, nextHint }: WizardProps) {
   const { t } = useT()
   const step = steps[current]
   const isFirst = current === 0
@@ -92,7 +94,12 @@ export function Wizard({ steps, current, onBack, onNext, onFinish, onSkip, nextL
             </Button>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          {nextDisabled && nextHint && (
+            <p className="min-w-0 text-right text-xs text-muted-foreground" role="status">
+              {nextHint}
+            </p>
+          )}
           {onSkip && !isLast && (
             <Button type="button" variant="ghost" className="max-sm:h-11" onClick={onSkip}>
               {t('wizard.skip')}
