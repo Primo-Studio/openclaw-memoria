@@ -91,7 +91,7 @@ describe('ProceduralEngine.storeProcedure', () => {
   it('crée une procédure hydratée + alimente la FTS', () => {
     const p = engine.storeProcedure({
       name: 'Déployer le site Azur sur Vercel',
-      description: 'Commit en Nieto42 puis push pour relancer le déploiement',
+      description: 'Commit en remi42 puis push pour relancer le déploiement',
       steps: ['git config user', 'git commit', 'git push'],
       trigger_patterns: ['deploiement vercel', 'publier site azur'],
       scope_id: 's1',

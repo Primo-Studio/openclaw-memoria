@@ -217,7 +217,7 @@ describe('buildServer handlers', () => {
         {
           kind: 'procedure',
           id: 'f-2',
-          content: 'Déployer avec git push en Nieto42.',
+          content: 'Déployer avec git push en remi42.',
           category: 'infra',
           scope_id: 'scope-2',
           source_db: 'shared/user.sqlite',
@@ -239,7 +239,7 @@ describe('buildServer handlers', () => {
         {
           id: 'f-2',
           kind: 'procedure',
-          content: 'Déployer avec git push en Nieto42.',
+          content: 'Déployer avec git push en remi42.',
           category: 'infra',
           date: '2026-08-01',
           score: 0.5,
