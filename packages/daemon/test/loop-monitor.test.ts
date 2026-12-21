@@ -3,7 +3,15 @@
  * répond plus doit se voir dans /v1/health et dans le doctor.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { LOOP_BLOCK_WARN_MS, responsivenessWarning, startLoopMonitor, type LoopMonitor } from '../src/loop-monitor.js'
+import {
+  LOOP_BLOCK_WARN_MS,
+  LOOP_STALL_CHECK_MS,
+  LOOP_STALL_LOG_MS,
+  responsivenessWarning,
+  startLoopMonitor,
+  startStallDetector,
+  type LoopMonitor,
+} from '../src/loop-monitor.js'
 import { DaemonClient, startDaemon, type RunningDaemon } from '../src/index.js'
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type Server } from 'node:net'
@@ -122,5 +130,82 @@ describe('loop-monitor', () => {
     rmSync(join(root, 'daemon.json'), { recursive: true })
     daemon = await startDaemon({ storageRoot: root, configPath: join(root, 'config.toml'), llm: { extraction: null } })
     expect(daemon.state.port).toBeGreaterThan(0)
+  })
+})
+
+/**
+ * Détecteur de blocage : au-delà de 2 s de retard, une ligne sur la sortie
+ * d'erreur avec la durée, le processeur consommé et les changements de
+ * contexte volontaires, pour distinguer un calcul d'une attente (disque,
+ * verrou, bridage). Ici le seuil est réduit pour que le test reste court.
+ */
+describe('détecteur de blocage', () => {
+  let detector: { stop(): void } | undefined
+  afterEach(() => {
+    detector?.stop()
+    detector = undefined
+  })
+
+  const parse = (line: string): Record<string, number> =>
+    Object.fromEntries([...line.matchAll(/(\w+)=(\d+)/g)].map(m => [m[1]!, Number(m[2])]))
+
+  it('réglages par défaut : toutes les 500 ms, au-delà de 2 s de retard', () => {
+    expect(LOOP_STALL_CHECK_MS).toBe(500)
+    expect(LOOP_STALL_LOG_MS).toBe(2_000)
+  })
+
+  it('un calcul qui bloque est écrit avec son processeur (calcul)', async () => {
+    const lines: string[] = []
+    detector = startStallDetector({ intervalMs: 50, thresholdMs: 200, write: l => lines.push(l) })
+    await sleep(80)
+    const end = Date.now() + 400
+    while (Date.now() < end) {
+      /* blocage volontaire par le calcul */
+    }
+    await sleep(120)
+    expect(lines).toHaveLength(1)
+    const v = parse(lines[0]!)
+    expect(v['retard']).toBeGreaterThanOrEqual(300)
+    expect(v['ms']).toBeGreaterThanOrEqual(v['retard']!)
+    expect(v['cpu']).toBeGreaterThanOrEqual(300)
+    expect(v['vcsw']).toBeGreaterThanOrEqual(0)
+    expect(lines[0]).toContain('(calcul)')
+  })
+
+  it('une attente qui bloque est écrite avec peu de processeur (attente)', async () => {
+    const lines: string[] = []
+    detector = startStallDetector({ intervalMs: 50, thresholdMs: 200, write: l => lines.push(l) })
+    await sleep(80)
+    // Le thread dort 400 ms sans rendre la main à la boucle : comme une
+    // lecture disque ou un verrou SQLite attendus en synchrone.
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 400)
+    await sleep(120)
+    expect(lines).toHaveLength(1)
+    const v = parse(lines[0]!)
+    expect(v['retard']).toBeGreaterThanOrEqual(300)
+    expect(v['cpu']).toBeLessThan(150)
+    // macOS ne compte pas les changements de contexte volontaires (toujours 0,
+    // mesuré) ; Linux, si. Le champ est là dans les deux cas.
+    expect(v['vcsw']).toBeGreaterThanOrEqual(0)
+    expect(lines[0]).toContain('(attente)')
+  })
+
+  it('rien sous le seuil, rien après stop()', async () => {
+    const lines: string[] = []
+    detector = startStallDetector({ intervalMs: 50, thresholdMs: 200, write: l => lines.push(l) })
+    await sleep(80)
+    let end = Date.now() + 100
+    while (Date.now() < end) {
+      /* blocage court, sous le seuil */
+    }
+    await sleep(80)
+    expect(lines).toHaveLength(0)
+    detector.stop()
+    end = Date.now() + 400
+    while (Date.now() < end) {
+      /* blocage après l'arrêt */
+    }
+    await sleep(120)
+    expect(lines).toHaveLength(0)
   })
 })

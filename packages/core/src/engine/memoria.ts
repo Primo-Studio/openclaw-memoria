@@ -1799,6 +1799,14 @@ export class Memoria {
     search: (store: ContentStore, query: string, opts: FtsSearchOptions) => FtsHit[],
   ): RecallResult {
     const startedAt = Date.now()
+    // Processeur et changements de contexte VOLONTAIRES consommés pendant le
+    // rappel, notés à l'audit à côté de ms= : un rappel long avec peu de
+    // processeur et beaucoup d'attentes volontaires attendait (disque, verrou,
+    // bridage du système) ; avec un processeur proche de ms=, il calculait.
+    // macOS laisse vcsw à 0 (compteur non rempli, mesuré) : cpu= y suffit.
+    // Coût de la mesure : quelques microsecondes.
+    const cpuAtStart = process.cpuUsage()
+    const vcswAtStart = process.resourceUsage().voluntaryContextSwitches
     // Requête bornée aussi pour l'appel direct au moteur (voir MAX_RECALL_QUERY_CHARS).
     input = { ...input, query: clampRecallQuery(input.query) }
     const instance = this.mustInstance(input.instance)
@@ -2062,7 +2070,7 @@ export class Memoria {
         // Format PARSABLE (`clé=valeur`) : `doctor` en dérive latence et coût en
         // tokens sans table de métriques dédiée ni migration. Aucune donnée
         // sensible — que des compteurs.
-        reason: `returned=${selected.length} tokens=${tokens} ms=${Date.now() - startedAt}`,
+        reason: `returned=${selected.length} tokens=${tokens} ms=${Date.now() - startedAt} ${recallCpuMetrics(cpuAtStart, vcswAtStart)}`,
       })
     }
 
@@ -7157,6 +7165,17 @@ function hideValue(message: string, value: string): string {
 function field(reason: string, key: string): string | undefined {
   const m = new RegExp(`\\b${key}=([^\\s]+)`).exec(reason)
   return m ? m[1] : undefined
+}
+
+/**
+ * `cpu=<ms> vcsw=<n>` depuis un relevé de départ : processeur utilisateur +
+ * système (process.cpuUsage, en ms) et changements de contexte volontaires
+ * (process.resourceUsage) consommés depuis.
+ */
+function recallCpuMetrics(cpuAtStart: NodeJS.CpuUsage, vcswAtStart: number): string {
+  const cpu = process.cpuUsage(cpuAtStart)
+  const vcsw = process.resourceUsage().voluntaryContextSwitches - vcswAtStart
+  return `cpu=${Math.round((cpu.user + cpu.system) / 1000)} vcsw=${vcsw}`
 }
 
 /** Lit `clé=nombre` dans une raison d'audit (`returned=3 tokens=120 ms=41`). */
