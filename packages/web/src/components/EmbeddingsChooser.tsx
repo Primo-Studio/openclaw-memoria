@@ -153,7 +153,11 @@ export function EmbeddingsChooser({
   const o = health.options
   const openaiOn = o.openai.available
   const ollamaServerUp = o.ollama.serverUp
-  const ollamaReady = o.ollama.serverUp && o.ollama.hasEmbedModel
+  // Prêt si le modèle par défaut est là, OU si Ollama sert déjà la recherche avec
+  // un autre modèle choisi (bge-m3…) : avant, le moteur actif s'affichait « À
+  // configurer » avec un bouton « Installer le modèle » qui ne servait à rien.
+  const ollamaServing = health.embeddings.available && health.embeddings.provider === 'ollama'
+  const ollamaReady = (o.ollama.serverUp && o.ollama.hasEmbedModel) || ollamaServing
   const recommendLocal = caps?.recommend_local ?? false
   const openaiActive = current === 'openai'
   const ollamaActive = current === 'ollama'

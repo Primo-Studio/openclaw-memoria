@@ -313,7 +313,7 @@ function TriageSummary({ stats }: { stats: TriageStats | null }) {
           <div className="font-medium">{t('dashboard.triage.title')}</div>
           <p className="text-sm text-muted-foreground">
             {t(`dashboard.triage.body${one(pending)}`, { pending: formatNumber(pending), ideas: formatNumber(ideas) })}
-            {stats.untriaged > 0 && ` ${t('dashboard.triage.untriaged', { count: formatNumber(stats.untriaged) })}`}
+            {stats.untriaged > 0 && ` ${t(`dashboard.triage.untriaged${one(stats.untriaged)}`, { count: formatNumber(stats.untriaged) })}`}
           </p>
         </div>
         <MemScreenButton screen="triage" label={t('dashboard.triage.open')} />

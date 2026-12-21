@@ -289,6 +289,7 @@ export const de: Messages = {
   'dashboard.overview.themes_one': 'Thema',
   'dashboard.overview.procedures_one': 'Ablauf',
   'dashboard.triage.body_one': '1 sortierte Erinnerung wartet auf eine Bestätigung. Nach der Bestätigung wird sie aktiv.',
+  'dashboard.triage.untriaged_one': '1 Erinnerung ist noch nicht sortiert.',
   'dashboard.stat.agentsHint': 'Mit diesem Gedächtnis verbundene Assistenten',
   'dashboard.stat.agentsLabel': 'Agenten',
   'dashboard.stat.factsHint': 'Alles, was deine Agenten behalten haben',

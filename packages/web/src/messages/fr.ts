@@ -291,6 +291,7 @@ export const fr: Messages = {
   'dashboard.overview.themes_one': 'thème',
   'dashboard.overview.procedures_one': 'procédure',
   'dashboard.triage.body_one': '1 souvenir trié attend une validation. Il devient actif une fois validé.',
+  'dashboard.triage.untriaged_one': '1 souvenir n’est pas encore trié.',
   'dashboard.stat.agentsHint': 'Assistants reliés à cette mémoire',
   'dashboard.stat.agentsLabel': 'Agents',
   'dashboard.stat.factsHint': 'Tout ce que tes agents ont retenu',
