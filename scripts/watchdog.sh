@@ -44,11 +44,14 @@ memoria_data_dir() {
   dir=""
   if [ -f "$HOME/.memoria/config.toml" ]; then
     dir="$(sed -n -e '/^[[:space:]]*\[/q' \
-      -e 's/^[[:space:]]*storage_path[[:space:]]*=[[:space:]]*"\(.*\)"[[:space:]]*$/\1/p' \
-      -e "s/^[[:space:]]*storage_path[[:space:]]*=[[:space:]]*'\(.*\)'[[:space:]]*\$/\1/p" \
+      -e 's/^[[:space:]]*storage_path[[:space:]]*=[[:space:]]*"\(.*\)"[[:space:]]*\(#[^"]*\)\{0,1\}$/\1/p' \
+      -e "s/^[[:space:]]*storage_path[[:space:]]*=[[:space:]]*'\(.*\)'[[:space:]]*\(#[^']*\)\{0,1\}\$/\1/p" \
       "$HOME/.memoria/config.toml" | head -1 | sed -e 's/\\\(["\\]\)/\1/g')"
   fi
-  printf '%s' "${dir:-${MEMORIA_HOME:-$HOME/.memoria/data}}"
+  dir="${dir:-${MEMORIA_HOME:-$HOME/.memoria/data}}"
+  # « ~ » entre guillemets n'est pas développé par le shell.
+  case "$dir" in "~/"*) dir="$HOME/${dir#??}" ;; esac
+  printf '%s' "$dir"
 }
 DATA="$(memoria_data_dir)"
 STATE="${MEMORIA_WATCHDOG_STATE:-$HOME/.memoria/watchdog.state}"

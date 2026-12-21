@@ -49,15 +49,19 @@ memoria_data_dir() {
   dir=""
   if [ -f "$HOME/.memoria/config.toml" ]; then
     dir="$(sed -n -e '/^[[:space:]]*\[/q' \
-      -e 's/^[[:space:]]*storage_path[[:space:]]*=[[:space:]]*"\(.*\)"[[:space:]]*$/\1/p' \
-      -e "s/^[[:space:]]*storage_path[[:space:]]*=[[:space:]]*'\(.*\)'[[:space:]]*\$/\1/p" \
+      -e 's/^[[:space:]]*storage_path[[:space:]]*=[[:space:]]*"\(.*\)"[[:space:]]*\(#[^"]*\)\{0,1\}$/\1/p' \
+      -e "s/^[[:space:]]*storage_path[[:space:]]*=[[:space:]]*'\(.*\)'[[:space:]]*\(#[^']*\)\{0,1\}\$/\1/p" \
       "$HOME/.memoria/config.toml" | head -1 | sed -e 's/\\\(["\\]\)/\1/g')"
   fi
-  printf '%s' "${dir:-${MEMORIA_HOME:-$HOME/.memoria/data}}"
+  dir="${dir:-${MEMORIA_HOME:-$HOME/.memoria/data}}"
+  # « ~ » entre guillemets n'est pas développé par le shell.
+  case "$dir" in "~/"*) dir="$HOME/${dir#??}" ;; esac
+  printf '%s' "$dir"
 }
 # Dossier demandé pour CETTE installation. Une installation existante garde le sien
 # (config.toml l'emporte) : on le dit plus bas, on ne déplace rien en silence.
 HOME_ASKED="${MEMORIA_HOME:-}"
+case "$HOME_ASKED" in "~/"*) HOME_ASKED="$HOME/${HOME_ASKED#??}" ;; esac
 ZSHRC="${MEMORIA_ZSHRC:-$HOME/.zshrc}"
 OS="$(uname -s)"
 
@@ -271,8 +275,8 @@ esac
 
 # 7) URL de l'interface (token d'accès dans daemon.json) + ouverture auto
 if [ -f "$DATA/daemon.json" ]; then
-  PORT="$(node -p "require('$DATA/daemon.json').port")"
-  TOKEN="$(node -p "require('$DATA/daemon.json').admin_token")"
+  PORT="$(node -p 'require(process.argv[1]).port' "$DATA/daemon.json")"
+  TOKEN="$(node -p 'require(process.argv[1]).admin_token' "$DATA/daemon.json")"
   URL="http://127.0.0.1:$PORT/ui/#token=$TOKEN"
   printf '\n\033[1;32m✓ %s\033[0m\n' "$(t "Memoria est installé et lancé." "Memoria is installed and running.")"
   printf '   %s %s\n' "$(t "Interface :" "Interface:")" "$URL"

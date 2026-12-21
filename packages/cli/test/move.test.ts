@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { loadConfigFile, saveConfigFile } from '@memoria/core'
+import { MoveStuckError, loadConfigFile, moveStorage, saveConfigFile } from '@memoria/core'
 import { acquireLock, writeDaemonState, type DaemonState } from '@memoria/daemon'
 import { MoveCommand, buildCli } from '../src/index.js'
 
@@ -135,6 +135,47 @@ describe('memoria move', () => {
     expect(r.code).toBe(1)
     expect(calls).toEqual(['stop', `retarget:${from}`, `wait:${from}`])
     expect(existsSync(to)).toBe(false)
+  })
+
+  it('autre disque : le verrou du NOUVEAU dossier est tenu dès que config.toml le désigne, jusqu’à la relance', async () => {
+    let checked = false
+    const r = await move(cmd => {
+      cmd.autostartRootFn = () => from
+      cmd.moveStorageFn = opts =>
+        moveStorage({
+          ...opts,
+          ops: {
+            rename: () => {
+              throw Object.assign(new Error('autre disque'), { code: 'EXDEV' })
+            },
+            // Pendant le retrait de l'ancien dossier, un agent est déjà mené au nouveau.
+            remove: path => {
+              expect(loadConfigFile(cfg).storage_path).toBe(to)
+              expect(acquireLock(to)).toBeNull()
+              checked = true
+              rmSync(path, { recursive: true, force: true })
+            },
+          },
+        })
+      cmd.retargetAutostartFn = root => {
+        expect(existsSync(join(root, 'daemon.lock'))).toBe(false)
+        calls.push(`retarget:${root}`)
+      }
+    })
+    expect(r).toMatchObject({ code: 0, err: '' })
+    expect(checked).toBe(true)
+    expect(calls).toEqual(['unload', `retarget:${to}`, `wait:${to}`])
+  })
+
+  it('données égarées en route : rien n’est relancé (ce serait une mémoire vide)', async () => {
+    const r = await move(cmd => {
+      cmd.autostartRootFn = () => from
+      cmd.moveStorageFn = () => {
+        throw new MoveStuckError('retour impossible')
+      }
+    })
+    expect(r.code).toBe(1)
+    expect(calls).toEqual(['unload'])
   })
 
   it('un autre daemon a pris le verrou : rien ne bouge', async () => {

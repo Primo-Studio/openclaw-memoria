@@ -3,12 +3,13 @@
  * entre deux disques (EXDEV simulé), échec à chaque étape, et renvoi de
  * l'ancien dossier vers le nouveau pour les agents qui l'ont gardé en mémoire.
  */
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { buildPlist, plistWithStorageRoot, storageRootFromPlist } from '../src/control/autostart.js'
-import { loadConfigFile, moveStorage, resolveStorageRoot, saveConfigFile } from '../src/index.js'
+import { loadConfigFile, MoveStuckError, moveStorage, resolveStorageRoot, saveConfigFile } from '../src/index.js'
 import { destinationRisk, type DestinationProbe } from '../src/storage/destination.js'
 
 let dir: string
@@ -67,7 +68,7 @@ describe('moveStorage', () => {
       mkdirSync(dest, { recursive: true })
       writeFileSync(join(dest, 'registry.sqlite'), 'registre')
     }
-    expect(() => moveStorage({ from, to, configPath, ops: { ...otherDisk, copy } })).toThrow(/copie incomplète \(1 fichiers sur 2\)/)
+    expect(() => moveStorage({ from, to, configPath, ops: { ...otherDisk, copy } })).toThrow(/copie incomplète/)
     intact()
   })
 
@@ -91,13 +92,79 @@ describe('moveStorage', () => {
   it('ancien dossier impossible à retirer : déplacement réussi, restes signalés, et le nouveau dossier fait foi', () => {
     let calls = 0
     const remove = (path: string): void => {
-      calls++
+      calls++ // 1 : le registre ; 2 : le dossier
       if (calls > 1) throw new Error('EPERM')
       rmSync(path, { force: true })
     }
     expect(moveStorage({ from, to, configPath, ops: { ...otherDisk, remove } }).leftover).toBe(from)
     expect(existsSync(from)).toBe(true)
     expect(resolveStorageRoot({ storageRoot: from, configPath }).storageRoot).toBe(to)
+  })
+
+  it('ancien registre impossible à retirer : tout est annulé (sinon d’anciens agents y écriraient encore)', () => {
+    const remove = (): void => {
+      throw new Error('EPERM')
+    }
+    expect(() => moveStorage({ from, to, configPath, ops: { ...otherDisk, remove } })).toThrow(/EPERM.*Rien n’a changé/)
+    intact()
+    expect(existsSync(to)).toBe(false)
+  })
+
+  it('disque exFAT (« ._nom » en plus) et journal qui grossit pendant la copie : ce ne sont pas des erreurs', () => {
+    writeFileSync(join(from, 'daemon.log'), 'a')
+    const copy = (src: string, dest: string): void => {
+      cpSync(src, dest, { recursive: true, filter: s => !s.endsWith('daemon.lock') })
+      writeFileSync(join(dest, '._registry.sqlite'), 'attributs')
+      appendFileSync(join(src, 'daemon.log'), 'un agent a cherché sa mémoire')
+    }
+    expect(moveStorage({ from, to, configPath, ops: { ...otherDisk, copy } })).toEqual({ from, to })
+  })
+
+  it('copie abandonnée par un essai précédent : reprise de zéro', () => {
+    mkdirSync(`${to}.memoria-partiel`, { recursive: true })
+    writeFileSync(join(`${to}.memoria-partiel`, 'reste'), 'x')
+    moveStorage({ from, to, configPath, ops: otherDisk })
+    expect(existsSync(join(to, 'reste'))).toBe(false)
+    expect(existsSync(`${to}.memoria-partiel`)).toBe(false)
+  })
+
+  it('refus juste avant la bascule : config.toml et données intacts, renommage comme copie', () => {
+    const beforeSwitch = (): void => {
+      expect(loadConfigFile(configPath).storage_path).toBe(from)
+      throw new Error('verrou pris')
+    }
+    for (const ops of [{}, otherDisk]) {
+      expect(() => moveStorage({ from, to, configPath, beforeSwitch, ops })).toThrow('verrou pris')
+      intact()
+      expect(existsSync(to)).toBe(false)
+    }
+  })
+
+  it('retour en arrière impossible : dit où sont les données, avec une erreur à part (ne rien relancer)', () => {
+    let calls = 0
+    const rename = (a: string, b: string): void => {
+      if (++calls > 1) throw new Error('EIO')
+      renameSync(a, b)
+    }
+    const beforeSwitch = (): void => {
+      throw new Error('panne')
+    }
+    let err: unknown
+    try {
+      moveStorage({ from, to, configPath, beforeSwitch, ops: { rename } })
+    } catch (e) {
+      err = e
+    }
+    expect(err).toBeInstanceOf(MoveStuckError)
+    expect((err as Error).message).toContain(`Tes données sont dans ${to}`)
+  })
+
+  it('« ~ » entre guillemets est développé, une destination qui est un lien est refusée', () => {
+    expect(resolveStorageRoot({ configPath: join(dir, 'absent.toml'), env: { MEMORIA_HOME: '~/Memoire' } }).storageRoot).toBe(join(homedir(), 'Memoire'))
+    mkdirSync(join(dir, 'vide'))
+    symlinkSync(join(dir, 'vide'), join(dir, 'lien-vide'))
+    expect(() => moveStorage({ from, to: join(dir, 'lien-vide'), configPath })).toThrow(/est un lien/)
+    intact()
   })
 
   it('dossier de données qui est un lien : les données bougent, pas le lien', () => {
@@ -181,6 +248,6 @@ describe('plistWithStorageRoot', () => {
     const target = '/Volumes/R&D $1/mémoire'
     const next = plistWithStorageRoot(buildPlist({ ...spec, programArguments: args('/a'), workingDirectory: '/a' }), target)
     expect(storageRootFromPlist(next)).toBe(target)
-    expect(next).toBe(buildPlist({ ...spec, programArguments: args(target), workingDirectory: target }))
+    expect(next).toBe(buildPlist({ ...spec, programArguments: args(target), workingDirectory: homedir() }))
   })
 })

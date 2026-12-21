@@ -199,9 +199,11 @@ export function storageRootFromPlist(xml: string): string | null {
 }
 
 /**
- * Le même plist, visant un autre dossier de données : `--storage-root` et le
- * dossier de travail (launchd refuse de lancer un service dont le dossier de
- * travail n'existe plus). On MODIFIE le fichier au lieu de le régénérer : node,
+ * Le même plist, visant un autre dossier de données. Le dossier de travail, s'il
+ * suivait l'ancien, devient le dossier personnel : launchd ne sait pas lancer un
+ * service dont le dossier de travail manque, or un disque externe est souvent
+ * monté APRÈS l'ouverture de session. Le daemon, lui, échoue alors proprement et
+ * KeepAlive le relance jusqu'à ce que le disque soit là. On MODIFIE le fichier au lieu de le régénérer : node,
  * PATH, `--config` et les réglages faits à la main restent.
  */
 export function plistWithStorageRoot(xml: string, storageRoot: string): string {
@@ -212,7 +214,7 @@ export function plistWithStorageRoot(xml: string, storageRoot: string): string {
   return xml
     .replace(/(<string>--storage-root<\/string>\s*<string>)[^<]*(<\/string>)/, (_, a: string, b: string) => a + value + b)
     .replace(/(<key>WorkingDirectory<\/key>\s*<string>)([^<]*)(<\/string>)/, (all, a: string, wd: string, b: string) =>
-      xmlUnescape(wd) === old ? a + value + b : all,
+      xmlUnescape(wd) === old ? a + xmlEscape(homedir()) + b : all,
     )
 }
 

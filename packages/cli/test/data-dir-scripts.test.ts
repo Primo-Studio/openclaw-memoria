@@ -48,6 +48,10 @@ describe('dossier des données dans les scripts', () => {
     }
     writeFileSync(cfg, "enabled = true\n  storage_path = '/entre apostrophes'\n")
     expect(dataDir()).toBe('/entre apostrophes')
+    writeFileSync(cfg, 'storage_path = "/x/y" # note\n')
+    expect(dataDir()).toBe('/x/y')
+    writeFileSync(cfg, 'storage_path = "~/Memoire"\n')
+    expect(dataDir()).toBe(join(home, 'Memoire'))
     // Clé d'une section : ce n'est pas la nôtre.
     writeFileSync(cfg, '[autre]\nstorage_path = "/piege"\n')
     expect(dataDir()).toBe(join(home, '.memoria', 'data'))

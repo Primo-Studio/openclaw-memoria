@@ -10,6 +10,7 @@
  */
 import { Command, Option } from 'clipanion/lib/advanced/index.js'
 import { rmSync } from 'node:fs'
+import { homedir } from 'node:os'
 import { resolve } from 'node:path'
 import {
   autostartStatus,
@@ -17,6 +18,7 @@ import {
   checkMove,
   disableAutostart,
   enableAutostart,
+  MoveStuckError,
   moveStorage,
   resolveAbs,
   retargetAutostart,
@@ -30,6 +32,7 @@ import {
   daemonLooksAlive,
   daemonProgramArguments,
   ensureDaemon,
+  lockHolderPid,
   pullAndBuild,
   scheduleRestart,
   waitForDaemon,
@@ -172,7 +175,9 @@ export class AutostartCommand extends Command {
     }
     const s = this.enableAutostartFn({
       programArguments: daemonProgramArguments(storageRoot, configPath),
-      workingDirectory: storageRoot,
+      // Pas le dossier des données : sur un disque externe pas encore monté,
+      // launchd ne pourrait pas lancer le service (voir plistWithStorageRoot).
+      workingDirectory: homedir(),
     })
     // `enableAutostart` lève si le chargement n'a pas pris, mais on ne
     // réaffirme un succès que sur l'état RÉEL : un ✓ affiché pendant que le
@@ -286,6 +291,10 @@ export class MoveCommand extends Command {
     const out = this.context.stdout
     let restore: (() => Promise<void>) | null = null
     let release: (() => void) | null = null
+    // Ctrl-C ou Terminal fermé au milieu : Memoria resterait arrêté et la copie à
+    // moitié faite. On va au bout (ou au retour en arrière), quoi qu'il arrive.
+    const ignore = (): void => {}
+    const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'] as const
     try {
       const { storageRoot: from, configPath } = resolveCommon({ storageRoot: this.storageRoot, configPath: this.config })
       const to = resolveAbs(this.to)
@@ -306,6 +315,8 @@ export class MoveCommand extends Command {
         }
       }
 
+      for (const s of signals) process.on(s, ignore)
+      out.on('error', ignore) // Terminal fermé : écrire ne doit pas tout arrêter
       if (running || underLaunchd) out.write('Arrêt de Memoria le temps du déplacement…\n')
       restore = () => start(from)
       if (running && !(await this.stopDaemonFn(running.pid))) {
@@ -318,12 +329,25 @@ export class MoveCommand extends Command {
       release = acquireLock(from)
       if (!release) throw new Error('un autre Memoria vient de démarrer sur ces données, rien n’a bougé. Ferme tes agents, puis réessaie')
 
-      out.write('Déplacement des données…\n')
-      const moved = this.moveStorageFn({ from, to, configPath })
+      out.write('Déplacement des données… (laisse finir : Ctrl-C est ignoré jusqu’au bout)\n')
+      let releaseNew: (() => void) | null = null
+      const moved = this.moveStorageFn({
+        from,
+        to,
+        configPath,
+        // Verrou du NOUVEAU dossier pris avant que config.toml le désigne, et gardé
+        // jusqu'à la relance : sinon un agent y démarrait un daemon pendant le
+        // retrait de l'ancien dossier, et le nôtre venait en second sur les mêmes bases.
+        beforeSwitch: root => {
+          const lock = storagePaths(root).daemonLock
+          // Après un renommage, notre verrou a suivi les données.
+          releaseNew = lockHolderPid(root) === process.pid ? () => rmSync(lock, { force: true }) : acquireLock(root)
+          if (!releaseNew) throw new Error('un autre Memoria utilise déjà ce dossier')
+          // Verrou en main, aucun daemon ne vit ici : daemon.json est un reste.
+          rmSync(storagePaths(root).daemonState, { force: true })
+        },
+      })
       restore = null
-      // Après un renommage, daemon.lock (le nôtre) et daemon.json ont suivi.
-      rmSync(storagePaths(to).daemonLock, { force: true })
-      rmSync(storagePaths(to).daemonState, { force: true })
       out.write(`✓ Mémoire déplacée :\n  de : ${from}\n  à  : ${to}\n`)
       if (moved.leftover) out.write(`⚠ L’ancien dossier n’a pas pu être retiré en entier : ${moved.leftover}. Il ne sert plus, tu peux le supprimer.\n`)
       if (serviceRoot !== null && !underLaunchd) {
@@ -331,6 +355,7 @@ export class MoveCommand extends Command {
       }
 
       try {
+        ;(releaseNew as (() => void) | null)?.()
         await start(to)
       } catch (err) {
         return fail(this.context.stderr, `move : les données sont bien dans ${to}, mais Memoria n’a pas redémarré : ${(err as Error).message}. Lance « memoria start ».`)
@@ -344,7 +369,8 @@ export class MoveCommand extends Command {
     } catch (err) {
       release?.()
       let after = ''
-      if (restore) {
+      // Données égarées en route : relancer ici créerait une mémoire vide.
+      if (restore && !(err instanceof MoveStuckError)) {
         try {
           await restore()
         } catch (again) {
@@ -352,6 +378,8 @@ export class MoveCommand extends Command {
         }
       }
       return fail(this.context.stderr, `move : ${(err as Error).message.replace(/\.$/, '')}.${after}`)
+    } finally {
+      for (const s of signals) process.off(s, ignore)
     }
   }
 }

@@ -40,6 +40,7 @@ export {
   defaultStorageRoot,
   moveStorage,
   checkMove,
+  MoveStuckError,
   resolveAbs,
   isEnabled,
   setEnabled,

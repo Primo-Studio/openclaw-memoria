@@ -194,6 +194,9 @@ publiées. Pour suivre le développement au jour le jour, ajoutez `MEMORIA_BRANC
   (et le dossier des données, si vous l'avez mis ailleurs).
 - Aucune notification quand une nouvelle version sort.
 - Le démarrage automatique à l'ouverture de session n'a pas encore été vérifié sur un Mac neuf.
+- Données sur un disque externe : Memoria attend que le disque soit branché. Ce cas n'a pas encore été
+  vérifié à l'ouverture de session. Évitez aussi Bureau et Documents si iCloud les synchronise : `memoria move`
+  ne le détecte pas.
 - L'installateur ne met pas en place tout seul l'import automatique ni la surveillance du service : il
   faut lancer `sh ~/openclaw-memoria/scripts/install-launch-agents.sh` une fois (macOS).
 - Relancer l'installateur alors que le service tourne déjà ne le redémarre pas : lancez ensuite
@@ -381,6 +384,8 @@ day-to-day development instead, put `MEMORIA_BRANCH=memoria-v1` before `sh` in t
   (and the data folder, if you put it somewhere else).
 - No notification when a new version is out.
 - Starting at login has not yet been checked on a brand-new Mac.
+- Data on an external disk: Memoria waits for the disk to be plugged in. This has not been checked at login
+  yet. Also avoid Desktop and Documents if iCloud syncs them: `memoria move` does not detect that.
 - The installer does not set up automatic import or the service watchdog by itself: run
   `sh ~/openclaw-memoria/scripts/install-launch-agents.sh` once (macOS).
 - Running the installer again while the service is already running does not restart it: run

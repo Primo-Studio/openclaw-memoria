@@ -49,7 +49,7 @@ Without an engine, Memoria records conversations but extracts **no memories**: t
 
 ### Where your data lives
 
-Everything stays on your machine, in `~/.memoria/data` unless you say otherwise.
+Your memories are stored on your machine, in `~/.memoria/data` unless you say otherwise.
 
 - **Choose the folder when you install:** put `MEMORIA_HOME` before `sh`:
 
@@ -58,7 +58,7 @@ Everything stays on your machine, in `~/.memoria/data` unless you say otherwise.
   ```
 
 - **Move it later, whenever you want:** `memoria move --to /Volumes/MyDisk/memoria`. Memoria stops, moves everything, then starts again at the new location, including at the next login. Connected agents and the automatic import follow. To another disk, the old folder is removed only once the copy has been checked.
-- Pick a disk that is always plugged in when you work. Synced folders (iCloud Drive, Dropbox) and network volumes are refused by `memoria move`: they can damage the databases.
+- Pick a disk that is always plugged in when you work. Synced folders (iCloud Drive, Dropbox) and network volumes are refused by `memoria move`: they can damage the databases. Avoid Desktop and Documents too if iCloud syncs them.
 
 `memoria export` writes your memories to Markdown files. A one-click backup and restore, and a notice when a new version is out, are not there yet ([`docs/v3/TODO.md`](docs/v3/TODO.md)).
 

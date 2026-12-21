@@ -5,7 +5,22 @@
  * - `resolveStorageRoot()` UNIQUE : param explicite > config.toml > $MEMORIA_HOME > ~/.memoria/data.
  *   (Corrige le legacy : 8 chemins divergents, `cfg.workspacePath` ignoré par la DB.)
  */
-import { cpSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  closeSync,
+  cpSync,
+  existsSync,
+  fsyncSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { parse as parseToml, stringify as stringifyToml } from 'smol-toml'
@@ -239,7 +254,7 @@ export function resolveStorageRoot(opts: ResolveOptions = {}): ResolvedConfig {
 
   const root = opts.storageRoot ?? config.storage_path ?? env['MEMORIA_HOME'] ?? defaultStorageRoot()
 
-  const storageRoot = followMove(resolve(root), config)
+  const storageRoot = followMove(resolveAbs(root), config)
   return { configPath, storageRoot, config }
 }
 
@@ -256,9 +271,9 @@ export function resolveStorageRoot(opts: ResolveOptions = {}): ResolvedConfig {
  */
 function followMove(storageRoot: string, config: MemoriaConfig): string {
   if (!config.storage_path || !Array.isArray(config.previous_storage_paths)) return storageRoot
-  if (!config.previous_storage_paths.some(p => resolve(p) === storageRoot)) return storageRoot
+  if (!config.previous_storage_paths.some(p => resolveAbs(p) === storageRoot)) return storageRoot
   if (existsSync(storagePaths(storageRoot).registry)) return storageRoot
-  return resolve(config.storage_path)
+  return resolveAbs(config.storage_path)
 }
 
 /** Arborescence canonique sous storage_root (spec §8). */
@@ -278,28 +293,44 @@ export function storagePaths(storageRoot: string) {
   } as const
 }
 
-/** Fichiers du daemon en marche : propres à un lancement, jamais déplacés. */
-function isRuntimeFile(path: string): boolean {
+/**
+ * Fichiers à laisser derrière : ceux d'un daemon en marche (propres à un
+ * lancement), et les « ._nom » où macOS range les attributs d'un fichier sur un
+ * disque exFAT (il les recrée lui-même s'il en a besoin).
+ */
+function isLeftBehind(path: string): boolean {
   const name = basename(path)
-  return name === 'daemon.json' || name.startsWith('daemon.json.') || name.startsWith('daemon.lock')
+  return name === 'daemon.json' || name.startsWith('daemon.json.') || name.startsWith('daemon.lock') || name.startsWith('._')
 }
 
-/** Nombre de fichiers et octets d'un dossier, hors fichiers du daemon en marche. */
-function treeSize(dir: string): { files: number; bytes: number } {
-  const total = { files: 0, bytes: 0 }
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const path = join(dir, entry.name)
-    if (isRuntimeFile(path)) continue
+/**
+ * Chaque fichier de la source est-il à destination, entier et vraiment écrit sur
+ * le disque ? Lève sinon. On part de la SOURCE : sur exFAT, la destination a des
+ * « ._nom » en plus, qui ne sont pas une erreur. Le journal peut grossir pendant
+ * la copie (un agent qui cherche sa mémoire y laisse un message).
+ * `fsync` : sans lui, un disque débranché juste après perdrait des données dont
+ * l'original vient d'être effacé.
+ */
+function verifyCopy(source: string, copy: string): void {
+  for (const entry of readdirSync(source, { withFileTypes: true })) {
+    const a = join(source, entry.name)
+    const b = join(copy, entry.name)
+    if (isLeftBehind(a)) continue
+    const st = lstatSync(b, { throwIfNoEntry: false })
     if (entry.isDirectory()) {
-      const sub = treeSize(path)
-      total.files += sub.files
-      total.bytes += sub.bytes
-    } else {
-      total.files += 1
-      if (entry.isFile()) total.bytes += lstatSync(path).size
+      if (!st?.isDirectory()) throw new Error(`copie incomplète (il manque ${entry.name})`)
+      verifyCopy(a, b)
+    } else if (!st || (entry.isFile() && entry.name !== 'daemon.log' && st.size !== lstatSync(a).size)) {
+      throw new Error(`copie incomplète (${entry.name})`)
+    } else if (entry.isFile()) {
+      const fd = openSync(b, 'r')
+      try {
+        fsyncSync(fd)
+      } finally {
+        closeSync(fd)
+      }
     }
   }
-  return total
 }
 
 /**
@@ -315,6 +346,7 @@ export function checkMove(from: string, to: string): void {
   if (isInside(realTo, realFrom)) throw new Error(`${to} est à l’intérieur du dossier actuel (${from}) : choisis un dossier en dehors`)
   const risk = destinationRisk(to)
   if (risk) throw new Error(destinationRiskMessage(risk, to))
+  if (lstatSync(to, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error(`${to} est un lien : donne plutôt le vrai dossier (${realTo})`)
   if (existsSync(to)) {
     if (!lstatSync(realTo).isDirectory()) throw new Error(`${to} n’est pas un dossier`)
     if (readdirSync(to).length > 0) throw new Error(`destination déjà occupée : ${to} (choisis un dossier vide)`)
@@ -330,18 +362,25 @@ export interface MoveOps {
 const REAL_MOVE_OPS: MoveOps = {
   rename: renameSync,
   copy: (from, to) =>
-    cpSync(from, to, { recursive: true, preserveTimestamps: true, verbatimSymlinks: true, filter: src => !isRuntimeFile(src) }),
+    cpSync(from, to, { recursive: true, preserveTimestamps: true, verbatimSymlinks: true, filter: src => !isLeftBehind(src) }),
   remove: path => rmSync(path, { recursive: true, force: true }),
 }
+
+/** Le retour en arrière a échoué : les données ne sont plus où config.toml le dit. Ne RIEN relancer. */
+export class MoveStuckError extends Error {}
 
 /**
  * Déplace TOUTE la mémoire vers un nouvel emplacement (ex. clé USB) et met à
  * jour `config.toml` pour qu'il pointe dessus. Le daemon DOIT être arrêté.
  *
- * Même disque : un renommage. Autre disque : copie, vérification (nombre de
- * fichiers et octets), config.toml, et SEULEMENT ensuite retrait de l'ancien
- * dossier. Un échec avant ce dernier pas laisse la source intacte et retire la
- * copie ; un échec du retrait laisse des restes (`leftover`), sans danger.
+ * Même disque : un renommage. Autre disque : copie dans un dossier voisin
+ * (`<destination>.memoria-partiel`, repris de zéro s'il reste d'un essai
+ * interrompu), vérification, mise en place, config.toml, et SEULEMENT ensuite
+ * retrait de l'ancien dossier. Un échec avant ce pas laisse la source intacte.
+ *
+ * `beforeSwitch` : appelé quand les données sont en place, juste avant que
+ * config.toml les désigne. La CLI y prend le verrou du nouveau dossier : dès
+ * cette écriture, un agent ouvert peut y démarrer un daemon.
  *
  * db_registry stocke des chemins ABSOLUS : ils sont réalignés sur la nouvelle
  * racine au prochain boot par `Memoria` (rebaseDbRegistry).
@@ -350,6 +389,7 @@ export function moveStorage(opts: {
   from?: string
   to: string
   configPath?: string
+  beforeSwitch?: (to: string) => void
   ops?: Partial<MoveOps>
 }): { from: string; to: string; leftover?: string } {
   const ops: MoveOps = { ...REAL_MOVE_OPS, ...opts.ops }
@@ -361,6 +401,7 @@ export function moveStorage(opts: {
   checkMove(from, to)
   // Lu AVANT de bouger quoi que ce soit : un config.toml illisible doit arrêter ici.
   const config = loadConfigFile(configPath)
+  const hadConfig = existsSync(configPath)
   const next: MemoriaConfig = {
     ...config,
     storage_path: to,
@@ -368,7 +409,7 @@ export function moveStorage(opts: {
   }
   // Dossier de données qui est un LIEN : on déplace les données, pas le lien.
   const source = realpathSync(from)
-  const existed = existsSync(to)
+  const staging = `${to}.memoria-partiel`
   mkdirSync(dirname(to), { recursive: true })
 
   let renamed = true
@@ -379,45 +420,48 @@ export function moveStorage(opts: {
     renamed = false
   }
 
-  const undo = (): void => {
-    if (renamed) {
-      ops.rename(to, source)
-      return
-    }
-    // Copie partielle : on ne retire que ce que ce déplacement a posé (la
-    // destination était vide ou absente), et le dossier lui-même s'il est à nous.
-    if (!existsSync(to)) return
-    for (const name of readdirSync(to)) rmSync(join(to, name), { recursive: true, force: true })
-    if (!existed) rmSync(to, { recursive: true, force: true })
-  }
+  let placed = renamed
+  let switched = false
   try {
     if (!renamed) {
-      ops.copy(source, to)
-      const want = treeSize(source)
-      const got = treeSize(to)
-      if (want.files !== got.files || want.bytes !== got.bytes) {
-        throw new Error(`copie incomplète (${got.files} fichiers sur ${want.files})`)
-      }
+      rmSync(staging, { recursive: true, force: true })
+      ops.copy(source, staging)
+      verifyCopy(source, staging)
+      // La destination est absente ou vide (checkMove) : place nette, puis mise en place d'un geste.
+      if (existsSync(to)) rmdirSync(to)
+      renameSync(staging, to)
+      placed = true
     }
+    opts.beforeSwitch?.(to)
+    switched = true
     saveConfigFile(next, configPath)
+    // Le registre d'abord : lui seul fait passer un dossier pour une mémoire. S'il
+    // ne part pas, d'anciens agents écriraient dans la vieille copie : on annule.
+    if (!renamed) ops.remove(storagePaths(source).registry)
   } catch (err) {
+    const why = (err as Error).message.replace(/\.$/, '')
     try {
-      undo()
+      if (switched) {
+        if (hadConfig) saveConfigFile(config, configPath)
+        else rmSync(configPath, { force: true })
+      }
+      if (renamed) ops.rename(to, source)
+      else {
+        rmSync(staging, { recursive: true, force: true })
+        if (placed) rmSync(to, { recursive: true, force: true })
+      }
     } catch (undoErr) {
-      throw new Error(
-        `${(err as Error).message}, et le retour en arrière a échoué (${(undoErr as Error).message}). ` +
-          `Les données sont dans ${renamed ? to : from} : ne supprime rien, et remets-les dans ${from} à la main`,
+      throw new MoveStuckError(
+        `${why}, et le retour en arrière a échoué (${(undoErr as Error).message}). ` +
+          `Tes données sont dans ${renamed && !existsSync(source) ? to : from}. Ne supprime rien : arrête tes agents, ` +
+          `remets ce dossier à sa place (${from}) si besoin, puis lance « memoria start »`,
       )
     }
-    throw new Error(`${(err as Error).message}. Rien n’a changé : les données sont toujours dans ${from}`)
+    throw new Error(`${why}. Rien n’a changé : les données sont toujours dans ${from}`)
   }
 
   try {
-    if (!renamed) {
-      // Le registre d'abord : lui seul fait passer un dossier pour une mémoire.
-      ops.remove(storagePaths(source).registry)
-      ops.remove(source)
-    }
+    if (!renamed) ops.remove(source)
     if (source !== from && lstatSync(from, { throwIfNoEntry: false })?.isSymbolicLink()) ops.remove(from)
   } catch {
     return { from, to, leftover: source }
