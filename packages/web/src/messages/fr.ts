@@ -1388,6 +1388,7 @@ export const fr: Messages = {
   'patterns.dismiss_body': 'Memoria ne la proposera plus. Les souvenirs concernés restent intacts.',
   'patterns.consolidated_toast': 'Récurrence consolidée en un seul souvenir.',
   'patterns.dismissed_toast': 'Récurrence écartée.',
+  'patterns.changed_toast': 'Cette récurrence a changé entre-temps, rien n’a été fait. Relis la carte à jour avant de décider.',
   'procedures.list_title': 'Savoir-faire appris',
   'procedures.list_hint': 'Chaque exécution compte : ce qui marche remonte, ce qui rate est noté.',
   'procedures.no_execution': 'Jamais exécutée',

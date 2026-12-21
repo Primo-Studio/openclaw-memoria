@@ -546,7 +546,18 @@ export async function startDaemon(opts: DaemonOptions = {}): Promise<RunningDaem
         const id = String(body['id'] ?? '')
         const decision = body['decision'] === 'accept' ? 'accept' : 'dismiss'
         if (!instance || !id) throw new HttpError(400, 'instance et id requis')
-        sendJson(res, 200, memoria.decidePattern(instance, id, decision))
+        // La carte affichée (membres, fait canonique) : la détection tourne
+        // après la liste et peut changer la récurrence avant le clic. Une
+        // récurrence qui a changé n'est pas tranchée (409), l'écran la recharge.
+        const members = body['member_fact_ids']
+        const canonical = body['canonical_fact']
+        const shown =
+          Array.isArray(members) && typeof canonical === 'string'
+            ? { member_fact_ids: members.map(m => String(m)), canonical_fact: canonical }
+            : undefined
+        const decided = memoria.decidePattern(instance, id, decision, shown)
+        if (decided.changed) throw new HttpError(409, 'la récurrence a changé depuis son affichage : recharge la liste avant de trancher')
+        sendJson(res, 200, decided)
         return
       }
       case 'GET /v1/admin/procedures': {

@@ -2878,13 +2878,28 @@ export class Memoria {
    * navigable et réversible. Avant : accept() ne changeait rien à la mémoire ;
    * PatternEngine.consolidate (jamais câblé) aurait supersédé TOUS les
    * membres sans remplaçant — perte nette de souvenirs.
+   *
+   * `shown` = la récurrence telle que l'écran l'a affichée (membres et fait
+   * canonique). Si la ligne en base diffère, ou n'est plus proposée, rien
+   * n'est tranché et `changed` est vrai : l'écran recharge la carte. Pourquoi :
+   * la détection tourne après la liste (voir schedulePatternDetection) et
+   * peut, entre l'affichage et le clic, changer les membres et le fait
+   * canonique ; « Consolider » supersédait alors des faits que la carte ne
+   * montrait pas (reproduit : 4 faits supersédés au lieu de 2, le fait
+   * canonique affiché supersédé lui aussi).
    */
-  decidePattern(instanceId: string, patternId: string, decision: 'accept' | 'dismiss'): { ok: boolean; superseded: number } {
+  decidePattern(
+    instanceId: string,
+    patternId: string,
+    decision: 'accept' | 'dismiss',
+    shown?: { member_fact_ids: string[]; canonical_fact: string },
+  ): { ok: boolean; superseded: number; changed?: true } {
     this.assertOpen()
     const db = this.registry.dbForInstance(instanceId)
     if (!db || !existsSync(db.path)) return { ok: false, superseded: 0 }
     const store = this.openContent(db.path)
     const engine = this.patternFor(store)
+    if (shown && !samePattern(engine.getPattern(patternId), shown)) return { ok: false, superseded: 0, changed: true }
     let superseded = 0
     const result = decision === 'accept' ? engine.accept(patternId) : engine.dismiss(patternId)
     if (decision === 'accept' && result) {
@@ -7176,6 +7191,17 @@ function recallCpuMetrics(cpuAtStart: NodeJS.CpuUsage, vcswAtStart: number): str
   const cpu = process.cpuUsage(cpuAtStart)
   const vcsw = process.resourceUsage().voluntaryContextSwitches - vcswAtStart
   return `cpu=${Math.round((cpu.user + cpu.system) / 1000)} vcsw=${vcsw}`
+}
+
+/**
+ * Vrai si la récurrence en base est encore proposée, avec les mêmes membres
+ * (dans n'importe quel ordre) et le même fait canonique que ceux affichés.
+ */
+function samePattern(stored: Pattern | null, shown: { member_fact_ids: string[]; canonical_fact: string }): boolean {
+  if (!stored || stored.status !== 'proposed' || stored.canonical_fact !== shown.canonical_fact) return false
+  const a = [...stored.member_fact_ids].sort()
+  const b = [...shown.member_fact_ids].sort()
+  return a.length === b.length && a.every((id, i) => id === b[i])
 }
 
 /** Lit `clé=nombre` dans une raison d'audit (`returned=3 tokens=120 ms=41`). */

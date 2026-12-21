@@ -1386,6 +1386,7 @@ export const pt: Messages = {
   'patterns.dismiss_body': 'A Memoria não voltará a propô-la. As memórias envolvidas ficam intactas.',
   'patterns.consolidated_toast': 'Recorrência consolidada numa única memória.',
   'patterns.dismissed_toast': 'Recorrência descartada.',
+  'patterns.changed_toast': 'Esta recorrência mudou entretanto, nada foi feito. Revê o cartão atualizado antes de decidir.',
   'procedures.list_title': 'Saber-fazer aprendido',
   'procedures.list_hint': 'Cada execução conta: o que funciona sobe, o que falha fica anotado.',
   'procedures.no_execution': 'Nunca executado',

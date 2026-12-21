@@ -77,14 +77,22 @@ export function Patterns() {
     async (p: Pattern, decision: 'accept' | 'dismiss') => {
       setBusyId(p.id)
       try {
-        await decidePattern(ag.instance, p.id, decision)
+        await decidePattern(ag.instance, p, decision)
         // La carte disparaît tout de suite ; la liste est resynchronisée sans
         // repasser par le squelette.
         setPatterns(cur => (cur ? cur.filter(x => x.id !== p.id) : cur))
         toast.success(t(decision === 'accept' ? 'patterns.consolidated_toast' : 'patterns.dismissed_toast'))
         await load(ag.instance, true)
       } catch (err) {
-        toast.error(err instanceof ApiError ? err.message : t('patterns.action_failed'))
+        if (err instanceof ApiError && err.status === 409) {
+          // La récurrence a changé depuis l'affichage (détection passée
+          // entre-temps) : rien n'a été tranché, la carte à jour remplace
+          // l'ancienne pour une décision en connaissance de cause.
+          toast.warning(t('patterns.changed_toast'))
+          await load(ag.instance, true)
+        } else {
+          toast.error(err instanceof ApiError ? err.message : t('patterns.action_failed'))
+        }
       } finally {
         setBusyId(null)
       }

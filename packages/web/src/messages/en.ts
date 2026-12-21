@@ -1386,6 +1386,7 @@ export const en: Messages = {
   'patterns.dismiss_body': 'Memoria won’t suggest it again. The memories involved stay untouched.',
   'patterns.consolidated_toast': 'Pattern consolidated into a single memory.',
   'patterns.dismissed_toast': 'Pattern dismissed.',
+  'patterns.changed_toast': 'This pattern changed in the meantime, nothing was done. Check the updated card before deciding.',
   'procedures.list_title': 'Learned know-how',
   'procedures.list_hint': 'Every run counts: what works rises, what fails gets noted.',
   'procedures.no_execution': 'Never run',

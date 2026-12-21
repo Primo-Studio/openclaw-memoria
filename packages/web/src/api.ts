@@ -764,6 +764,8 @@ export interface Pattern {
   id: string
   label: string
   canonical_fact: string
+  /** Faits regroupés : renvoyés à la décision, qui refuse (409) une récurrence changée depuis. */
+  member_fact_ids: string[]
   occurrences: number
   confidence: number
   kind: string
@@ -775,8 +777,19 @@ export async function getPatterns(instance: string): Promise<Pattern[]> {
   return res.patterns
 }
 
-export async function decidePattern(instance: string, patternId: string, decision: 'accept' | 'dismiss'): Promise<void> {
-  await request<unknown>('POST', '/v1/admin/pattern_decision', { instance, id: patternId, decision })
+/**
+ * Tranche la récurrence TELLE QU'AFFICHÉE : membres et fait canonique partent
+ * avec la décision. Si la détection l'a changée depuis la liste, le service
+ * répond 409 et ne touche à rien.
+ */
+export async function decidePattern(instance: string, pattern: Pattern, decision: 'accept' | 'dismiss'): Promise<void> {
+  await request<unknown>('POST', '/v1/admin/pattern_decision', {
+    instance,
+    id: pattern.id,
+    decision,
+    member_fact_ids: pattern.member_fact_ids,
+    canonical_fact: pattern.canonical_fact,
+  })
 }
 
 // ------------------------------------------------------------ procédures (couche 6)
