@@ -81,9 +81,10 @@ describe('recallSemantic', () => {
     // ré-injectée dans hybrid.ts doit remonter le fait spécifique.
     const generic = m.storeFact({ instance, content: 'Quand Remi demande une facture Facturo, la télécharger depuis Facturo', category: 'general', confidence: 0.7 })
     const specific = m.storeFact({ instance, content: 'Sur Facturo, fermer la modale pop-up promo avec la croix avant toute action', category: 'procedure', confidence: 0.9 })
-    // Le générique est « chaud » et souvent rappelé (avantage d'ancienneté) :
-    // malgré ça, le spécifique doit gagner sur la pertinence lexicale.
-    m.recall({ instance, query: 'facture Facturo' }) // touchFacts → chauffe le générique
+    // Le générique vient d'être rappelé (compteur de rappel, dernier accès) :
+    // ça ne compte plus dans le score (scoring.ts, historique), et le
+    // spécifique doit gagner sur la pertinence lexicale.
+    m.recall({ instance, query: 'facture Facturo' }) // touchFacts sur le générique
     await m.indexEmbeddings(instance)
 
     const r = await m.recallSemantic({ instance, query: 'modale pop-up Facturo fermer croix' })

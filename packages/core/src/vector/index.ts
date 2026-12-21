@@ -17,5 +17,5 @@ export {
 export type { KnnHit, VecIndexKey, VecRepairMark, VecRepairResult } from './vec-table.js'
 export { EmbeddingIndexer } from './indexer.js'
 export type { IndexerRunResult } from './indexer.js'
-export { hybridSearchFacts } from './hybrid.js'
+export { hybridSearchFacts, maxMeaningDistanceFor } from './hybrid.js'
 export type { HybridSearchOptions } from './hybrid.js'

@@ -2141,8 +2141,12 @@ export class Memoria {
     candidates.sort((a, b) => b.item.score - a.item.score)
 
     // ARRÊT SUR DÉCROCHAGE (optionnel) : fait AVANT le budget et les compteurs
-    // d'usage, sinon un souvenir coupé serait quand même compté comme rappelé
-    // et remonterait au prochain rappel (auto-renforcement).
+    // d'usage, car un souvenir coupé n'a pas été rendu et ne doit pas être
+    // compté comme rappelé. recall_count est affiché (taille des points de la
+    // carte, trust.recall_count du rappel) et le dernier accès sert de
+    // « dernière activité » à decayUnused : les gonfler fausserait ces
+    // chiffres. Ils n'entrent plus dans le score depuis le 21/12/2026
+    // (scoring.ts) : l'enjeu est l'exactitude des compteurs, plus le classement.
     const cut = applyRecallCutoff(candidates, input.cutoff, c => c.item.score)
     const ranked = cut.kept
 

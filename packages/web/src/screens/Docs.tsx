@@ -418,7 +418,10 @@ function Couches() {
             <strong>{t('docs.layers.recall.graph.label')}</strong> {t('docs.layers.recall.graph.desc')}
           </li>
           <li>
-            <strong>Hot-tier</strong> {t('docs.layers.recall.hottier.desc')}
+            {/* Remplace l'ancienne puce du bonus « chaud » (libellé en dur, non
+                traduit) : le dernier accès ne compte plus dans le score depuis
+                le 21/12/2026 ; seuls les retours « utile » départagent. */}
+            <strong>{t('docs.layers.recall.history.label')}</strong> {t('docs.layers.recall.history.desc')}
           </li>
         </Bullets>
         <Para muted>{t('docs.layers.recall.note')}</Para>

@@ -15,6 +15,7 @@ import {
   isVecAvailable,
   knn,
   listVecTables,
+  maxMeaningDistanceFor,
   purgeFactVectors,
   vecTableName,
   type EmbeddingProvider,
@@ -309,5 +310,111 @@ describe('index vectoriel par (dimensions, modèle)', () => {
 
   it('hybridSearchFacts exige le modèle avec queryVector (jamais de KNN sur un index anonyme)', () => {
     expect(() => hybridSearchFacts(store, 'voiture', { queryVector: new Float32Array(8) })).toThrow(/mod[eè]le/)
+  })
+})
+
+/**
+ * Borne de distance du sens (hybrid.ts) : le KNN rend toujours ses voisins,
+ * même lointains ; au-delà de la borne, un voisin ne compte plus « trouvé par
+ * le sens ». Vecteurs normés, distance L2 de sqlite-vec : d = √(2 − 2·cos).
+ */
+const DIMS_BORNE = 8
+function atDistance(d: number, axis: number): Float32Array {
+  const cos = 1 - (d * d) / 2
+  const v = new Float32Array(DIMS_BORNE)
+  v[0] = cos
+  v[axis] = Math.sqrt(1 - cos * cos)
+  return v
+}
+const PROCHE = 'Le portail nord répond en moins d’une seconde'
+const LOIN_AVEC_MOT = 'Le portail sud ferme le dimanche soir'
+const LOIN_SANS_MOT = 'La recette du gâteau aux noix demande du miel'
+const DISTANCES: Record<string, [number, number]> = {
+  [PROCHE]: [0.5, 1],
+  [LOIN_AVEC_MOT]: [1.2, 2],
+  [LOIN_SANS_MOT]: [1.3, 3],
+}
+/** La requête est l'axe 0 ; chaque fait est placé à sa distance choisie. */
+class NormedTableEmbedding implements EmbeddingProvider {
+  readonly name = 'fake'
+  readonly dimensions = DIMS_BORNE
+  constructor(readonly model: string) {}
+  isAvailable(): Promise<boolean> {
+    return Promise.resolve(true)
+  }
+  embed(texts: string[]): Promise<Float32Array[]> {
+    return Promise.resolve(texts.map(t => (DISTANCES[t] ? atDistance(...DISTANCES[t]) : atDistance(0, 1))))
+  }
+}
+const QUERY_VEC = atDistance(0, 1)
+
+describe('hybridSearchFacts : borne de distance du sens', () => {
+  async function seed(model: string, facts: string[]): Promise<Record<string, string>> {
+    const ids: Record<string, string> = {}
+    for (const f of facts) ids[f] = store.insertFact({ fact: f, scope_id: 's1' }).id
+    await new EmbeddingIndexer({ store, provider: new NormedTableEmbedding(model) }).runAll()
+    return ids
+  }
+  const search = (model: string, maxMeaningDistance?: number) =>
+    hybridSearchFacts(store, 'portail', { scopeIds: ['s1'], model, dimensions: DIMS_BORNE, queryVector: QUERY_VEC, maxMeaningDistance })
+
+  it.skipIf(!VEC_AVAILABLE)('voisin lointain qui partage un mot : pas de part « sens », trouvé par le texte seul', async () => {
+    const ids = await seed('essai-norme', [PROCHE, LOIN_AVEC_MOT])
+    const distances = knn(store.db, { model: 'essai-norme', dimensions: DIMS_BORNE }, QUERY_VEC, 5)
+    expect(distances.find(h => h.fact_id === ids[LOIN_AVEC_MOT])!.distance).toBeCloseTo(1.2, 4)
+    const borne = search('essai-norme', 1.0).find(h => h.row.id === ids[LOIN_AVEC_MOT])!
+    const libre = search('essai-norme', Number.POSITIVE_INFINITY).find(h => h.row.id === ids[LOIN_AVEC_MOT])!
+    expect(libre.via).toBe('both')
+    expect(borne.via).toBe('text')
+    expect(borne.relevance).toBeLessThan(libre.relevance)
+  })
+
+  it.skipIf(!VEC_AVAILABLE)('voisin proche : pertinence identique à celle sans borne', async () => {
+    const ids = await seed('essai-norme', [PROCHE, LOIN_AVEC_MOT, LOIN_SANS_MOT])
+    const borne = search('essai-norme', 1.0).find(h => h.row.id === ids[PROCHE])!
+    const libre = search('essai-norme', Number.POSITIVE_INFINITY).find(h => h.row.id === ids[PROCHE])!
+    expect(borne.via).toBe('both')
+    expect(borne.relevance).toBe(libre.relevance)
+  })
+
+  it.skipIf(!VEC_AVAILABLE)('base dont tous les voisins sont lointains : pertinence ≤ 0,5, pas le plein texte brut', async () => {
+    const ids = await seed('essai-norme', [LOIN_AVEC_MOT, LOIN_SANS_MOT])
+    const hits = search('essai-norme', 1.0)
+    expect(hits.map(h => h.row.id)).toEqual([ids[LOIN_AVEC_MOT]])
+    expect(hits[0]!.via).toBe('text')
+    expect(hits[0]!.relevance).toBeLessThanOrEqual(0.5)
+    // Le plein texte brut donnerait la pleine pertinence (le seul mot de la
+    // requête est couvert) : cette base passerait devant celles où le sens a répondu.
+    expect(store.searchFacts('portail', { scopeIds: ['s1'] })[0]!.relevance).toBeGreaterThan(0.5)
+  })
+
+  it.skipIf(!VEC_AVAILABLE)('trouvé seulement par le sens et lointain : absent', async () => {
+    const ids = await seed('essai-norme', [PROCHE, LOIN_SANS_MOT])
+    expect(search('essai-norme', 1.0).map(h => h.row.id)).not.toContain(ids[LOIN_SANS_MOT])
+    const libre = search('essai-norme', Number.POSITIVE_INFINITY).find(h => h.row.id === ids[LOIN_SANS_MOT])
+    expect(libre?.via).toBe('meaning')
+  })
+
+  it('maxMeaningDistanceFor : 1,0 pour bge-m3 (étiquette comprise), rien pour un modèle non calibré', () => {
+    expect(maxMeaningDistanceFor('bge-m3')).toBe(1.0)
+    expect(maxMeaningDistanceFor('bge-m3:latest')).toBe(1.0)
+    expect(maxMeaningDistanceFor('nomic-embed-text')).toBeUndefined()
+    expect(maxMeaningDistanceFor('text-embedding-3-small')).toBeUndefined()
+    expect(maxMeaningDistanceFor(undefined)).toBeUndefined()
+  })
+
+  it.skipIf(!VEC_AVAILABLE)('modèle non calibré sans borne explicite : résultat identique à avant (aucune borne)', async () => {
+    const ids = await seed('essai-norme', [PROCHE, LOIN_AVEC_MOT, LOIN_SANS_MOT])
+    const parDefaut = search('essai-norme')
+    expect(parDefaut).toEqual(search('essai-norme', Number.POSITIVE_INFINITY))
+    expect(parDefaut.map(h => h.row.id)).toContain(ids[LOIN_SANS_MOT])
+  })
+
+  it.skipIf(!VEC_AVAILABLE)('bge-m3 sans option : la borne du modèle s’applique', async () => {
+    const ids = await seed('bge-m3', [PROCHE, LOIN_AVEC_MOT, LOIN_SANS_MOT])
+    const hits = search('bge-m3')
+    expect(hits.map(h => h.row.id)).not.toContain(ids[LOIN_SANS_MOT])
+    expect(hits.find(h => h.row.id === ids[LOIN_AVEC_MOT])!.via).toBe('text')
+    expect(hits.find(h => h.row.id === ids[PROCHE])!.via).toBe('both')
   })
 })
